@@ -70,9 +70,9 @@ class TabSipPuff extends Component {
     let validSip = (newValue < liveValue || newValue < oldValue);
 
     //only move slider if sip thresholds are below and puff thresholds are above the current live value and if strong-values are below/above normal values
-    if ((constant === C.AT_CMD_SIP_THRESHOLD && validSip && (newValue > ATDevice.getConfig(C.AT_CMD_SIP_STRONG_THRESHOLD) || C.DEVICE_IS_FABI)) ||
+    if ((constant === C.AT_CMD_SIP_THRESHOLD && validSip && newValue > ATDevice.getConfig(C.AT_CMD_SIP_STRONG_THRESHOLD)) ||
       (constant === C.AT_CMD_SIP_STRONG_THRESHOLD && validSip && newValue < ATDevice.getConfig(C.AT_CMD_SIP_THRESHOLD)) ||
-      (constant === C.AT_CMD_PUFF_THRESHOLD && validPuff && (newValue < ATDevice.getConfig(C.AT_CMD_PUFF_STRONG_THRESHOLD) || C.DEVICE_IS_FABI)) ||
+      (constant === C.AT_CMD_PUFF_THRESHOLD && validPuff && newValue < ATDevice.getConfig(C.AT_CMD_PUFF_STRONG_THRESHOLD)) ||
       (constant === C.AT_CMD_PUFF_STRONG_THRESHOLD && validPuff && newValue > ATDevice.getConfig(C.AT_CMD_PUFF_THRESHOLD))) {
       this.lastSliderChangedTime = new Date().getTime();
       let newState = {};

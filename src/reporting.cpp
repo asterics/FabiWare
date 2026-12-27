@@ -19,6 +19,9 @@
 #include "reporting.h"
 #include "parser.h"
 #include "sensors.h"
+#include "actions.h"
+#include "input/sources.h"
+#include "input/triggers.h"
 #include <LittleFS.h>
 
 /**
@@ -79,31 +82,7 @@ void printCurrentSlot(Stream *S)
   S->print("AT KL "); S->println(slotSettings.kbdLayout);
   S->print("AT SC "); makehex(slotSettings.sc, tmp); S->println(tmp);
 
-  for (int i = 0; i < NUMBER_OF_BUTTONS; i++)
-  {
-    S->print("AT BM ");
-    if (i < 9) S->print("0"); // leading zero for button numbers !
-    S->println(i + 1);
-    int actCmd = buttons[i].mode;
-    char cmdStr[4];
-
-    if ((actCmd <0 ) || (actCmd>=NUM_COMMANDS)) {
-      S->print("E: buttonmode =");
-      S->println(actCmd);
-      actCmd=CMD_NC;
-    }
-    
-    S->print("AT ");
-    strcpy_FM(cmdStr, (uint_farptr_t_FM)atCommands[actCmd].atCmd);
-    S->print(cmdStr);
-    switch (pgm_read_byte_near(&(atCommands[actCmd].partype)))
-    {
-      case PARTYPE_UINT:
-      case PARTYPE_INT:  S->print(" "); S->print(buttons[i].value); break;
-      case PARTYPE_STRING: S->print(" "); S->print(buttonKeystrings[i]); break;
-    }
-    S->println("");
-  }
+  printTriggers(S);
   S->flush();
 }
 
@@ -119,44 +98,83 @@ void printGlobalSettings(Stream *S)
   S->print("AT AD "); S->println(globalSettings.thresholdAutoDwell);
   S->print("AT LP "); S->println(globalSettings.thresholdLongPress);
   S->print("AT MP "); S->println(globalSettings.thresholdMultiPress);
+  S->print("AT TO "); S->println(globalSettings.thresholdSequence);
   S->flush();
+}
+
+/** current time for live reports; remains below 2^31, so that it can be used as normal number everywhere */
+static void printTime(uint32_t now)
+{
+  Serial.print("{\"t\":"); Serial.print(now & 0x7fffffff);
+}
+
+void reportInput(uint8_t index, bool active, uint32_t now)
+{
+  if (!reportRawValues) return;
+  Serial.print("EVENT "); printTime(now);
+  Serial.print(",\"in\":\""); Serial.print(inputs[index].id);
+  Serial.print("\",\"s\":"); Serial.print(active ? 1 : 0);
+  Serial.println("}");
+}
+
+void reportTrigger(uint8_t index)
+{
+  if (!reportRawValues) return;
+  char steps[TRIGGER_TEXT_LEN];
+  printTriggerSteps(&triggers[index], steps, sizeof(steps));
+  Serial.print("EVENT "); printTime(millis());
+  Serial.print(",\"tr\":\""); Serial.print(steps);
+  Serial.println("\"}");
 }
 
 void reportValues()
 {
-  static uint8_t valueReportCount = 0;
-  
-  if (!reportRawValues)   return;
+  static uint32_t lastReport = 0;
+  static uint32_t lastChecksum = 0;
 
-  // update / override sip and puff button states for reporting
-  if(getPressureSensorType() != PRESSURE_NONE) {
-    if (currentState.pressure < slotSettings.ts) buttonStates |= (1<<SIP_BUTTON);
-    else buttonStates &= ~(1<<SIP_BUTTON);
-    if (currentState.pressure < slotSettings.ss) buttonStates |= (1<<STRONGSIP_BUTTON);
-    else buttonStates &= ~(1<<STRONGSIP_BUTTON);
-    if (currentState.pressure > slotSettings.tp) buttonStates |= (1<<PUFF_BUTTON);
-    else buttonStates &= ~(1<<PUFF_BUTTON);  
-    if (currentState.pressure > slotSettings.sp) buttonStates |= (1<<STRONGPUFF_BUTTON);
-    else buttonStates &= ~(1<<STRONGPUFF_BUTTON);
+  if (!reportRawValues) return;
+  uint32_t now = millis();
+  if (now - lastReport < REPORT_MIN_INTERVAL) return;
+
+  // did anything change?
+  uint32_t checksum = currentState.actSlot * 31 + currentState.currentBattPercent + (learnModeActive() ? 1000 : 0);
+  for (uint8_t i = 0; i < sourceCount(); i++) {
+    for (uint8_t n = 0; n < source(i)->inputTotal(); n++)
+      checksum = checksum * 31 + inputActive(source(i)->input(n));
+    for (uint8_t c = 0; c < source(i)->channelCount(); c++)
+      checksum = checksum * 31 + (uint32_t)source(i)->channelValue(c);
   }
+  if ((checksum == lastChecksum) && (now - lastReport < REPORT_MAX_INTERVAL)) return;
+  lastChecksum = checksum;
+  lastReport = now;
 
-  if (valueReportCount++ > 50/UPDATE_INTERVAL) {      // report raw values approx. every 50ms !
-    int32_t u=currentState.yRaw+512; int32_t d=512-currentState.yRaw;   // just for GUI compatibility with V2 (bar displays up/down)
-    int32_t l=currentState.xRaw+512; int32_t r=512-currentState.xRaw;   // just for GUI compatibility with V2 (bar displays left/right)
-    Serial.print("VALUES:"); Serial.print(currentState.pressure); Serial.print(",");
-    Serial.print(u); Serial.print(","); Serial.print(d); Serial.print(",");
-    Serial.print(l); Serial.print(","); Serial.print(r); Serial.print(",");
-    Serial.print(currentState.xRaw); Serial.print(","); Serial.print(currentState.yRaw); Serial.print(",");
-    for (uint8_t i = 0; i < NUMBER_OF_BUTTONS; i++)
-    {
-      if (buttonStates & (1 << i)) Serial.print("1");
-      else Serial.print("0");
+  Serial.print("LIVE "); printTime(now);
+  Serial.print(",\"slot\":"); Serial.print(currentState.actSlot);
+  if (learnModeActive()) Serial.print(",\"learn\":1");
+  if (currentState.currentBattPercent >= 0) { Serial.print(",\"bat\":"); Serial.print(currentState.currentBattPercent); }
+
+  Serial.print(",\"in\":[");
+  const char *separator = "";
+  for (uint8_t i = 0; i < sourceCount(); i++) {
+    for (uint8_t n = 0; n < source(i)->inputTotal(); n++) {
+      if (!inputActive(source(i)->input(n))) continue;
+      Serial.print(separator); Serial.print("\""); Serial.print(inputs[source(i)->input(n)].id); Serial.print("\"");
+      separator = ",";
     }
-    Serial.print(",");
-    Serial.print(currentState.actSlot);
-    Serial.println("");
-    valueReportCount = 0;
   }
+  Serial.print("],\"v\":{");
+  separator = "";
+  for (uint8_t i = 0; i < sourceCount(); i++) {
+    if (!source(i)->channelCount()) continue;
+    Serial.print(separator); Serial.print("\""); Serial.print(source(i)->id); Serial.print("\":[");
+    for (uint8_t c = 0; c < source(i)->channelCount(); c++) {
+      if (c) Serial.print(",");
+      Serial.print(source(i)->channelValue(c));
+    }
+    Serial.print("]");
+    separator = ",";
+  }
+  Serial.println("}}");
 }
 
 void deleteUnusedFiles() {
@@ -196,107 +214,117 @@ void reportFiles() {
 }
 
 
-/**
-   @name reportCapabilities
-   @brief prints the current board, VID and PID, free memory, or available functions (selectable via bitmask)
-   @return none
-*/
-void reportCapabilities(uint16_t mask) {
-  Serial.print(moduleName); Serial.print(" ");
-  Serial.print(VERSION_STRING);
-
-  if (mask & CAP_PRESSURESENSOR) {
-    Serial.print(", PressureSensor=");
-    switch (getPressureSensorType()) {
-      case PRESSURE_NONE: Serial.print("None"); break;
-      case PRESSURE_DPS310: Serial.print("DSP310"); break;
-      case PRESSURE_MPRLS: Serial.print("MPRLS"); break;
-      case PRESSURE_FABI_GENERIC: Serial.print("InternalADC"); break; // TBD: add support in WebGUI for Serial.print("FABIGeneric"); break;
-      case PRESSURE_INTERNAL_ADC: Serial.print("InternalADC"); break;
-    }
-  }
-
-  if (mask & CAP_FORCESENSOR) {
-    Serial.print(", ForceSensor=");
-    switch (getForceSensorType()) {
-      case FORCE_NONE: Serial.print("None"); break;
-      case FORCE_NAU7802: Serial.print("NAU7802"); break;
-      case FORCE_FABI_GENERIC: Serial.print("InternalADC"); break; // TBD: add support in WebGUI for Serial.print("FABIGeneric"); break;
-      case FORCE_INTERNAL_ADC: Serial.print("InternalADC"); break;
-    }
-  }
-
-  if (mask & CAP_BOARD) {
-    #ifdef ARDUINO_RASPBERRY_PI_PICO
-      Serial.print(", Board=Raspberry_Pi_Pico");
-    #elif defined(ARDUINO_RASPBERRY_PI_PICO_W)
-      Serial.print(", Board=Raspberry_Pi_Pico_W");
-    #elif defined(ARDUINO_RASPBERRY_PI_PICO_2)
-      Serial.print(", Board=Raspberry_Pi_Pico_2");
-    #elif defined(ARDUINO_RASPBERRY_PI_PICO_2W)
-      Serial.print(", Board=Raspberry_Pi_Pico_2W");
-    #elif defined(ARDUINO_NANO_RP2040_CONNECT)
-      Serial.print(", Board=ARDUINO_NANO_RP2040_CONNECT");
-    #else
-      Serial.print(", Board=UNKNOWN");
-    #endif
-  }
-
-  // Get USB Device Descriptor
-  const tusb_desc_device_t* desc = (const tusb_desc_device_t*) tud_descriptor_device_cb();
-  if (mask & CAP_VID) {
-    Serial.print(", VID=0x"); Serial.print(desc->idVendor, HEX);
-  }
-
-  if (mask & CAP_PID) {
-    Serial.print(", PID=0x"); Serial.print(desc->idProduct, HEX);
-  }
-
-  if (!LittleFS.begin()) {
-      return;
-  }
-  // Get filesystem information
-  FSInfo fs_info;
-  LittleFS.info(fs_info);
-
-  if (mask & CAP_TOTALBYTES) {
-    Serial.print(", TotalBytes="); Serial.print(fs_info.totalBytes);
-  }
-  if (mask & CAP_USEDBYTES) {
-    Serial.print(", UsedBytes="); Serial.print(fs_info.usedBytes);
-  }
-  if (mask & CAP_FREEBYTES) {
-    Serial.print(", FreeBytes="); Serial.print(fs_info.totalBytes - fs_info.usedBytes);
-  }
-  if (mask & CAP_MEMORYUSED) {
-    Serial.print(", MemoryUsed=");  Serial.print((int)(fs_info.usedBytes * 100 / fs_info.totalBytes)); Serial.print("%");
-  }
-
-  Serial.println("");
-
-    /*
-    Serial.println("Detecting Board Type...");
-    // Check RP2040 version (B0 or B1)
-    uint32_t version = rp2040_chip_version();
-    bool is_b1 = (version == 2);
-
-    // Check for Wi-Fi chip
-    bool has_wifi = (cyw43_arch_init() == 0);
-    // init_cyw43_wifi(); // Initialize WiFi and check board type
-
-    // Identify the board
-    if (!is_b1 && !has_wifi) {
-        Serial.println("Board: Raspberry Pi Pico");
-    } else if (!is_b1 && has_wifi) {
-        Serial.println("Board: Raspberry Pi Pico W");
-    } else if (is_b1 && !has_wifi) {
-        Serial.println("Board: Raspberry Pi Pico 2");
-    } else if (is_b1 && has_wifi) {
-        Serial.println("Board: Raspberry Pi Pico 2W");
-    } else {
-        Serial.println("Unknown Board");
-    }
-    */
+static void printText(const char *name, const char *value)
+{
+  Serial.print("\""); Serial.print(name); Serial.print("\":\""); Serial.print(value); Serial.print("\"");
 }
 
+static void printNumber(const char *name, long value)
+{
+  Serial.print("\""); Serial.print(name); Serial.print("\":"); Serial.print(value);
+}
 
+static void printHex(const char *name, uint16_t value)
+{
+  char hex[8];
+  snprintf(hex, sizeof(hex), "0x%04X", value);
+  printText(name, hex);
+}
+
+static void reportSource(InputSource *s)
+{
+  Serial.print("{"); printText("id", s->id);
+  Serial.print(","); printText("type", s->type);
+  Serial.print(","); printText("label", s->label);
+  Serial.print(","); printText("hw", s->hardware());
+
+  Serial.print(",\"inputs\":[");
+  for (uint8_t n = 0; n < s->inputTotal(); n++) {
+    const struct Input *in = &inputs[s->input(n)];
+    Serial.print(n ? ",{" : "{"); printText("id", in->id);
+    Serial.print(","); printText("label", in->label);
+    if (in->supersedes) { Serial.print(","); printText("supersedes", in->supersedes); }
+    Serial.print("}");
+  }
+  Serial.print("],\"channels\":[");
+  for (uint8_t c = 0; c < s->channelCount(); c++) {
+    const struct ChannelInfo *ch = &s->channels()[c];
+    Serial.print(c ? ",{" : "{"); printText("id", ch->id);
+    Serial.print(","); printText("label", ch->label);
+    Serial.print(","); printNumber("min", ch->min);
+    Serial.print(","); printNumber("max", ch->max);
+    Serial.print("}");
+  }
+  Serial.print("],\"params\":[");
+  for (uint8_t p = 0; p < s->paramCount(); p++) {
+    const struct ParamInfo *par = &s->params()[p];
+    Serial.print(p ? ",{" : "{"); printText("cmd", par->cmd);
+    Serial.print(","); printText("label", par->label);
+    Serial.print(","); printNumber("min", par->min);
+    Serial.print(","); printNumber("max", par->max);
+    Serial.print("}");
+  }
+  Serial.print("]}");
+}
+
+void reportCapabilities()
+{
+  Serial.print("{"); printText("device", moduleName);
+  Serial.print(","); printText("version", VERSION_STRING);
+  Serial.print(","); printNumber("protocol", PROTOCOL_VERSION);
+
+  // board names are also used by the firmware update function of the WebGUI
+  #ifdef ARDUINO_RASPBERRY_PI_PICO
+    Serial.print(","); printText("board", "Raspberry_Pi_Pico");
+  #elif defined(ARDUINO_RASPBERRY_PI_PICO_W)
+    Serial.print(","); printText("board", "Raspberry_Pi_Pico_W");
+  #elif defined(ARDUINO_RASPBERRY_PI_PICO_2)
+    Serial.print(","); printText("board", "Raspberry_Pi_Pico_2");
+  #elif defined(ARDUINO_RASPBERRY_PI_PICO_2W)
+    Serial.print(","); printText("board", "Raspberry_Pi_Pico_2W");
+  #elif defined(ARDUINO_NANO_RP2040_CONNECT)
+    Serial.print(","); printText("board", "ARDUINO_NANO_RP2040_CONNECT");
+  #else
+    Serial.print(","); printText("board", "UNKNOWN");
+  #endif
+
+  // USB device descriptor
+  const tusb_desc_device_t* desc = (const tusb_desc_device_t*) tud_descriptor_device_cb();
+  Serial.print(","); printHex("vid", desc->idVendor);
+  Serial.print(","); printHex("pid", desc->idProduct);
+
+  // sensor detection takes some time after startup: ask again later if this is false
+  Serial.print(",\"ready\":"); Serial.print(sourcesReady() ? "true" : "false");
+
+  FSInfo fs_info;
+  if (LittleFS.begin() && LittleFS.info(fs_info)) {
+    Serial.print(",\"storage\":{"); printNumber("total", fs_info.totalBytes);
+    Serial.print(","); printNumber("used", fs_info.usedBytes);
+    Serial.print("}");
+  }
+
+  Serial.print(",\"features\":[\"usb\",\"ir\",\"buzzer\"");
+  #ifdef FLIPMOUSE
+    if (isBluetoothAvailable()) Serial.print(",\"bt\"");
+    Serial.print(",\"bt-addon\"");
+  #else
+    Serial.print(",\"bt\"");
+  #endif
+  #ifdef AUDIO_SIGNAL_PIN
+    Serial.print(",\"audio\"");
+  #endif
+  #ifdef RP2350
+    Serial.print(",\"battery\"");
+  #endif
+
+  Serial.print("],\"trigger\":{"); printNumber("maxSteps", MAX_TRIGGER_STEPS);
+  Serial.print(","); printNumber("maxTriggers", MAX_TRIGGERS);
+  Serial.print(","); printNumber("maxCount", MAX_TRIGGER_PRESSES);
+  Serial.print(","); printNumber("bmButtons", NUMBER_OF_PHYSICAL_BUTTONS);
+  Serial.print(",\"gestures\":[\"press\",\"long\",\"release\"]},\"sources\":[");
+  for (uint8_t i = 0; i < sourceCount(); i++) {
+    if (i) Serial.print(",");
+    reportSource(source(i));
+  }
+  Serial.println("]}");
+}

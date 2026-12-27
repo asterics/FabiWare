@@ -26,6 +26,7 @@
 #include "parser.h"
 #include "reporting.h"
 #include "sensors.h"
+#include "actions.h"
 #include <hardware/watchdog.h>
 
 /**
@@ -41,7 +42,7 @@ const struct atCommandType atCommands[] PROGMEM = {
   {"PL"  , PARTYPE_NONE }, {"PR"  , PARTYPE_NONE }, {"PM"  , PARTYPE_NONE },  
   {"HL"  , PARTYPE_NONE }, {"HR"  , PARTYPE_NONE }, {"HM"  , PARTYPE_NONE },
   {"RL"  , PARTYPE_NONE }, {"RR"  , PARTYPE_NONE }, {"RM"  , PARTYPE_NONE },
-  {"TL"  , PARTYPE_NONE }, {"TR"  , PARTYPE_NONE }, {"TM"  , PARTYPE_NONE },
+  {"TL"  , PARTYPE_NONE }, {"TR"  , PARTYPE_STRING }, {"TM"  , PARTYPE_NONE },
   {"WU"  , PARTYPE_NONE }, {"WD"  , PARTYPE_NONE }, {"WS"  , PARTYPE_UINT }, 
   {"MX"  , PARTYPE_INT  }, {"MY"  , PARTYPE_INT  }, 
   /***** joystick *****/
@@ -72,7 +73,9 @@ const struct atCommandType atCommands[] PROGMEM = {
   {"AT"  , PARTYPE_STRING}, {"AP"  , PARTYPE_STRING}, {"AR" , PARTYPE_STRING}, {"AL"  , PARTYPE_NONE},
   {"AV"  , PARTYPE_UINT },  {"AB"  , PARTYPE_UINT },
   /***** timing *****/
-  {"AD"  , PARTYPE_UINT }, {"LP"  , PARTYPE_UINT }, {"MP"  , PARTYPE_UINT },
+  {"AD"  , PARTYPE_UINT }, {"LP"  , PARTYPE_UINT }, {"MP"  , PARTYPE_UINT },  {"TO"  , PARTYPE_UINT },
+  /***** learn mode *****/
+  {"LM"  , PARTYPE_UINT },
   #ifdef FLIPMOUSE
     /***** BT-Housekeeping / FM-Only *****/
     {"BC"  , PARTYPE_STRING}, {"BR"  , PARTYPE_UINT }, {"UG", PARTYPE_NONE },
@@ -97,33 +100,23 @@ const char ERRORMESSAGE_EEPROM_FULL[] = "E: eeprom full";
 */
 void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodicMouseMovement)
 {
-  static uint8_t actButton = 0;   // to remember the button number for the button-mode-assignment AT command "AT BM"
-  
-  if (actButton != 0)  // if last command was BM (set buttonmode): store current command for this button !!
+  static uint8_t legacyButton = 0;   // to remember the button number for the former button-mode-assignment "AT BM"
+
+  if (legacyButton && (cmd != CMD_BM))  // last command was BM: use current command as action of this button (but do not perform it)
   {
-#ifdef DEBUG_OUTPUT_FULL
-    DEBUG_OUT.print("got new mode for button "); DEBUG_OUT.print(actButton); DEBUG_OUT.print(":");
-    DEBUG_OUT.print(cmd); DEBUG_OUT.print(","); DEBUG_OUT.print(par1); DEBUG_OUT.print(","); DEBUG_OUT.println(keystring);
-#endif
-    buttons[actButton - 1].mode = cmd;
-    buttons[actButton - 1].value = par1;
-    setButtonKeystring(actButton - 1, keystring);
-    actButton = 0;
-    return;  // do not actually execute the command (just store it)
+    assignLegacyButton(legacyButton - 1, cmd, par1, keystring ? keystring : "");
+    legacyButton = 0;
+    return;
   }
 
   switch (cmd) {
     case CMD_ID:
-      reportCapabilities (CAP_ALL);
+      reportCapabilities();
       break;
 
     case CMD_BM:
-      release_all();
-#ifdef DEBUG_OUTPUT_FULL
-      DEBUG_OUT.print("set mode for button "); DEBUG_OUT.println(par1);
-#endif
-      if ((par1 > 0) && (par1 <= NUMBER_OF_BUTTONS))
-        actButton = par1;
+      legacyButton = 0;
+      if ((par1 > 0) && (par1 <= NUMBER_OF_PHYSICAL_BUTTONS + 16)) legacyButton = par1;
       else  Serial.println("?");
       break;
 
@@ -167,7 +160,8 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       mouseToggle(MOUSE_LEFT);
       break;
     case CMD_TR:
-      mouseToggle(MOUSE_RIGHT);
+      if (keystring && *keystring) triggerCommand(keystring);
+      else mouseToggle(MOUSE_RIGHT);
       break;
     case CMD_TM:
       mouseToggle(MOUSE_MIDDLE);
@@ -202,10 +196,19 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       globalSettings.thresholdAutoDwell = par1;
       break;
     case CMD_LP:
-      globalSettings.thresholdLongPress = par1;
+      globalSettings.thresholdLongPress = (par1 > 0) ? par1 : DEFAULT_LONG_PRESS_TIME;
+      updateTriggerTimings();
       break;
     case CMD_MP:
-      globalSettings.thresholdMultiPress = par1;
+      globalSettings.thresholdMultiPress = (par1 > 0) ? par1 : DEFAULT_MULTI_PRESS_TIME;
+      updateTriggerTimings();
+      break;
+    case CMD_TO:
+      globalSettings.thresholdSequence = (par1 > 0) ? par1 : DEFAULT_SEQUENCE_TIME;
+      updateTriggerTimings();
+      break;
+    case CMD_LM:
+      startLearnMode(par1);
       break;
     case CMD_J0:
       joystickAxis(0,par1);
@@ -319,7 +322,7 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
     case CMD_RS:
       deleteSlot(""); // delete all slots
       memcpy(&slotSettings,&defaultSlotSettings,sizeof(struct SlotSettings)); //load default values from flash
-      initButtons(); //reset buttons
+      loadDefaultTriggers();
       saveToEEPROM(slotSettings.slotName); //save default slot to default name
       readFromEEPROM(""); //load this slot
       setKeyboardLayout(slotSettings.kbdLayout);
@@ -386,9 +389,10 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       break;
     case CMD_MA:
       {
-        char current[MAX_KEYSTRING_LEN];  // TBD: save memory here via improved command extraction ...
         char *cmd_copy_ptr, backslash;
-        uint8_t len;
+        uint16_t len;
+        char *current = (char *)malloc(strlen(keystring) + 1);
+        if (!current) break;
 #ifdef DEBUG_OUTPUT_FULL
         DEBUG_OUT.print("execute macro:"); DEBUG_OUT.println(keystring);
 #endif
@@ -398,7 +402,7 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
         while (*cmd_copy_ptr)
         {
           len = 0; backslash = 0;
-          while ((*cmd_copy_ptr) && ((*cmd_copy_ptr != ';') || backslash) && (len < MAX_KEYSTRING_LEN - 1))
+          while ((*cmd_copy_ptr) && ((*cmd_copy_ptr != ';') || backslash))
           {
             if ((*cmd_copy_ptr == '\\') && (!backslash))   // check for escape character
               backslash = 1;
@@ -412,6 +416,7 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
           parseCommand(current);
           if (*cmd_copy_ptr) cmd_copy_ptr++;
         }
+        free(current);
       }
       break;
     case CMD_WA:

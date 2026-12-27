@@ -77,7 +77,7 @@ ws.handleData = function (socket, valueHandler, timeout) {
             resolve(result);
         }, timeout);
         socket.onmessage = function (evt) {
-            if (evt.data && evt.data.indexOf(C.LIVE_VALUE_CONSTANT) > -1) {
+            if (evt.data && C.isLiveReport(evt.data)) {
                 if (L.isFunction(valueHandler)) {
                     valueHandler(evt.data);
                 }

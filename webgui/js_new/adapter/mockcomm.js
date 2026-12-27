@@ -1,83 +1,227 @@
+import { triggerUtil } from "../util/triggerUtil.js";
+import { LearnDetector } from "../util/learnDetector.js";
+
+/**
+ * Simulated device for testing the GUI without hardware. It is controlled by the user with the component "VirtualDevice".
+ * The variant can be selected in the URL, e.g. index.html?mock=flipmouse
+ *   fabi (default):  5 buttons, stick, pressure sensor
+ *   flipmouse:       3 buttons, stick (force sensor), pressure sensor
+ *   buttons:         FABI without any sensors
+ *   custom:          FABI with an additional sensor which is not known by the GUI (example for the generic sensor tab)
+ */
 window.mock = {};
-mock.deviceSlotNr = 0;
-mock.slotNames = ['mouse', 'test'];
 
-function MockCommunicator() {
-    let DEFAULT_CONFIGURATION = ['AT SC 0x00ffff', 'AT SB 2', 'AT AX 60', 'AT AY 60', 'AT DX 20', 'AT DY 20', 'AT MS 50', 'AT AC 50', 'AT TS 500', 'AT TP 525', 'AT WS 3', 'AT SP 700', 'AT SS 300', 'AT MM 1', 'AT GU 50', 'AT GD 50', 'AT GL 50', 'AT GR 50', 'AT RO 0', 'AT BT 1', 'AT BM 01', 'AT NE', 'AT BM 02', 'AT KP KEY_ESC', 'AT BM 03', 'AT NC', 'AT BM 04', 'AT KP KEY_UP', 'AT BM 05', 'AT KP KEY_DOWN', 'AT BM 06', 'AT KP KEY_LEFT', 'AT BM 07', 'AT KP KEY_RIGHT', 'AT BM 08', 'AT PL', 'AT BM 09', 'AT NC', 'AT BM 10', 'AT CR', 'AT BM 11', 'AT CA', 'AT BM 12', 'AT NC', 'AT BM 13', 'AT NC', 'AT BM 14', 'AT NC', 'AT BM 15', 'AT NC', 'AT BM 16', 'AT NC', 'AT BM 17', 'AT NC', 'AT BM 18', 'AT NC', 'AT BM 19', 'AT NC', 'AT BM 20', 'AT NC', 'AT BM 21', 'AT NC', 'AT BM 22', 'AT NC'];
-    var VALUE_CONSTANT = 'VALUES:';
-    var _valueHandler = null;
-    var _invervalHandler = null;
-    var thiz = this;
+const BUTTONS = (count) => ({
+    id: 'buttons', type: 'buttons', label: 'Buttons // Taster', hw: 'GPIO', channels: [], params: [],
+    inputs: Array.from({ length: count }, (_, i) => ({ id: 'b' + (i + 1), label: `Button ${i + 1} // Taster ${i + 1}` }))
+});
+const PRESSURE = {
+    id: 'pressure', type: 'pressure', label: 'Sip and puff // Saug-Puste-Steuerung', hw: 'DPS310',
+    inputs: [{ id: 'sip', label: 'Sip // Ansaugen' }, { id: 'puff', label: 'Puff // Pusten' },
+        { id: 'strongsip', label: 'Strong sip // Starkes Ansaugen', supersedes: 'sip' }, { id: 'strongpuff', label: 'Strong puff // Starkes Pusten', supersedes: 'puff' }],
+    channels: [{ id: 'p', label: 'Pressure // Druck', min: 0, max: 1023 }],
+    params: [{ cmd: 'TS', label: 'Sip threshold // Schwellenwert Saugen', min: 0, max: 512 }, { cmd: 'SS', label: 'Strong sip threshold // Schwellenwert Saugen stark', min: 0, max: 512 },
+        { cmd: 'TP', label: 'Puff threshold // Schwellenwert Pusten', min: 512, max: 1023 }, { cmd: 'SP', label: 'Strong puff threshold // Schwellenwert Pusten stark', min: 512, max: 1023 }]
+};
+const STICK = (hw) => ({
+    id: 'stick', type: 'stick', label: 'Stick', hw: hw,
+    inputs: [{ id: 'up', label: 'Stick up // Stick rauf' }, { id: 'down', label: 'Stick down // Stick runter' },
+        { id: 'left', label: 'Stick left // Stick links' }, { id: 'right', label: 'Stick right // Stick rechts' }],
+    channels: [{ id: 'x', label: 'horizontal', min: -1024, max: 1024 }, { id: 'y', label: 'vertical // vertikal', min: -1024, max: 1024 }],
+    params: ['MM', 'AX', 'AY', 'DX', 'DY', 'MS', 'AC', 'RO', 'SB'].map(cmd => ({ cmd: cmd, label: cmd, min: 0, max: 255 }))
+});
+const CUSTOM = {
+    id: 'proximity', type: 'proximity', label: 'Proximity sensor // Näherungssensor', hw: 'VCNL4040',
+    inputs: [{ id: 'near', label: 'Hand near // Hand in der Nähe' }],
+    channels: [{ id: 'd', label: 'Distance // Abstand', min: 0, max: 200 }],
+    params: [{ cmd: 'PX', label: 'Distance threshold // Schwellenwert Abstand', min: 0, max: 200 }]
+};
 
-    this.setValueHandler = function (handler) {
-        _valueHandler = handler;
-    };
+const VARIANTS = {
+    fabi: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'bt', 'audio'], sources: [BUTTONS(5), PRESSURE, STICK('InternalADC')] },
+    flipmouse: { device: 'Flipmouse', board: 'ARDUINO_NANO_RP2040_CONNECT', buttons: 3, features: ['usb', 'ir', 'buzzer', 'bt', 'bt-addon'], sources: [BUTTONS(3), PRESSURE, STICK('NAU7802')] },
+    buttons: { device: 'FABI', board: 'Raspberry_Pi_Pico_W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'bt', 'audio'], sources: [BUTTONS(5)] },
+    custom: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'bt', 'audio'], sources: [BUTTONS(5), PRESSURE, CUSTOM] }
+};
 
-    this.sendData = function (value, timeout) {
-        if (!value) return;
-        thiz.pressure = thiz.pressure || 500;
-        thiz.x = thiz.x || 0;
-        thiz.y = thiz.y || 0;
-        thiz.incrementP = thiz.incrementP || 1;
-        thiz.incrementXY = thiz.increment || 1;
+const DEFAULT_SETTINGS = ['AT SC 0x00ffff', 'AT SB 2', 'AT AX 60', 'AT AY 60', 'AT DX 20', 'AT DY 20', 'AT MS 50', 'AT AC 50', 'AT TS 500', 'AT TP 525', 'AT WS 3', 'AT SP 700', 'AT SS 300', 'AT MM 1',
+    'AT RO 0', 'AT BT 1', 'AT AV 50', 'AT AB 2', 'AT AD 0', 'AT LP 1000', 'AT MP 400', 'AT TO 750', 'AT KL en_US'];
+const SLOT_MOUSE = DEFAULT_SETTINGS.concat(['AT TR press(b1) : NE', 'AT TR press(b2) : KP KEY_ESC', 'AT TR press(sip) : HL', 'AT TR press(puff) : CR',
+    'AT TR press(strongsip) > press(up) : KP KEY_PAGE_UP', 'AT TR press(strongsip) > press(down) : KP KEY_PAGE_DOWN', 'AT TR press(strongpuff) : CA']);
+// slot of an old firmware version
+const SLOT_LEGACY = DEFAULT_SETTINGS.map(cmd => cmd === 'AT MM 1' ? 'AT MM 0' : cmd).concat(['AT BM 01', 'AT NE', 'AT BM 02', 'AT KP KEY_ESC', 'AT BM 03', 'AT NC', 'AT BM 04', 'AT KH KEY_UP', 'AT BM 05', 'AT KH KEY_DOWN']);
 
-        return new Promise(function (resolve) {
-            if (value == 'AT') {
-                resolve('');
-            } else if (value.indexOf('AT SR') > -1) {
-                _invervalHandler = setInterval(function () {
-                    if (L.isFunction(_valueHandler)) {
-                        thiz.pressure += thiz.incrementP;
-                        thiz.x += thiz.incrementXY * getRandomInt(-5, 5);
-                        thiz.y += thiz.incrementXY * (-1) * getRandomInt(-5, 5);
-                        if (thiz.pressure > 550 || thiz.pressure < 450) {
-                            thiz.incrementP *= -1;
-                        }
-                        if (thiz.y > 100 || thiz.y < -100 || thiz.x > 100 || thiz.x < -100) {
-                            thiz.incrementXY *= -1;
-                        }
-                        _valueHandler(`${VALUE_CONSTANT}${thiz.pressure},${getRandomInt(500, 600)},${getRandomInt(500, 600)},${getRandomInt(500, 600)},${getRandomInt(500, 600)},${thiz.x},${thiz.y},111,${mock.deviceSlotNr},10,10`);
-                    }
-                }, 200);
+class MockCommunicator {
 
-            } else if (value.indexOf('AT ER') > -1) {
-                clearInterval(_invervalHandler);
+    constructor() {
+        let match = window.location.href.match(/mock=(\w+)/);
+        let variant = VARIANTS[match ? match[1] : ''] || (C.CURRENT_DEVICE === C.AT_DEVICE_FLIPMOUSE ? VARIANTS.flipmouse : VARIANTS.fabi);
+        this.info = {
+            device: variant.device, version: 'v4.0.0', protocol: 2, board: variant.board, vid: '0x2E8A', pid: '0xF10F', ready: true,
+            storage: { total: 1048576, used: 24576 }, features: variant.features,
+            trigger: { maxSteps: 5, maxTriggers: 48, maxCount: 5, bmButtons: variant.buttons, gestures: ['press', 'long', 'release'] },
+            sources: variant.sources
+        };
+        this.slots = [{ name: 'mouse', lines: SLOT_MOUSE.slice() }, { name: 'test', lines: SLOT_LEGACY.slice() }];
+        this.slotNr = 0;
+        this.triggers = {}; // conditions -> action, of the current slot
+        this.active = [];
+        this.learnUntil = 0;
+        this.detector = new LearnDetector({ supersedes: { strongsip: 'sip', strongpuff: 'puff' } });
+        this.loadTriggers();
+        setInterval(() => this.loop(), 50);
+        mock.device = this;
+    }
 
-            } else if (value.indexOf('AT LA') > -1) { // LA = Load All. 
-                let defaultCmds = DEFAULT_CONFIGURATION.join('\n');
-                let cmds = 'Slot:mouse\n' + defaultCmds + '\n';
-                cmds = cmds + 'Slot:test\n' + defaultCmds + '\nEND';
-                resolve(cmds);
+    setValueHandler(handler) {
+        this.valueHandler = handler;
+    }
 
-            } else if (value.indexOf('AT CA') > -1) {
-                thiz.x = 0;
-                thiz.y = 0;
+    /** user interaction, called by VirtualDevice */
+    setInput(id, active) {
+        if (this.active.includes(id) === active) return;
+        this.active = active ? this.active.concat(id) : this.active.filter(a => a !== id);
+        let now = performance.now();
+        let learning = this.isLearning();
+        let stickInput = ['up', 'down', 'left', 'right'].includes(id);
+        let used = learning || !stickInput || this.getSetting('AT MM') === '0' || this.detector.presses.length > 0;
+        if (!used) return;
+        this.event({ t: Math.round(now), in: id, s: active ? 1 : 0 });
+        if (learning) return;
+        this.detector.addEvent(id, active, now);
+        this.checkTriggers(now);
+    }
 
-            } else if (value.indexOf('AT LO') > -1) {
-                let slotName = value.replace('AT LO ', '');
-                mock.deviceSlotNr = mock.slotNames.indexOf(slotName);
-                resolve('OK');
+    isLearning() {
+        return performance.now() < this.learnUntil;
+    }
 
-            } else if (value.indexOf('AT IL') > -1) { // IL = Lists all stored infrared command names.
-                resolve('IRCommand0:play\nIRCommand1:pause\nIRCommand2:stop');
+    event(object) {
+        if (this.reporting && this.valueHandler) this.valueHandler('EVENT ' + JSON.stringify(object));
+    }
 
-            } else if (value.indexOf('AT ID') > -1) {
-                resolve('FABI v3.7, PressureSensor=DSP310, ForceSensor=InternalADC, Board=Raspberry_Pi_Pico_2W');
+    /** simplified version of the trigger detection in src/input/triggers.cpp */
+    checkTriggers(now) {
+        let steps = this.detector.getSteps(now);
+        if (steps.length === 0) return;
+        let all = Object.keys(this.triggers).map(triggerUtil.parse);
+        let conditions = triggerUtil.format(steps);
+        let finished = this.detector.isFinished(now);
+        let known = this.triggers[conditions];
+        if (known && (finished || !triggerUtil.getDelayReason(steps, all))) {
+            this.event({ t: Math.round(now), tr: conditions });
+            this.detector.reset();
+            if (known.startsWith('NE')) this.load((this.slotNr + 1) % this.slots.length);
+        } else if (finished) {
+            this.detector.reset();
+        }
+    }
 
-            } else if (value.indexOf('AT SA') > -1) {
-                resolve('OK');
-            }
-            setTimeout(function () {
-                resolve();
-            }, timeout);
+    loop() {
+        let now = performance.now();
+        if (this.isLearning()) {
+            this.detector.reset();
+        } else {
+            this.checkTriggers(now);
+        }
+        if (!this.reporting || !this.valueHandler) return;
+        let is = (id) => this.active.includes(id);
+        let noise = Math.round(Math.random() * 4 - 2);
+        let values = {
+            pressure: [(is('strongsip') ? 200 : is('sip') ? 450 : is('strongpuff') ? 800 : is('puff') ? 600 : 512) + noise],
+            stick: [(is('right') ? 300 : is('left') ? -300 : 0) + noise, (is('down') ? 300 : is('up') ? -300 : 0) - noise],
+            proximity: [is('near') ? 20 : 150 + noise]
+        };
+        let report = { t: Math.round(now), slot: this.slotNr, in: this.active, v: {} };
+        this.info.sources.filter(source => source.channels.length > 0).forEach(source => report.v[source.id] = values[source.id]);
+        this.valueHandler('LIVE ' + JSON.stringify(report));
+    }
+
+    getSetting(cmd) {
+        let line = this.slots[this.slotNr].lines.filter(l => l.startsWith(cmd + ' '))[0] || '';
+        return line.substring(cmd.length + 1);
+    }
+
+    loadTriggers() {
+        this.triggers = {};
+        this.slots[this.slotNr].lines.filter(line => line.startsWith('AT TR ')).forEach(line => {
+            let index = line.indexOf(':');
+            this.triggers[triggerUtil.canonical(line.substring(6, index))] = line.substring(index + 1).trim();
         });
-    };
+    }
+
+    load(nr) {
+        this.slotNr = nr;
+        this.loadTriggers();
+    }
+
+    trigger(param) {
+        if (param === 'clear') {
+            this.triggers = {};
+            return 'OK';
+        }
+        if (param.startsWith('delete ')) {
+            let conditions = triggerUtil.canonical(param.substring(7));
+            if (!this.triggers[conditions]) return 'E: not found';
+            delete this.triggers[conditions];
+            return 'OK';
+        }
+        let index = param.indexOf(':');
+        let conditions = index > 0 && triggerUtil.canonical(param.substring(0, index));
+        if (!conditions) return 'E: invalid trigger condition';
+        this.triggers[conditions] = param.substring(index + 1).trim();
+        return 'OK';
+    }
+
+    sendData(value, timeout) {
+        let answer = undefined;
+        for (let line of (value || '').split('\n')) answer = this.command(line.trim()) || answer;
+        return new Promise(resolve => setTimeout(() => resolve(answer), answer ? 10 : timeout));
+    }
+
+    command(line) {
+        let cmd = line.substring(0, 5);
+        let param = line.substring(6).trim();
+        let slot = this.slots[this.slotNr];
+        switch (cmd) {
+            case 'AT SR': this.reporting = true; return;
+            case 'AT ER': this.reporting = false; return;
+            case 'AT ID': return JSON.stringify(this.info);
+            case 'AT LA': return this.slots.map((s, i) => `Slot${i}:${s.name}\n${s.lines.join('\n')}\n`).join('') + 'END';
+            case 'AT TR': return this.trigger(param);
+            case 'AT LM':
+                this.learnUntil = performance.now() + parseInt(param) * 1000;
+                this.detector.reset();
+                return;
+            case 'AT LO': {
+                let index = this.slots.findIndex(s => s.name === param);
+                if (index < 0) return 'E: not found';
+                this.load(index);
+                return 'OK';
+            }
+            case 'AT SA': {
+                let triggers = Object.keys(this.triggers).map(conditions => `AT TR ${conditions} : ${this.triggers[conditions]}`);
+                let lines = slot.lines.filter(l => !l.startsWith('AT TR') && !l.startsWith('AT BM') && !l.startsWith('AT NC')).concat(triggers);
+                let existing = this.slots.findIndex(s => s.name === param);
+                if (existing >= 0) this.slots[existing].lines = lines;
+                else this.slots.push({ name: param, lines: lines });
+                return 'OK';
+            }
+            case 'AT DE':
+                if (!param) this.slots = [{ name: 'mouse', lines: DEFAULT_SETTINGS.slice() }];
+                else this.slots = this.slots.filter(s => s.name !== param);
+                this.load(0);
+                return 'OK';
+            case 'AT RS':
+                this.slots = [{ name: 'mouse', lines: SLOT_MOUSE.slice() }];
+                this.load(0);
+                return 'OK';
+            case 'AT IL': return 'IRCommand0:play\nIRCommand1:pause\nIRCommand2:stop';
+            case 'AT CA': return;
+        }
+        let index = slot ? slot.lines.findIndex(l => l.startsWith(cmd + ' ')) : -1;
+        if (index >= 0) slot.lines[index] = line;
+    }
 }
 
-function getRandomInt(min, max) {
-    return Math.floor(Math.random() * (max - min + 1)) + min;
-}
-
-function getRandomInt2(factor) {
-    return Math.floor((Math.random() - Math.random()) * factor);
-}
+export { MockCommunicator };

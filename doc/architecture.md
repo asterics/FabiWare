@@ -1,0 +1,99 @@
+# Architecture
+
+## Firmware
+
+```
+ sensors, buttons                                   serial interface / slot files
+       │                                                       │
+ input/sources.cpp   InputSource classes                 parser.cpp
+       │  setInput(), addInput()                               │
+ input/inputs.cpp    registry of all inputs             commands.cpp ─── settings
+       │  input becomes active / inactive                      │  AT TR
+ input/triggers.cpp  trigger tree, gestures, timeouts ── actions.cpp
+                                                               │  performs the AT command
+                                                        USB / Bluetooth HID, infrared, ...
+```
+
+| File | Content |
+|---|---|
+| `src/input/InputSource.h` | base class of everything a user can interact with |
+| `src/input/sources.cpp` | the available sources: buttons, stick, pressure sensor, side buttons, and the list of all sources |
+| `src/input/pressure_detector.h` | distinguishes sip, strong sip, puff and strong puff |
+| `src/input/inputs.*` | registry of input names, debouncing, current state |
+| `src/input/triggers.*` | notation and detection of triggers. No hardware access: can be tested on a PC |
+| `src/actions.*` | `AT TR`, performing actions, learn mode, conversion of `AT BM` |
+| `src/reporting.*` | `AT ID`, live reports, printing of slots |
+| `src/modes.*` | processing of a new set of sensor values, cursor and joystick movement |
+
+### Adding a sensor
+
+1. Derive a class from `InputSource` in `src/input/sources.cpp`:
+
+```cpp
+class ProximitySource : public InputSource {
+public:
+  ProximitySource() : InputSource("proximity", "proximity", "Proximity sensor // Annäherungssensor") {}
+  const char *hardware() const override { return "VL53L0X"; }
+  bool available() override { return proximityDetected(); }
+  void begin() override { near = addInput("near", "Hand is near // Hand ist nahe", 20); }  // has to be stable for 20 ms
+  void update(uint32_t now) override { setInput(near, proximityValue() < threshold, now); }
+private:
+  uint8_t near;
+  int threshold = 100;
+};
+```
+
+2. Create an object of the class and add its address to the list `sensorSources` in the same file.
+
+That's all: `AT TR press(near) : CL` works, `AT ID` announces the sensor, live reports contain the input, and the GUI offers it
+in the list, in the learn function and in the visualization. If the class also implements `channels()` and `params()`, the GUI
+creates a tab with live values and sliders. A setting additionally needs its AT command in `commands.cpp` and a line in
+`printCurrentSlot()`.
+
+## Web GUI (`webgui/js_new`)
+
+| File | Content |
+|---|---|
+| `communication/ATDevice.js` | the only interface to the device: slots, settings, triggers, live data |
+| `adapter/sercomm.js`, `wsutil.js`, `mockcomm.js` | connection using serial port, websocket, or simulated device |
+| `util/triggerUtil.js` | notation of triggers (identical to the firmware), readable text, conversion of `AT BM` |
+| `util/learnDetector.js` | finds the trigger that matches a recorded activity |
+| `ui/views/TabActions.js` | list of actions ("when ... then ...") |
+| `ui/components/LearnPanel.js`, `TriggerEditor.js` | two ways to define a trigger: do it on the device, or select from lists |
+| `ui/views/TabSensor.js` | generic tab for sensors without a special view |
+
+`C.getViews()` in `constantsGeneric.js` decides which tabs are visible, using the answer of `AT ID`.
+
+### Working without a device
+
+Start the local web server with `python3 scripts/serve_webgui.py` and open one of:
+
+* `http://localhost:8123/?mock` - FABI with stick and pressure sensor
+* `http://localhost:8123/?mock=flipmouse`
+* `http://localhost:8123/?mock=buttons` - only buttons, no sensors
+* `http://localhost:8123/?mock=custom` - with a sensor that is unknown to the GUI
+
+The panel "Simulated device" contains all inputs, so everything including the learn function can be tried out.
+
+## Tests
+
+`sh test/run.sh` runs all tests on a PC in less than a minute (needs `g++` and, for the tests of the GUI, `node`):
+
+* `test/host/test_triggers.cpp`: trigger detection with simulated time
+* `test/host/simulator.cpp`: the firmware itself, only the hardware drivers are replaced (`test/host/stubs`). It can also be used
+  manually, the commands are described at the top of the file. `KEEP_SIMULATOR=/tmp/simulator sh test/run.sh` keeps the program.
+* `test/webgui/device.test.mjs`, `serial.test.mjs`: the GUI modules communicating with the simulated firmware
+* `test/conditions.txt`: notation of triggers, used for testing both firmware and GUI. Add new notations here first.
+
+These tests do not cover the hardware drivers, USB/Bluetooth output and real signal levels.
+
+## Suggestions for further development
+
+* **Settings as part of the source**: `AT TS`, `AT DX` etc. are still fields of `struct SlotSettings`. If parameters were stored by the
+  source (name and value), a new sensor could bring its own settings without changing `commands.cpp` and `reporting.cpp`.
+* **Combinations**: inputs that are active at the same time, e.g. `press(b1+b2)`. The tree allows adding this as a new gesture.
+* **Zones for analog values**: `press(pressure>700)` would make thresholds per trigger possible.
+* **Wizard for thresholds**: the learn function could measure sip/puff strength and stick movement of the user and suggest thresholds and deadzones.
+* **Profiles for user groups** (e.g. tremor: longer debouncing, longer multi-press time) instead of single values.
+* **Continuous integration**: run `test/run.sh` and the build of all three targets for every commit.
+* **Library versions**: `lib_deps` uses version ranges and two libraries without a version; pinning them makes builds reproducible.

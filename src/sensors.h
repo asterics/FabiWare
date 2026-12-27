@@ -60,6 +60,7 @@ struct CurrentSensorDataCore1 {
   uint8_t I2CButtonStates;      // current button states from I2C FABI generic sensor interface
   pressureSensor_type_t pressureSensorType;
   forceSensor_type_t forceSensorType;
+  volatile bool initDone;       // sensor detection has finished
   mutex_t sensorDataMutex; // for synchronization of data access between cores
 };
 
@@ -93,6 +94,12 @@ forceSensor_type_t getForceSensorType();
    @return pressureSensor_type_t
 */
 pressureSensor_type_t getPressureSensorType();
+
+/**
+   @name buttonSensorAvailable
+   @brief returns true if an I2C addon with buttons is available
+*/
+bool buttonSensorAvailable();
 
 /**
    @name startSensorCalibration

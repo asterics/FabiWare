@@ -23,6 +23,12 @@ settings and changing them "on-the-fly". Find more information how to configure 
 
 After the build process, you can find the .uf2 files in the newly created folder `build/`.
 
+## Development
+
+* [Protocol](doc/protocol.md): triggers (`AT TR`), device description (`AT ID`), live reports (`AT SR`), learn mode (`AT LM`); the list of all AT commands is available in [src/commands.h](src/commands.h)
+* [Architecture](doc/architecture.md): modules of firmware and web GUI, how to add a new sensor, using the GUI without a device
+* Tests which do not need any hardware: `sh test/run.sh`
+
 ### Utilized Resources and Libraries
 The necessary dependencies should be installed automatically in course of the PlatformIO build process. 
 Many thanks to the people behind the following projects:

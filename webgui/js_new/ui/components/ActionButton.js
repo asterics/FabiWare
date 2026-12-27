@@ -14,21 +14,20 @@ class ActionButton extends Component { // ActionButton is a react component whic
     }
 
     doAction() {
-        this.props.onclick = this.props.onclick || (() => { });
-        this.props.resetSlidersTiming = this.props.resetSlidersTiming || (() => { }); // props stands for properties and is possibly used for passing data and functions from a parent component to a child component in React.js.
-        this.props.resetSlidersPuffSip = this.props.resetSlidersPuffSip || (() => { }); 
+        let props = this.props; // this.props can be replaced while the action is performed
 
         this.setState({
             actionPerforming: true
         });
-        Promise.resolve(this.props.onclick()).then(() => {
-            this.props.resetSlidersTiming();
-            this.props.resetSlidersPuffSip();
+        Promise.resolve(props.onclick ? props.onclick() : null).then(() => {
+            if (props.resetSlidersTiming) props.resetSlidersTiming();
+            if (props.resetSlidersPuffSip) props.resetSlidersPuffSip();
             
+        }).finally(() => {
             this.setState({
                 actionPerforming: false
             });
-        })
+        });
     }
 
 

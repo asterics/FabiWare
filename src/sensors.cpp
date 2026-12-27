@@ -370,3 +370,8 @@ int testI2Cdevices(TwoWire *interface, bool resetIfChanged) {
   }
   return devicecount;
 }
+
+bool buttonSensorAvailable()
+{
+  return gButtons != nullptr;
+}

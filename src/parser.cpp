@@ -63,70 +63,52 @@ uint8_t get_int(char * str, int16_t * result)
   return (1);
 }
 
-/**
-   @name strup
-   @brief converts a string into upper case characters
-   @param str pointer to string
-   @return none
-*/
-void strup (char * str)   // convert to upper case letters
+bool commandsFromFile = false;
+
+bool splitCommand (char * cmdstr, struct ParsedCommand * result)
 {
-  if (!str) return;
-  while (*str)
+  while (*cmdstr == ' ') cmdstr++;
+  if (!cmdstr[0] || !cmdstr[1] || (cmdstr[2] && (cmdstr[2] != ' '))) return (false);
+
+  char * param = cmdstr[2] ? cmdstr + 3 : cmdstr + 2;
+  result->num = 0;
+  result->param = 0;
+
+  for (int i = 0; i < NUM_COMMANDS; i++)
   {
-    if ((*str >= 'a') && (*str <= 'z')) *str = *str - 'a' + 'A';
-    str++;
+    if (strncasecmp(cmdstr, atCommands[i].atCmd, 2)) continue;
+    result->cmd = i;
+    if (atCommands[i].partype == PARTYPE_NONE) return (true);
+    if (atCommands[i].partype == PARTYPE_STRING) {
+      result->param = param;
+      return (true);
+    }
+    // numeric parameter: ignore everything after the number
+    char number[8];
+    int len = 0;
+    while (*param == ' ') param++;
+    while (*param && (*param != ' ') && (len < (int)sizeof(number) - 1)) number[len++] = *param++;
+    number[len] = 0;
+    if (atCommands[i].partype == PARTYPE_UINT) return (get_uint(number, &result->num));
+    return (get_int(number, &result->num));
   }
+  return (false);
 }
 
 void parseCommand (char * cmdstr)
 {
-  int8_t cmd = -1;
-  int16_t num = 0;
-  char * lastpos = cmdstr + strlen(cmdstr);
-
 #ifdef DEBUG_OUTPUT_FULL
   DEBUG_OUT.print("parseCommand:"); DEBUG_OUT.println(cmdstr);
 #endif
-  char * actpos = strtok(cmdstr, " ");  // see a nice explaination of strtok here:  http://www.reddit.com/r/arduino/comments/2h9l1l/using_the_strtok_function/
-
-  if (actpos)
-  {
-#ifdef DEBUG_OUTPUT_FULL
-    DEBUG_OUT.print("actpos:"); DEBUG_OUT.println(actpos);
-#endif
-    int i;
-    strup(actpos);
-
-    for (i = 0; (i < NUM_COMMANDS) && (cmd == -1); i++)
-    {
-      if (!strcmp_FM(actpos, (uint_farptr_t_FM)atCommands[i].atCmd))  {
-        // Serial.print ("partype="); Serial.println (pgm_read_byte_near(&(atCommands[i].partype)));
-        switch (pgm_read_byte_near(&(atCommands[i].partype)))
-        {
-          case PARTYPE_UINT: actpos = strtok(NULL, " ");  if (get_uint(actpos, &num)) cmd = i ; break;
-          case PARTYPE_INT:  actpos = strtok(NULL, " ");  if (get_int(actpos, &num)) cmd = i ; break;
-          case PARTYPE_STRING: actpos += 3; if (actpos>lastpos) actpos=lastpos; cmd = i; break;
-          default: cmd = i; actpos = 0; break;
-        }
-      }
-    }
-  }
-
-  if (cmd > -1) {
-    //Serial.print("cmd:");Serial.print(cmd);Serial.print("numpar:");
-    //Serial.print(num);Serial.print("stringpar:");Serial.println(actpos);
-    performCommand(cmd, num, actpos, 0);
-    //Serial.println("perform command done");
-  }
+  struct ParsedCommand c;
+  if (splitCommand(cmdstr, &c)) performCommand(c.cmd, c.num, c.param, 0);
   else Serial.println("???");       // command not recognized!
 }
 
 
-
 void parseByte (int newByte)  // parse an incoming commandbyte from serial interface, perform command if valid
 {
-  static uint8_t cmdlen = 0;
+  static uint16_t cmdlen = 0;
   
 switch (readstate) {
   case 0:
@@ -148,11 +130,18 @@ switch (readstate) {
 	else goto err;
 	break;
   case 3:
-	if ((newByte == '\r') || (newByte == '\n') || (cmdlen >= WORKINGMEM_SIZE - 5))
+	if ((newByte == '\r') || (newByte == '\n'))
 	{ workingmem[cmdlen] = 0;  parseCommand((char *)workingmem);
 	  readstate = 0;
 	}
+	else if (cmdlen >= WORKINGMEM_SIZE - 1) {   // do not execute incomplete commands
+	  Serial.println("E: command too long");
+	  readstate = 4;
+	}
 	else workingmem[cmdlen++] = newByte;
+	break;
+  case 4:   // skip the rest of a command which is too long
+	if ((newByte == '\r') || (newByte == '\n')) readstate = 0;
 	break;
 	default: err: Serial.println("?"); readstate = 0;
 	}

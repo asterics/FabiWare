@@ -5,13 +5,15 @@ import { TabGeneral } from "./ui/views/TabGeneral.js";
 import { TabTimings } from "./ui/views/TabTimings.js";
 import { TabSipPuff } from "./ui/views/TabSipPuff.js";
 import { TabVisualization } from "./ui/views/TabVisualization.js";
+import { TabSensor } from "./ui/views/TabSensor.js";
 import { ATDevice } from "./communication/ATDevice.js";
 
 window.C = window.C || {};
 
 C.CURRENT_DEVICE = C.CURRENT_DEVICE || null;   // is set in index.html based on the hostname and in ATDevice.js based on the device type
 
-C.UNIFIED_GUI_MIN_FIRMWARE_VERSION = '3.7.0';
+C.UNIFIED_GUI_MIN_FIRMWARE_VERSION = '4.0.0'; // devices with older versions need a firmware update to be used with this GUI
+C.LEGACY_GUI_MAX_FIRMWARE_VERSION = '3.7.0'; // devices with a version below have their own (legacy) GUI
 C.MAX_NUMBER_SLOTS = 10;
 C.MAX_LENGTH_SLOTNAME = 11;
 
@@ -30,19 +32,33 @@ C.AT_DEVICE_FLIPMOUSE = 'FLipMouse';
 C.AT_DEVICE_FLIPPAD = 'FLipPad';
 C.AT_DEVICE_FABI = 'FABI';
 
-// HW specific constants, available sensors and their types
-C.PHYSICAL_BUTTON_COUNT = 5; // default value for fabi, can be overwritten by the device  
-
+// Sensors with own tabs, see ATDevice.getSensorInfo(). All other sensors use the generic tab "TabSensor".
 C.PRESSURE_SENSOR = 'PRESSURE_SENSOR';
-C.PRESSURE_SENSOR_TYPE_NONE = 'PressureSensor=None';
-C.PRESSURE_SENSOR_TYPE_DPS310 = 'PressureSensor=DSP310';
-C.PRESSURE_SENSOR_TYPE_MPRLS = 'PressureSensor=MPRLS';
-C.PRESSURE_SENSOR_TYPE_ADC = 'PressureSensor=InternalADC';
-
 C.FORCE_SENSOR = 'FORCE_SENSOR';
-C.FORECE_SENSOR_TYPE_NONE = 'ForceSensor=None'
-C.FORCE_SENSOR_TYPE_NAU7802 = 'ForceSensor=NAU7802';
-C.FORCE_SENSOR_TYPE_ADC = 'ForceSensor=InternalADC';
+C.SOURCE_TYPES_WITH_OWN_TAB = ['buttons', 'stick', 'pressure'];
+
+// Labels of common inputs, used if a slot contains triggers for inputs which are not available on the connected device.
+// Labels of available inputs are sent by the device (AT ID).
+C.KNOWN_INPUT_LABELS = {
+    bl: 'Button left // Taster links',
+    br: 'Button right // Taster rechts',
+    sip: 'Sip // Ansaugen',
+    puff: 'Puff // Pusten',
+    strongsip: 'Strong sip // Starkes Ansaugen',
+    strongpuff: 'Strong puff // Starkes Pusten',
+    up: 'Stick up // Stick rauf',
+    down: 'Stick down // Stick runter',
+    left: 'Stick left // Stick links',
+    right: 'Stick right // Stick rechts'
+};
+for (let i = 1; i <= 8; i++) C.KNOWN_INPUT_LABELS['b' + i] = `Button ${i} // Taster ${i}`;
+
+// Icons for the source types
+C.SOURCE_TYPE_ICONS = {
+    buttons: 'far dot-circle',
+    stick: 'fas arrows-alt',
+    pressure: 'fas wind'
+};
 
 // Constants for web URLs and WebSocket connections
 // TBD: add dynamic links and labels for Flipmouse and Flippad
@@ -104,8 +120,7 @@ C.VIEWS = [{
     object: TabTimings,
     hash: '#tabTimings',
     label: 'Timings',
-    helpHash: '#timings-tab-antitremor-and-special-functions // #einstellmöglichkeiten-im-reiter-timings',
-    visibleFn: (ATDevice) => false // TODO: enable this tab, when the timing functionality is implemented
+    helpHash: '#timings-tab-antitremor-and-special-functions // #einstellmöglichkeiten-im-reiter-timings'
 }, {
     object: TabGeneral,
     hash: '#tabGeneral',
@@ -120,173 +135,19 @@ C.VIEWS = [{
 // Default view to show when the app starts
 C.VIEW_START_HASH = '#tabActions';
 
-// Categories for button actions
-C.BTN_CAT_BTN = 'BTN_CAT_BTN';
-C.BTN_CAT_BTN_LONGPRESS = 'BTN_CAT_BTN_LONGPRESS';
-C.BTN_CAT_SIPPUFF = 'BTN_CAT_SIPPUFF';
-C.BTN_CAT_STRONG_SIPPUFF = "BTN_CAT_STRONG_SIPPUFF"
-C.BTN_CAT_STICK = 'BTN_CAT_STICK';
-C.BTN_CAT_BTN_STRONG_SIPPUFF = 'BTN_CAT_BTN_STRONG_SIPPUFF';
-
-C.BTN_CATEGORIES = [{
-    constant: C.BTN_CAT_BTN,
-    label: 'Buttons'
-}, {
-    constant: C.BTN_CAT_BTN_LONGPRESS,
-    label: 'Buttons long press // Buttons lange drücken'
-}, {
-    constant: C.BTN_CAT_SIPPUFF,
-    label: 'Sip/Puff // Ansaugen/Pusten'
-}, {
-    constant: C.BTN_CAT_STRONG_SIPPUFF,
-    label: 'Strong Sip/Puff // Starkes Ansaugen/Pusten'
-}, {
-    constant: C.BTN_CAT_STICK,
-    label: 'Stick actions // Stick-Aktionen'
-}, {
-    constant: C.BTN_CAT_BTN_STRONG_SIPPUFF,
-    label: 'Combine button and strong Sip/Puff actions // Kombiniere button und starke Ansaugen/Pusten Aktionen'
-}]
-
-
-// List of button modes and their actions (depending on device type)
-export function getBtnModesActionList() {
-    let currentIndex = 1;
-    let list = [];
-    // console.log("C.CURRENT_DEVICE=", C.CURRENT_DEVICE, "C.DEVICE_IS_FABI=", C.DEVICE_IS_FABI, "C.DEVICE_IS_FM=", C.DEVICE_IS_FM, "C.PYHSICAL_BUTTON_COUNT=", C.PYHSICAL_BUTTON_COUNT);
-    // Add buttons depending on device
-    if (C.DEVICE_IS_FABI === true) {
-        // FABI: 5 buttons
-        for (let i = 1; i <= 5; i++) {
-            list.push({
-                index: currentIndex++,
-                label: `Button ${i}`,
-                category: C.BTN_CAT_BTN
-            });
-        }
-        // analog joystick, no pressure sensor (use I2C as GPIO, 2 extra buttons mapped to sip/puff)
-        if(ATDevice.getSensorInfo()[C.FORCE_SENSOR_TYPE_ADC] && !ATDevice.getSensorInfo()[C.PRESSURE_SENSOR]) {
-            list.push({
-                index: 10,
-                label: `Button left // Button links`,
-                category: C.BTN_CAT_BTN
-            });
-            list.push({
-                index: 11,
-                label: `Button right // Button rechts`,
-                category: C.BTN_CAT_BTN
-            });
-        }
-    } else if (C.DEVICE_IS_FM === true) {
-        // FLIPMOUSE: 3 buttons
-        for (let i = 1; i <= 3; i++) {
-            list.push({
-                index: currentIndex++,
-                label: `Button ${i}`,
-                category: C.BTN_CAT_BTN
-            });
-        }
-        //overwrite button count for visu
-        C.PHYSICAL_BUTTON_COUNT = 3;
-    }
-
-    // Add the rest of the actions (stick, sip/puff, etc.) as before
-    list = list.concat([
-        {
-            index: currentIndex++,
-            label: 'Stick Up // Stick rauf',
-            category: C.BTN_CAT_STICK,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.FORCE_SENSOR]
-        }, { 
-            index: currentIndex++,
-            label: 'Stick Down // Stick runter',
-            category: C.BTN_CAT_STICK,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.FORCE_SENSOR]
-        }, { 
-            index: currentIndex++,
-            label: 'Stick Left // Stick links',
-            category: C.BTN_CAT_STICK,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.FORCE_SENSOR]
-        }, { 
-            index: currentIndex++,
-            label: 'Stick Right // Stick rechts',
-            category: C.BTN_CAT_STICK,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.FORCE_SENSOR]
-        }, {
-            index: currentIndex++,
-            label: 'Sip // Ansaugen',
-            category: C.BTN_CAT_SIPPUFF,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.PRESSURE_SENSOR]
-        }, {
-            index: currentIndex++,
-            label: 'Puff // Pusten',
-            category: C.BTN_CAT_SIPPUFF,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.PRESSURE_SENSOR]
-        }, {
-            index: currentIndex++,
-            label: 'Strong Sip // Starkes Ansaugen',
-            category: C.BTN_CAT_STRONG_SIPPUFF,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.PRESSURE_SENSOR]
-        }, {
-            index: currentIndex++,
-            label: 'Strong Puff // Starks Pusten',
-            category: C.BTN_CAT_STRONG_SIPPUFF,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.PRESSURE_SENSOR]
-        }, {
-            index: currentIndex++,
-            label: 'Strong Sip + Up // Stark ansaugen + nach oben',
-            category: C.BTN_CAT_BTN_STRONG_SIPPUFF,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.PRESSURE_SENSOR] && ATDevice.getSensorInfo()[C.FORCE_SENSOR]
-        }, {
-            index: currentIndex++,
-            label: 'Strong Sip + Down // Stark ansaugen + nach unten',
-            category: C.BTN_CAT_BTN_STRONG_SIPPUFF,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.PRESSURE_SENSOR] && ATDevice.getSensorInfo()[C.FORCE_SENSOR]
-        }, {
-            index: currentIndex++,
-            label: 'Strong Sip + Left // Stark ansaugen + nach links',
-            category: C.BTN_CAT_BTN_STRONG_SIPPUFF,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.PRESSURE_SENSOR] && ATDevice.getSensorInfo()[C.FORCE_SENSOR]
-        }, {
-            index: currentIndex++,
-            label: 'Strong Sip + Right // Stark ansaugen + nach rechts',
-            category: C.BTN_CAT_BTN_STRONG_SIPPUFF,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.PRESSURE_SENSOR] && ATDevice.getSensorInfo()[C.FORCE_SENSOR]
-        }, {
-            index: currentIndex++,
-            label: 'Strong Puff + Up // Stark pusten + nach oben',
-            category: C.BTN_CAT_BTN_STRONG_SIPPUFF,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.PRESSURE_SENSOR] && ATDevice.getSensorInfo()[C.FORCE_SENSOR]
-        }, {
-            index: currentIndex++,
-            label: 'Strong Puff + Down // Stark pusten + nach unten',
-            category: C.BTN_CAT_BTN_STRONG_SIPPUFF,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.PRESSURE_SENSOR] && ATDevice.getSensorInfo()[C.FORCE_SENSOR]
-        }, {
-            index: currentIndex++,
-            label: 'Strong Puff + Left // Stark pusten + nach links',
-            category: C.BTN_CAT_BTN_STRONG_SIPPUFF,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.PRESSURE_SENSOR] && ATDevice.getSensorInfo()[C.FORCE_SENSOR]
-        }, {
-            index: currentIndex++,
-            label: 'Strong Puff + Right // Stark pusten + nach rechts',
-            category: C.BTN_CAT_BTN_STRONG_SIPPUFF,
-            visibleBtnFn: (ATDevice) => ATDevice.getSensorInfo()[C.PRESSURE_SENSOR] && ATDevice.getSensorInfo()[C.FORCE_SENSOR]
-        } ]);
-
-    return list;
+/**
+ * @return views for the connected device: only sensors which are available, unknown sensors get a generic view.
+ */
+C.getViews = function () {
+    let views = C.VIEWS.filter(view => view.visibleFn === undefined || view.visibleFn(ATDevice));
+    let sensorViews = ATDevice.getSources()
+        .filter(source => !C.SOURCE_TYPES_WITH_OWN_TAB.includes(source.type) && (source.channels.length > 0 || source.params.length > 0))
+        .map(source => {
+            return {object: TabSensor, hash: '#sensor-' + source.id, label: source.label, source: source};
+        });
+    let index = views.findIndex(view => view.object === TabActions);
+    return views.slice(0, index).concat(sensorViews, views.slice(index));
 }
-// C.BTN_MODES_ACTIONLIST = getBtnModesActionList();
-
-
-
-/*   TDB: handle long press / multiple press actions
-}, { 
-    index: currentIndex++,
-    label: 'Button 1 long press // Button 1 lange drücken',
-    category: C.BTN_CAT_BTN_LONGPRESS
-  (...)
-*/
 
 // Modes for the stick input and their descriptions
 C.STICK_MODE_ALT = {
@@ -436,4 +297,3 @@ C.LIVE_MOV_X_MIN = 'LIVE_MOV_X_MIN';
 C.LIVE_MOV_X_MAX = 'LIVE_MOV_X_MAX';
 C.LIVE_MOV_Y_MIN = 'LIVE_MOV_Y_MIN';
 C.LIVE_MOV_Y_MAX = 'LIVE_MOV_Y_MAX';
-C.LIVE_BUTTONS = 'LIVE_BUTTONS';

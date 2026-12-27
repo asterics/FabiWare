@@ -6,26 +6,45 @@ import { ActionButton } from "../components/ActionButton.js";
 
 const html = htm.bind(h);
 
+/** Times for the detection of triggers, valid for all slots */
 class TabTimings extends Component {
     constructor() {
         super();
 
         TabTimings.instance = this;
+        this.sliders = [{
+            constant: C.AT_CMD_THRESHOLD_LONGPRESS,
+            label: 'Long press [ms]: // Langes Drücken [ms]:',
+            help: 'Minimum duration of a press for being detected as "long". // So lange muss mindestens gedrückt werden, damit "lang" erkannt wird.',
+            min: 300, max: 5000, step: 100
+        }, {
+            constant: C.AT_CMD_THRESHOLD_MULTIPRESS,
+            label: 'Multiple presses [ms]: // Mehrfaches Drücken [ms]:',
+            help: 'Maximum pause between the presses of a double or triple press. Higher values make it easier, but actions for single presses of the same button become slower. // Maximale Pause zwischen zweimaligem oder dreimaligem Drücken. Höhere Werte erleichtern die Eingabe, aber Aktionen für einmaliges Drücken derselben Taste werden langsamer.',
+            min: 100, max: 2000, step: 50
+        }, {
+            constant: C.AT_CMD_THRESHOLD_SEQUENCE,
+            label: 'Combinations [ms]: // Kombinationen [ms]:',
+            help: 'Time to continue a combination, e.g. "Strong sip, then stick up". // Zeit zum Fortsetzen einer Kombination, z.B. "Starkes Ansaugen, dann Stick rauf".',
+            min: 200, max: 5000, step: 50
+        }];
         this.state = {};
-        this.atCmds = [C.AT_CMD_THRESHOLD_LONGPRESS, C.AT_CMD_THRESHOLD_AUTODWELL];
-        // ,C.AT_CMD_THRESHOLD_DOUBLEPRESS,  C.AT_CMD_ANTITREMOR_PRESS, C.AT_CMD_ANTITREMOR_RELEASE, C.AT_CMD_ANTITREMOR_IDLE
         this.updateState();
+    }
+
+    componentWillUnmount() {
+        TabTimings.instance = null;
     }
 
     updateState() {
         let state = {};
-        for (let atCmd of this.atCmds) {
-            state[atCmd] = ATDevice.getConfig(atCmd);
-        }
+        [C.AT_CMD_THRESHOLD_AUTODWELL].concat(this.sliders.map(slider => slider.constant)).forEach(atCmd => {
+            state[atCmd] = ATDevice.getConfig(atCmd) || C.DEFAULT_TIMES[atCmd] || 0;
+        });
         this.setState(state);
     }
 
-    valueChanged(value, constants) { // Every element of constants (which is an array) gets iterated.
+    valueChanged(value, constants) {
         let state = {};
         constants.forEach(constant => {
             state[constant] = value;
@@ -35,86 +54,36 @@ class TabTimings extends Component {
     }
 
     resetSlidersTiming() {
-        const newValue = 50;
-        const constants = [C.AT_CMD_THRESHOLD_LONGPRESS, C.AT_CMD_THRESHOLD_AUTODWELL];
-            // C.AT_CMD_THRESHOLD_DOUBLEPRESS, C.AT_CMD_ANTITREMOR_PRESS, C.AT_CMD_ANTITREMOR_RELEASE, C.AT_CMD_ANTITREMOR_IDLE
-        this.valueChanged(newValue, constants);
+        this.sliders.forEach(slider => this.valueChanged(C.DEFAULT_TIMES[slider.constant], [slider.constant]));
+        this.valueChanged(0, [C.AT_CMD_THRESHOLD_AUTODWELL]);
     }
-
-
 
     render() {
         let state = this.state;
-
         return html`
-            <h2>${L.translate('Timings configuration (Slot "{?}") // Timing-Konfiguration (Slot "{?}")', ATDevice.getCurrentSlot())}
-            </h2>
-            <h3 class="mt-5">${L.translate('Timings for special functions // Schwellenwerte für Spezialfunktionen')}</h3>
-
-                <!-- These settings not supported by now in the unified GUI version, TBD. 
-
-                    <div class="mb-5 mb-md-2">
-                        ${html`
-                        <${Slider}
-                            id="slider" label="Threshold for long press [ms], 0=disable: // Schwellenwert für langes Drücken [ms], 0=deaktivieren:"
-                            oninput="${(value, constants) => this.valueChanged(value, constants)}"
-                            value="${state[C.AT_CMD_THRESHOLD_LONGPRESS]}" min="0" max="10000" step="200"
-                            updateConstants="${[C.AT_CMD_THRESHOLD_LONGPRESS]}" />
-                        `} 
-                    </div>
-                
-                    <div class="mb-5 mb-md-2">
-                        ${html`
-                            <${Slider} id="slider" label="Threshold for multiple button presses [ms], 0=disable: // Schwellenwert für mehrfaches Drücken [ms], 0=deaktivieren:" 
-                            oninput="${(value, constants) => this.valueChanged(value, constants)}" 
-                            value="${state[C.AT_CMD_THRESHOLD_MULTIPRESS]}" min="0" max="10000" step="100" 
-                            updateConstants="${[C.AT_CMD_THRESHOLD_MULTIPRESS]}"/>`}
-                    </div>
-
-                    <h3>${L.translate('Antitremor settings // Antitremor-Einstellungen')}</h3>
-                    <div class="mb-5 mb-md-2">
-                        ${html`
-                            <${Slider} label="Antitremor time for press [ms]: // Antitremor Schwellenwert für Drücken [ms]:" 
-                            oninput="${(value, constants) => this.valueChanged(value, constants)}" value="${state[C.AT_CMD_ANTITREMOR_PRESS]}"
-                                            min="1" max="500" updateConstants="${[C.AT_CMD_ANTITREMOR_PRESS]}"/>
-                        `}
-                    </div>
-
-                    <div class="mb-5 mb-md-2">
-                            ${html`
-                                <${Slider} label="Antitremor time for release [ms]: // Antitremor Schwellenwert für Loslassen [ms]:" 
-                                oninput="${(value, constants) => this.valueChanged(value, constants)}" value="${state[C.AT_CMD_ANTITREMOR_RELEASE]}"
-                                                min="1" max="500" updateConstants="${[C.AT_CMD_ANTITREMOR_RELEASE]}"/>
-                            `}
-                    </div>
-
-                    <div class="mb-5 mb-md-2">
-                            ${html`
-                                <${Slider} label="Antitremor idle time [ms]: // Antitremor Wartezeit [ms]:" 
-                                oninput="${(value, constants) => this.valueChanged(value, constants)}" value="${state[C.AT_CMD_ANTITREMOR_IDLE]}"
-                                        min="1" max="500" updateConstants="${[C.AT_CMD_ANTITREMOR_IDLE]}"/>
-                            `}
-                    </div>
-                -->
-
-            <div class="row" style="margin-top: 1em">
-                <div class="col col-lg-6">
-                    <${ActionButton}  resetSlidersTiming="${() => this.resetSlidersTiming()}" 
-                    label="Reset All Thresholds // Alle Schwellenwerte zurücksetzen" faIcon="fas undo" progressLabel="Resetting Thresholds... // Schwellenwerte werden zurückgesetzt..." /> <!-- fas undo is for the icon. -->
-                </div>
-
-                <div class="col col-lg-6">
-                    <${ActionButton} onclick="${() => ATDevice.copyConfigToAllSlots(this.atCmds)}"
-                        label="Copy config to all slots // Konfiguration auf alle Slots anwenden"
-                        progressLabel="Applying to all slots... // Anwenden auf alle Slots..." faIcon="far clone" />
-                </div>  
+            <h2>${L.translate('Timings // Zeiteinstellungen')}</h2>
+            <p>${L.translate('These settings are valid for all slots. // Diese Einstellungen gelten für alle Slots.')}</p>
+            ${this.sliders.map(slider => html`
+                <div class="mb-5">
+                    <${Slider} label="${slider.label}" value="${state[slider.constant]}" min="${slider.min}" max="${slider.max}" step="${slider.step}"
+                        oninput="${(value, constants) => this.valueChanged(value, constants)}" updateConstants="${[slider.constant]}"/>
+                    <small>${L.translate(slider.help)}</small>
+                </div>`)}
+            <div class="mb-5">
+                <${Slider} label="Automatic click after mouse movement [ms], 0 = off: // Automatischer Klick nach Mausbewegung [ms], 0 = aus:"
+                    value="${state[C.AT_CMD_THRESHOLD_AUTODWELL]}" min="0" max="5000" step="100"
+                    oninput="${(value, constants) => this.valueChanged(value, constants)}" updateConstants="${[C.AT_CMD_THRESHOLD_AUTODWELL]}"/>
             </div>
-            
+            <div class="row">
+                <div class="col col-lg-6">
+                    <${ActionButton} onclick="${() => this.resetSlidersTiming()}" label="Reset to default values // Auf Standardwerte zurücksetzen" faIcon="fas undo"/>
+                </div>
+            </div>
          `;
     }
 }
 
-TabTimings.slotChangeHandler = function (data) {
+TabTimings.slotChangeHandler = function () {
     if (TabTimings.instance) {
         TabTimings.instance.updateState();
     }

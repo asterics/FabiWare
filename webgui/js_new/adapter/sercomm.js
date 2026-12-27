@@ -97,6 +97,11 @@ function SerialCommunicator() {
             console.log(error);
             return Promise.reject(C.ERROR_SERIAL_BUSY);
         });
+        // The device only sends data if DTR ("terminal ready") is active. Not all browsers activate it when opening the port
+        // (e.g. Chromium 159 as snap package on Linux).
+        await _port.setSignals({dataTerminalReady: true, requestToSend: true}).catch((error) => {
+            console.warn("could not set serial signals:", error); // e.g. not supported by the port
+        });
         await listenToPort().catch(() => {
             return Promise.reject(C.ERROR_SERIAL_CONNECT_FAILED);
         });
@@ -226,6 +231,11 @@ function SerialCommunicator() {
                 _internalValueFunction = function (data) {
                     clearTimeout(timeoutHandler);
                     result += data;
+                    if (isLastLine(value, data)) { // no need to wait for further data
+                        _internalValueFunction = null;
+                        resolve(result);
+                        return;
+                    }
                     timeoutHandler = setTimeout(function () {
                         if (!dontLog) {
                             console.log("got result: " + result);
@@ -238,6 +248,16 @@ function SerialCommunicator() {
         }
         return Promise.resolve();
     };
+
+    /** @return true if the line is known to be the end of the answer to the given command */
+    function isLastLine(command, line) {
+        line = line.trim();
+        if (command.includes('\n')) return false;
+        if (command.startsWith(C.AT_CMD_TRIGGER)) return line === 'OK' || line.startsWith('E:');
+        if (command === C.AT_CMD_LOAD_ALL) return line === 'END';
+        if (command === C.AT_CMD_VERSION) return line.startsWith('{"device"');
+        return false;
+    }
 
     async function tryAutoReconnect() {
         console.log("Starting auto-reconnection loop...");
@@ -320,7 +340,7 @@ function SerialCommunicator() {
                             _stringToReceive = null;
                         }
                         if (part === '\n') {
-                            if (chunk.length > 2 && chunk.indexOf(C.LIVE_VALUE_CONSTANT) > -1) {
+                            if (C.isLiveReport(chunk)) {
                                 if (L.isFunction(_valueHandler)) {
                                     _valueHandler(chunk.toString());
                                 }

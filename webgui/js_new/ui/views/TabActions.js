@@ -1,170 +1,148 @@
-import { h, Component, render } from '../../../lib/preact.min.js';
+import { h, Component } from '../../../lib/preact.min.js';
 import htm from '../../../lib/htm.min.js';
 import { ActionEditModal } from "../modals/ActionEditModal.js";
 import { RadioFieldset } from "../components/RadioFieldset.js";
+import { FaIcon } from "../components/FaIcon.js";
 import { ATDevice } from "../../communication/ATDevice.js";
 import { localStorageService } from "../../localStorageService.js";
+import { triggerUtil } from "../../util/triggerUtil.js";
 
 const html = htm.bind(h);
 
 const KEY_TAB_ACTIONS_VIEW_MODE = 'KEY_TAB_ACTIONS_VIEW_MODE';
-
 const VIEW_MODE_SINGLE_SLOT = 'VIEW_MODE_SINGLE_SLOT';
-const VIEW_MODE_ALL_SLOTS_TABLE = 'VIEW_MODE_ALL_SLOTS_TABLE';
-const VIEW_MODE_ALL_SLOTS_LIST = 'VIEW_MODE_ALL_SLOTS_LIST';
+const VIEW_MODE_ALL_SLOTS = 'VIEW_MODE_ALL_SLOTS';
+const HIGHLIGHT_TIME = 800; // ms
 
+const DELAY_TEXTS = {
+    sequence: 'Performed after a short delay, because a longer combination starts the same way. // Wird mit kurzer Verzögerung ausgeführt, weil eine längere Kombination gleich beginnt.',
+    multi: 'Performed after a short delay, because this input can also be pressed several times. // Wird mit kurzer Verzögerung ausgeführt, weil diese Eingabe auch mehrmals gedrückt werden kann.',
+    long: 'Performed when released, because there is also an action for a long press. // Wird beim Loslassen ausgeführt, weil es auch eine Aktion für langes Drücken gibt.'
+};
+
+/** List of all actions of a slot: "when ..." -> "do ..." */
 class TabActions extends Component {
 
-  constructor() {
-    super();
+    constructor() {
+        super();
 
-    TabActions.instance = this;
-    this.state = {
-      showCategory: null,
-      viewMode: localStorageService.hasKey(KEY_TAB_ACTIONS_VIEW_MODE) ? localStorageService.get(KEY_TAB_ACTIONS_VIEW_MODE) : 'VIEW_MODE_SINGLE_SLOT',
-      modalBtnMode: null,
-      modalSlot: null,
-      widthEm: window.innerWidth / parseFloat(getComputedStyle(document.querySelector('body'))['font-size'])
+        TabActions.instance = this;
+        this.state = {
+            viewMode: localStorageService.get(KEY_TAB_ACTIONS_VIEW_MODE) === VIEW_MODE_ALL_SLOTS ? VIEW_MODE_ALL_SLOTS : VIEW_MODE_SINGLE_SLOT,
+            modal: null, // properties for ActionEditModal
+            highlighted: null
+        };
+        this.onEvent = (event) => {
+            if (!event.tr) return;
+            this.setState({ highlighted: event.tr });
+            clearTimeout(this.highlightTimeout);
+            this.highlightTimeout = setTimeout(() => this.setState({ highlighted: null }), HIGHLIGHT_TIME);
+        };
+        this.onConfigChange = () => this.setState({});
+        ATDevice.addEventListener(this.onEvent);
+        window.addEventListener(C.EVENT_CONFIG_CHANGED, this.onConfigChange);
     }
-    window.addEventListener('resize', this.onresize);
-  }
 
-  componentWillUnmount() {
-    L.removeClass('body', 'modal-open');
-    window.removeEventListener('resize', this.onresize);
-  }
-
-  onresize() {
-    L.debounce(() => {
-      TabActions.instance.setState({
-        widthEm: window.innerWidth / parseFloat(getComputedStyle(document.querySelector('body'))['font-size'])
-      });
-    }, 200, 'RESIZE_TAB_ACTIONS')
-  }
-
-  getLinkTitle(btnMode, slot) {
-    if (!this.showFnName(btnMode, slot)) {
-      return L.translate(btnMode.label);
-    } else {
-      return L.translate(btnMode.label) + (ATDevice.getButtonAction(btnMode.index, slot) ? ': ' + ATDevice.getButtonAction(btnMode.index, slot) : '');
+    componentWillUnmount() {
+        L.removeClass('body', 'modal-open');
+        clearTimeout(this.highlightTimeout);
+        ATDevice.removeEventListener(this.onEvent);
+        window.removeEventListener(C.EVENT_CONFIG_CHANGED, this.onConfigChange);
+        TabActions.instance = null;
     }
-  }
 
-  getLinkLabel(btnMode, slot) {
-    if (!this.showFnName(btnMode, slot)) {
-      let modeValue = ATDevice.getConfig(C.AT_CMD_STICK_MODE, slot);
-      let mode = C.STICK_MODES.filter(mode => mode.value === modeValue)[0] || {};
-      return L.translate(mode.label);
-    } else {
-      return L.getReadableATCMD(ATDevice.getButtonAction(btnMode.index, slot));
+    setViewMode(value) {
+        this.setState({ viewMode: value });
+        localStorageService.save(KEY_TAB_ACTIONS_VIEW_MODE, value);
     }
-  }
 
-  isDisabled(btnMode, slot) {
-    let isDisabledLongPress = C.DEVICE_IS_FABI && btnMode.category === C.BTN_CAT_BTN_LONGPRESS && ATDevice.getConfig(C.AT_CMD_THRESHOLD_LONGPRESS, slot) === 0;
-    let isDisabledBtn = C.DEVICE_IS_FABI && btnMode.category !== C.BTN_CAT_BTN_LONGPRESS && (btnMode.index === 7 || btnMode.index === 8) && ATDevice.getConfig(C.AT_CMD_THRESHOLD_LONGPRESS, slot) > 0;
-    return isDisabledLongPress || isDisabledBtn;
-  }
+    openModal(props) {
+        this.setState({ modal: Object.assign({ slot: ATDevice.getCurrentSlot() }, props) });
+    }
 
-  isVisible(btnMode) {
-    if (btnMode.visibleBtnFn !== undefined && !btnMode.visibleBtnFn(ATDevice)) return false;
-    return(true);
-  }
+    async deleteTrigger(trigger, slot) {
+        await ATDevice.setSlot(slot);
+        await ATDevice.deleteTrigger(trigger.conditions);
+        this.setState({});
+    }
 
-  getBtnModeParam(btnMode, slot) {
-    return ATDevice.getButtonAction(btnMode.index, slot).substr(C.LENGTH_AT_CMD_PREFIX);
-  }
+    renderTrigger(trigger, allSteps, slot) {
+        let inputs = ATDevice.getInputs();
+        let firstInput = inputs.filter(input => input.id === trigger.steps[0].input)[0];
+        let missing = trigger.steps.map(step => step.input).filter((id, i, list) => !inputs.some(input => input.id === id) && list.indexOf(id) === i);
+        let blockedByStick = firstInput && firstInput.source.type === 'stick' && ATDevice.getConfig(C.AT_CMD_STICK_MODE, slot) !== C.STICK_MODE_ALT.value;
+        let delay = triggerUtil.getDelayReason(trigger.steps, allSteps);
+        let title = triggerUtil.describe(trigger.steps, ATDevice.getInputLabel, L.translate);
+        let action = L.getReadableATCMD(trigger.action);
+        let param = trigger.action.substring(C.LENGTH_AT_CMD_PREFIX);
+        let isHighlighted = this.state.highlighted === trigger.conditions && slot === ATDevice.getCurrentSlot();
+        let icon = missing.length > 0 ? 'fas unlink' : (C.SOURCE_TYPE_ICONS[firstInput.source.type] || 'fas microchip');
+        return html`
+            <li key="${trigger.key}" class="trigger-card ${isHighlighted ? 'highlighted' : ''} ${missing.length > 0 || blockedByStick ? 'inactive' : ''}" style="margin-left: ${trigger.depth * 1.5}em">
+                <button class="trigger-main" onclick="${() => this.openModal({ trigger: trigger, slot: slot })}" title="${L.translate('Edit // Bearbeiten')}">
+                    <span class="trigger-when"><${FaIcon} icon="${icon}"/><strong>${title}</strong></span>
+                    <span class="trigger-then"><span aria-hidden="true">${'\u2192'} </span>${action}${param ? html` <span class="trigger-param">${param}</span>` : ''}</span>
+                </button>
+                <button class="trigger-delete" onclick="${() => this.deleteTrigger(trigger, slot)}" title="${L.translate('Delete "{?}" // "{?}" löschen', title)}"><${FaIcon} icon="far trash-alt"/></button>
+                ${missing.length > 0 ? html`<small><${FaIcon} icon="fas exclamation-triangle" height="1em"/>${L.translate('Not connected: // Nicht verbunden:')} ${missing.map(ATDevice.getInputLabel).join(', ')}</small>` : ''}
+                ${blockedByStick ? html`<small><${FaIcon} icon="fas exclamation-triangle" height="1em"/>${L.translate('Not active, because the stick is used for mouse or joystick movement (see tab "Stick-Config"). // Nicht aktiv, weil der Stick für Maus- oder Joystick-Bewegung verwendet wird (siehe Tab "Stick-Config").')}</small>` : ''}
+                ${delay && !blockedByStick && missing.length === 0 ? html`<small><${FaIcon} icon="far clock" height="1em"/>${L.translate(DELAY_TEXTS[delay])}</small>` : ''}
+            </li>`;
+    }
 
-  showFnName(btnMode, slot) {
-    let flipmouseAltMode = C.DEVICE_IS_FM && ATDevice.getConfig(C.AT_CMD_STICK_MODE, slot) === C.STICK_MODE_ALT.value;
-    let flipadAltMode = C.DEVICE_IS_FLIPPAD && [C.FLIPPAD_MODE_PAD_ALTERNATIVE.value, C.FLIPPAD_MODE_STICK_ALTERNATIVE.value].includes(ATDevice.getConfig(C.AT_CMD_STICK_MODE, slot));
-    return C.DEVICE_IS_FABI || flipmouseAltMode || flipadAltMode || btnMode.category !== C.BTN_CAT_STICK;
-  }
-
-  getSlotStyle(slot) {
-    return ATDevice.getCurrentSlot() === slot ? 'font-weight-bold' : '';
-  }
-
-  getMaxPrintableSlots() {
-    let em = this.state.widthEm;
-    if (em >= 149) return 8;
-    if (em >= 132) return 7;
-    if (em >= 116) return 6;
-    if (em >= 100) return 5;
-    if (em >= 84) return 4;
-    if (em >= 67) return 3;
-    if (em >= 51) return 2;
-    if (em >= 35) return 1;
-    return 0;
-  }
-
-  setViewMode(value) {
-    this.setState({ viewMode: value });
-    localStorageService.save(KEY_TAB_ACTIONS_VIEW_MODE, value);
-  }
+    renderSlot(slot) {
+        let triggers = ATDevice.getTriggers(slot).filter(trigger => trigger.steps.length > 0);
+        let allSteps = triggers.map(trigger => trigger.steps);
+        let tree = triggerUtil.toTree(triggers, ATDevice.getInputs().map(input => input.id));
+        let stickUsedForMovement = ATDevice.getConfig(C.AT_CMD_STICK_MODE, slot) !== C.STICK_MODE_ALT.value;
+        let unused = ATDevice.getInputs().filter(input => !triggers.some(trigger => trigger.steps[0].input === input.id))
+            .filter(input => !(stickUsedForMovement && input.source.type === 'stick'));
+        return html`
+            <section class="slot-actions" key="${slot}">
+                <h3 class="${this.state.viewMode === VIEW_MODE_ALL_SLOTS ? '' : 'sr-only'}">Slot "${slot}" ${slot === ATDevice.getCurrentSlot() ? L.translate('(active) // (aktiv)') : ''}</h3>
+                ${tree.length === 0 ? html`<p>${L.translate('There are no actions yet. // Es gibt noch keine Aktionen.')}</p>` : ''}
+                <ul>${tree.map(trigger => this.renderTrigger(trigger, allSteps, slot))}</ul>
+                ${unused.length === 0 ? '' : html`
+                    <div class="unused-inputs">
+                        <span>${L.translate('Not used yet: // Noch nicht verwendet:')}</span>
+                        ${unused.map(input => html`
+                            <button class="input-chip" title="${L.translate('Add action for "{?}" // Aktion für "{?}" hinzufügen', L.translate(input.label))}"
+                                onclick="${() => this.openModal({ steps: [{ gesture: 'press', input: input.id, count: 1, ms: 0 }], slot: slot })}">
+                                + ${L.translate(input.label)}
+                            </button>`)}
+                    </div>`}
+            </section>`;
+    }
 
     render() {
         let state = this.state;
-        let slots = state.viewMode !== VIEW_MODE_SINGLE_SLOT ? ATDevice.getSlots(): [ATDevice.getCurrentSlot()];
-        let mobileView = slots.length > this.getMaxPrintableSlots() || state.viewMode === VIEW_MODE_ALL_SLOTS_LIST;
+        let allSlots = state.viewMode === VIEW_MODE_ALL_SLOTS;
+        let slots = allSlots ? ATDevice.getSlots() : [ATDevice.getCurrentSlot()];
+        L[state.modal ? 'addClass' : 'removeClass']('body', 'modal-open');
 
-        // let btnModes = C.BTN_MODES_ACTIONLIST.filter(mode => !this.state.showCategory || mode.category === this.state.showCategory);
-        let btnModes = C.BTN_MODES_ACTIONLIST.filter(mode => (!this.state.showCategory || mode.category === this.state.showCategory) && this.isVisible(mode));
-        let modalOpen = !!state.modalBtnMode;
-        if(modalOpen) {
-            L.addClass('body', 'modal-open');
-        } else {
-            L.removeClass('body', 'modal-open');
-        }
-        let categoryElements = C.BTN_CATEGORIES.map(cat => {return {value: cat.constant, label: cat.label}});
-        categoryElements = [{value: null, label: 'All categories // Alle Kategorien'}].concat(categoryElements);
-        let slotElements = [{value: VIEW_MODE_SINGLE_SLOT, label: 'Current slot // Aktueller Slot'}, {value: VIEW_MODE_ALL_SLOTS_TABLE, label: 'All slots (table) // Alle Slots (Tabelle)'}, {value: VIEW_MODE_ALL_SLOTS_LIST, label: 'All slots (list) // Alle Slots (Liste)'}];
-
+        let slotElements = [{ value: VIEW_MODE_SINGLE_SLOT, label: 'Current slot // Aktueller Slot' }, { value: VIEW_MODE_ALL_SLOTS, label: 'All slots // Alle Slots' }];
         return html`<div id="tabActions">
-             <h2>${L.translate('Action configuration // Aktionen-Konfiguration')}</h2>
-            <div class="filter-buttons mb-3">
-                ${html`<${RadioFieldset} legend="Show slots: // Zeige Slots:" onchange="${(value) => this.setViewMode(value)}" elements="${slotElements}" value="${state.viewMode}"/>`}
-            </div> 
-            <div class="${mobileView ? '' : 'd-none'} filter-buttons mb-3">
-                ${html`<${RadioFieldset} legend="Show categories: // Zeige Kategorien:" onchange="${(value) => this.setState({showCategory: value})}" elements="${categoryElements}" value="${state.showCategory}"/>`}
-             </div>
-             
-             <ul>
-                <li class="row ${mobileView ? 'd-none' : 'd-flex'}" aria-hidden="true" style="font-style: italic; font-size: 1.2em">
-                    <span class="${mobileView ? 'col-12' : 'col'}">Bezeichnung</span>
-                    ${slots.map(slot => html`<span class="${mobileView ? 'col-12' : 'col'} ${this.getSlotStyle(slot)}">Slot "${slot}"</span>`)}
-                </li>
-                ${btnModes.map((btnMode, index) => html`
-                    <li class="row ${mobileView ? 'py-3' : 'py-0'}" style="${index % 2 === 0 ? 'background-color: rgb(224 224 224)' : ''}">
-                        <strong class="${mobileView ? 'col-12' : 'col'}">${L.translate(btnMode.label)}</strong>
-                        ${slots.map(slot => html`
-                            <span class="${mobileView ? 'col-12' : 'col'} ${this.getSlotStyle(slot)}">
-                                <span class="${mobileView ? '' : 'd-none'}">Slot "${slot}": </span>
-                                <span class="${this.isDisabled(btnMode, slot) ? '' : 'd-none'}" style="font-weight: normal" title="${L.translate('Go to tab "Timings" to configure long press threshold // Gehe zu Tab "Timings" um Schwellenwert für langes Drücken zu konfigurieren')}">
-                                    ${L.translate('(disabled) // (deaktiviert)')}
-                                </span>
-                                <a href="javascript:;" title="${this.getLinkTitle(btnMode, slot)}" class="${this.isDisabled(btnMode, slot) ? 'd-none' : ''}" onclick="${() => this.setState({modalBtnMode: btnMode, modalSlot: slot})}">
-                                    <span style="${ATDevice.getButtonAction(btnMode.index, slot) === C.AT_CMD_NO_CMD ? 'font-weight: normal' : ''}">${this.getLinkLabel(btnMode, slot)}</span>
-                                    <span class="${!this.showFnName(btnMode, slot) || (!mobileView && state.viewMode === VIEW_MODE_ALL_SLOTS_TABLE && ATDevice.getSlots().length > 1) || !this.getBtnModeParam(btnMode, slot) ? 'd-none' : ''}" style="font-weight: normal"> (${this.getBtnModeParam(btnMode, slot)})</span>
-                                </a>
-                            </span>
-                        `)}
-                    </li>`)}
-            </ul>
-            ${modalOpen ? html`<${ActionEditModal} buttonMode="${state.modalBtnMode}" slot="${state.modalSlot}" closeHandler="${() => this.setState({modalBtnMode: ''})}"/>` : ''}
-            ${TabActions.style}
+            <h2>${allSlots ? L.translate('Actions // Aktionen') : L.translate('Actions (slot "{?}") // Aktionen (Slot "{?}")', ATDevice.getCurrentSlot())}</h2>
+            <div class="row mb-4">
+                <div class="col-12 col-md-6">
+                    <button class="button-primary learn-button" onclick="${() => this.openModal({ learn: true })}">
+                        <${FaIcon} icon="fas magic" invert="true"/>${L.translate('New action: do it on the device // Neue Aktion: am Gerät vormachen')}
+                    </button>
+                </div>
+                <div class="col-12 col-md-6">
+                    <button class="learn-button" onclick="${() => this.openModal({})}">
+                        <${FaIcon} icon="fas plus-circle"/>${L.translate('New action: select from list // Neue Aktion: aus Liste wählen')}
+                    </button>
+                </div>
+            </div>
+            ${ATDevice.getSlots().length < 2 ? '' : html`
+                <div class="mb-3">
+                    <${RadioFieldset} legend="Show: // Anzeigen:" onchange="${(value) => this.setViewMode(value)}" elements="${slotElements}" value="${state.viewMode}"/>
+                </div>`}
+            <div class="${allSlots ? 'all-slots' : ''}">${slots.map(slot => this.renderSlot(slot))}</div>
+            ${state.modal ? html`<${ActionEditModal} ...${state.modal} closeHandler="${() => this.setState({ modal: null })}"/>` : ''}
         </div>`;
     }
 }
-
-TabActions.style = html`<style>
-    #tabActions ul {
-        list-style-type: none;
-    }
-    
-    #tabActions ul li a {
-        white-space: nowrap;
-    }
-</style>`
 
 export { TabActions };

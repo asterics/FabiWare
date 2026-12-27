@@ -143,7 +143,7 @@ class TabStick extends Component {
                 </a>
             </div>
             <div class="${state.showAdvanced ? '' : 'd-none'}">
-                <div class="mt-4 row ${C.DEVICE_IS_FM ? '' : 'd-none'}">
+                <div class="mt-4 row ${ATDevice.getSources('stick').some(source => source.hw === 'NAU7802') ? '' : 'd-none'}">
                     <label class="col-12" for="selectProfile">${L.translate('Sensor-Profile // Sensor-Profil')}</label>
                     <div class="col-12">
                         <select id="selectProfile" value="${ATDevice.getConfig(C.AT_CMD_SENSORBOARD)}" oninput="${(event) => { ATDevice.setConfig(C.AT_CMD_SENSORBOARD, event.target.value, 0) }}">

@@ -24,11 +24,10 @@ window.addEventListener('keydown', event => {
     }
 });
 
-for (let i = 0; i < C.VIEWS.length; i++) {
-    window.addEventListener('keydown', event => {
-        if (event.key === (i + 1) + '' && event.ctrlKey) {
-            event.preventDefault();
-            MainView.instance.toView(C.VIEWS[i].hash);
-        }
-    })
-}
+window.addEventListener('keydown', event => {
+    let index = parseInt(event.key) - 1;
+    if (event.ctrlKey && index >= 0 && ATDevice.isInitialized() && C.getViews()[index]) {
+        event.preventDefault();
+        MainView.instance.toView(C.getViews()[index].hash);
+    }
+});

@@ -23,7 +23,7 @@
 #define _FabiWare_H_
 
 // Important: update the version string with every important firmware change!
-#define VERSION_STRING "v3.7.2"
+#define VERSION_STRING "v4.0.0"
 
 // Note: Set the target device (FLIPMOUSE, FABI or FLIPPAD) in platformio.ini (e.g. -DFABI)!
 //       Also, BLE Joystick support for FABI can be configured in platformio.ini
@@ -59,7 +59,7 @@
 #include <stdint.h>
 #include "commands.h"
 #include "eeprom.h"
-#include "buttons.h"
+#include "gpio.h"
 #include "infrared.h"
 #include "bluetooth.h"
 #include "hid_hal.h"
@@ -107,10 +107,9 @@
 #define MOUSE_AUTOMOVE_ACCELERATION_TIME 1000 // timespan for accelerating auto mouse x/y movement (in milliseconds)
 
 // RAM buffers and memory constraints
-#define WORKINGMEM_SIZE         300    // reserved RAM for working memory (command parser, IR-rec/play)
+#define WORKINGMEM_SIZE         512    // reserved RAM for working memory (command parser, IR-rec/play)
 #define MAX_KEYSTRING_LEN (WORKINGMEM_SIZE-3)   // maximum length for AT command parameters
 #define MAX_NAME_LEN  15               // maximum length for a slotname or ir name
-#define MAX_KEYSTRINGBUFFER_LEN 500    // maximum length for all string parameters of one slot
 
 // direction identifiers
 #define DIR_E   1   // east
@@ -144,6 +143,7 @@ struct GlobalSettings {
   uint16_t thresholdAutoDwell;     // threshold time for automatic creation of a left mouse click after mouse movement
   uint16_t thresholdLongPress;     // threshold time for button long-press
   uint16_t thresholdMultiPress;    // threshold time for button multi-press
+  uint16_t thresholdSequence;      // maximum time between the steps of a sequence
 
   /*  TBD: include those here ??
   uint16_t ts;     // threshold sip
@@ -164,8 +164,6 @@ struct GlobalSettings {
 struct SlotSettings {
 
   char slotName[MAX_NAME_LEN];   // slotname (@warning: must be always the first element, storing relies on that!)
-  uint16_t keystringBufferLen;   
-  
   uint8_t  stickMode;  // alternative(0), mouse(1), joystick (2,3,4)
   uint8_t  ax;     // acceleration x
   uint8_t  ay;     // acceleration y
@@ -202,8 +200,7 @@ struct CurrentState {
   int xLocalMax, yLocalMax;  
   int8_t currentBattPercent, MCPSTAT;
   bool usbConnected;
-  uint8_t buttonStates, oldButtonStates;
-  uint8_t I2CButtonStates, oldI2CButtonStates;
+  uint8_t I2CButtonStates;
   uint8_t actSlot;                   // number of current slot
   bool useI2CasGPIO;                 // if set, we will use the SDA/SCL lines of Wire1 as GPIOs, set when INTERNAL_ADC is used and no I2C devices detected on startup.
   uint8_t goingToSleep;              // flag to indicate that the device is going to sleep mode
@@ -223,7 +220,6 @@ extern struct CurrentState currentState;
 extern struct CurrentSensorDataCore1 currentSensorDataCore1;
 extern const struct SlotSettings defaultSlotSettings;
 extern uint8_t workingmem[WORKINGMEM_SIZE];            // working memory  (command parser, IR-rec/play)
-extern char keystringBuffer[MAX_KEYSTRINGBUFFER_LEN];  // storage for all button string parameters of a slot
 
 /**
    set the correct strcpy/strcmp functions for TeensyLC / ARM)

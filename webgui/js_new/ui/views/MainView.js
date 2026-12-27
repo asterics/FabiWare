@@ -6,7 +6,8 @@ import { FaIcon } from "../components/FaIcon.js";
 import { firmwareUtil } from "../../util/firmwareUtil.js";
 import { helpUtil } from "../../util/helpUtil.js";
 import { SlotTestModeDialog } from "../components/SlotTestModeDialog.js";
-import { getBtnModesActionList } from '../../constantsGeneric.js';
+import { FirmwareUpdateModal } from "../modals/FirmwareUpdateModal.js";
+import { VirtualDevice } from "../components/VirtualDevice.js";
 
 const html = htm.bind(h);
 
@@ -21,7 +22,6 @@ class MainView extends Component {
 
     constructor() {
         super();
-        log.info('last update: 19.07.2025');
         MainView.instance = this;
         MainView.lastViewHash = '';
         this.state = {
@@ -35,7 +35,6 @@ class MainView extends Component {
             showSuccessMsg: window.location.href.indexOf(C.SUCCESS_FIRMWAREUPDATE) > -1,
             updateProgress: null
         }
-         C.BTN_MODES_ACTIONLIST = getBtnModesActionList();   // TBD: better ways to get a flexible action list?
 
         L('html')[0].lang = L.getLang();
         if (C.GUI_IS_MOCKED_VERSION || C.GUI_IS_ON_DEVICE) {
@@ -76,7 +75,6 @@ class MainView extends Component {
             showSuccessMsg: false
         });
         ATDevice.init().then(function () {
-            C.BTN_MODES_ACTIONLIST = getBtnModesActionList();
             thiz.toView();
             thiz.setState({
                 showScreen: SCREENS.MAIN,
@@ -103,6 +101,10 @@ class MainView extends Component {
             if (error === C.ERROR_LEGACY_FIRMWARE) {
                 let url = window.location.origin + '/legacy/';
                 window.location.replace(url);
+            } else if (error === C.ERROR_FIRMWARE_OUTDATED) {
+                this.setState({
+                    showScreen: SCREENS.FIRMWARE_UPDATE
+                });
             } else {
                 this.setState({
                     errorCode: error
@@ -113,16 +115,10 @@ class MainView extends Component {
 
     toView(viewHash) {
         MainView.lastViewHash = this.state.currentView ? this.state.currentView.hash : '';
-        let viewHashes = C.VIEWS.map(el => el.hash);
+        let views = C.getViews(); // only views which are supported by the current device
         viewHash = viewHash || window.location.hash;
-        viewHash = viewHashes.includes(viewHash) ? viewHash : C.VIEW_START_HASH || viewHashes[0];
-        let view = C.VIEWS.filter(el => el.hash === viewHash)[0];
+        let view = views.filter(el => el.hash === viewHash)[0] || views.filter(el => el.hash === C.VIEW_START_HASH)[0];
 
-        // hide views which are not supported by the current device
-        if (view.visibleFn !== undefined && !view.visibleFn(ATDevice))  {
-            return '';
-        }
-            
         helpUtil.setHash(view.helpHash);
 
         this.setState({
@@ -136,7 +132,7 @@ class MainView extends Component {
             ATDevice.stopLiveValueListener();
         }
 
-        window.location.hash = viewHash;
+        window.location.hash = view.hash;
         document.body.scrollTop = 0;
         document.documentElement.scrollTop = 0;
     }
@@ -155,9 +151,10 @@ class MainView extends Component {
     }
 
     startFirmwareUpdate() {
-        let thiz = this;
-        firmwareUtil.updateDeviceFirmware(progress => {
-            thiz.setState({ updateProgress: progress || 1 });
+        firmwareUtil.getDeviceFWInfo().then(info => {
+            this.setState({ fwInfo: info });
+        }).catch(() => {
+            alert(L.translate('Could not get information about new firmware versions, please check your internet connection. // Informationen über neue Firmware-Versionen konnten nicht abgerufen werden, bitte überprüfen Sie die Internetverbindung.'));
         });
     }
 
@@ -175,7 +172,7 @@ class MainView extends Component {
                 <div class="row mb-5">
                     <div class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3">
                         ${html`<${FaIcon} icon="fas exclamation-triangle"/>`}
-                        <span>${L.translate('The firmware of your device is outdated. Please update it to be able to use this web-based configuration. // Die Firmware des Geräts ist veraltet. Bitte aktualisieren, um die web-basierte Konfiguration verwenden zu können.')}</span>
+                        <span>${L.translate('The firmware of your device (version {?}) is outdated. Please update it to version {?} or newer to be able to use this web-based configuration. Your slots are kept. // Die Firmware des Geräts (Version {?}) ist veraltet. Bitte auf Version {?} oder neuer aktualisieren, um die web-basierte Konfiguration verwenden zu können. Ihre Slots bleiben erhalten.', L.formatVersion(ATDevice.getDeviceInfo().version), C.UNIFIED_GUI_MIN_FIRMWARE_VERSION)}</span>
                     </div>
                 </div>
                 <div class="row">
@@ -187,7 +184,7 @@ class MainView extends Component {
                     </div>
                 </div>
                 <div class="row">
-                    <a class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3 mt-3" href="javascript:;" onclick="${() => { this.setState({ showScreen: SCREENS.CONNECTION }) }}">
+                    <a class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3 mt-3" href="javascript:;" onclick="${() => this.disconnect()}">
                         ${L.translate('Cancel // Abbrechen')}
                     </a>
                 </div>
@@ -224,17 +221,17 @@ class MainView extends Component {
                 </h1>
 
                 <div class="row mb-5" aria-hidden="true">
-                ${C.DEVICE_IS_FABI ? html` <!-- If it is a Fabi then the png image will be taken. The FM uses svg. -->
+                ${!C.CURRENT_DEVICE ? html`<h2 class="col-12">FABI / FLipMouse</h2>` : C.CURRENT_DEVICE === C.AT_DEVICE_FABI ? html` <!-- If it is a Fabi then the png image will be taken. The FM uses svg. -->
                 <img class="col-10 offset-1 col-md-6 offset-md-3 col-xl-4 offset-xl-4" src="./img/${C.CURRENT_DEVICE}_lowres.png" /> <!--Changed the svg logo to the png one due to the contrast being better in dark mode. -- >
                 ` : html`
                     <img class="col-10 offset-1 col-md-6 offset-md-3 col-xl-4 offset-xl-4" src="./img/${C.CURRENT_DEVICE}_logo.svg" /> 
                 `}
                 </div>
                 <div class="row">
-                    <div class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3"><button onclick="${() => this.initATDevice()}">${L.translate("Connect to {?} via USB // Verbinden zu {?} (über USB angeschlossen)", C.CURRENT_DEVICE)}</button></div>
+                    <div class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3"><button onclick="${() => this.initATDevice()}">${L.translate("Connect to {?} via USB // Verbinden zu {?} (über USB angeschlossen)", C.CURRENT_DEVICE || 'device // Gerät')}</button></div>
                 </div>
                 <div class="row">
-                    <div class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3"><button onclick="${() => this.testMode()}">${L.translate("Use Test mode without real {?} // Test-Modus ohne {?} verwenden", C.CURRENT_DEVICE)}</button></div>
+                    <div class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3"><button onclick="${() => this.testMode()}">${L.translate("Use Test mode without real {?} // Test-Modus ohne {?} verwenden", C.CURRENT_DEVICE || 'device // Gerät')}</button></div>
                 </div>
                 <div class="row" class="${state.errorCode ? '' : 'd-none'}" style="color: darkred">
                     <strong>${L.translate('Error: // Fehler:')}</strong><span> </span>
@@ -325,10 +322,7 @@ class MainView extends Component {
             <div class="container-fluid">
                 <nav class="row mb-5" id="tabMenu" role="tablist" tabindex="-1" accesskey="0">
                     <button id="toNavLink" onclick="${() => this.setState({ menuOpen: !state.menuOpen })}" class="col d-md-none button button-primary">${L.translate('\u2630 Menu // \u2630 Menü')}</button>
-                    ${C.VIEWS.map(view => {
-                        if (view.visibleFn !== undefined && !view.visibleFn(ATDevice)) {
-                            return '';
-                        }
+                    ${(state.showScreen === SCREENS.MAIN ? C.getViews() : []).map(view => {
                         return html`
                             <button role="tab" onclick="${() => this.toView(view.hash)}"
                                     class="col-md m-1 d-md-block menubutton button-primary ${state.menuOpen ? '' : 'd-none'} ${state.currentView.hash === view.hash ? 'selected' : ''}"
@@ -342,7 +336,7 @@ class MainView extends Component {
         
         <main role="main" class="${state.showScreen === SCREENS.MAIN ? '' : 'd-none'}" style="flex-grow: 1">
             <div id="viewContainer" style="margin-bottom: 15em;">
-                ${this.state.currentView ? html`<${this.state.currentView.object}/>` : ''}
+                ${this.state.currentView ? html`<${this.state.currentView.object} key="${this.state.currentView.hash}" source="${this.state.currentView.source}"/>` : ''}
             </div>
         </main>
         <footer class="container-fluid p-0 mb-4 ${state.showScreen === SCREENS.MAIN ? '' : 'd-none'}" style="border-top: 2px solid #0D5F77">
@@ -352,6 +346,8 @@ class MainView extends Component {
                     `)}
             </div>
         </footer>
+        ${state.fwInfo ? html`<${FirmwareUpdateModal} close="${() => this.setState({ fwInfo: null })}" fwInfo="${state.fwInfo}" currentFwVersion="${L.formatVersion(ATDevice.getDeviceInfo().version)}"/>` : ''}
+        ${C.GUI_IS_MOCKED_VERSION && state.showScreen === SCREENS.MAIN ? html`<${VirtualDevice}/>` : ''}
         ${ATDevice.isSlotTestMode() && state.showScreen === SCREENS.MAIN ? html`<${SlotTestModeDialog}/>` : ''}
         ${MainView.style}`;
     }

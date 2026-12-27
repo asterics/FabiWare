@@ -1,0 +1,146 @@
+# FabiWare protocol (version 2, firmware 4.x)
+
+All commands are text lines sent to the serial interface (115200 baud), ending with CR and/or LF. The complete list of
+commands is documented in [src/commands.h](../src/commands.h). The device only sends data if the DTR signal is active; a program that
+opens the port should set it explicitly, because not every operating system or browser does so. This document describes the parts that changed with firmware version 4:
+[triggers](#triggers-at-tr), [device description](#device-description-at-id), [live reports](#live-reports-at-sr--at-er)
+and [learn mode](#learn-mode-at-lm).
+
+## Triggers: AT TR
+
+A trigger connects a user activity with an action:
+
+```
+AT TR <step> [> <step> ...] : <AT command without "AT">
+```
+
+| Example | Meaning |
+|---|---|
+| `AT TR press(b1) : KH KEY_A` | hold key "A" as long as button 1 is pressed |
+| `AT TR press(b1,2) > press(strongsip) : CL` | double-press button 1, then strong sip: left click |
+| `AT TR long(b2) > press(up) : KP KEY_PAGE_UP` | long-press button 2, then stick up |
+| `AT TR press(strongsip) > press(left) : MA MX 100;CL;` | the action can be any action command, including macros |
+
+### Steps
+
+| Step | Meaning | Short forms |
+|---|---|---|
+| `press(<input>)` | input becomes active | `b1`, `tap(b1)` |
+| `press(<input>,<n>)` | n presses in quick succession (2-5) | `double(b1)`, `triple(b1)` |
+| `long(<input>)`, `long(<input>,<ms>)` | input is active for a long time: time of `AT LP`, or 1-30000 ms | |
+| `release(<input>)` | input becomes inactive | |
+
+The available input names are reported by [AT ID](#device-description-at-id), e.g. `b1`, `sip`, `strongpuff`, `up`.
+A trigger can consist of up to 5 steps. Upper/lower case and spaces do not matter; the device always prints the canonical form
+used in the table.
+
+### Commands
+
+| Command | Meaning |
+|---|---|
+| `AT TR <conditions> : <action>` | adds a trigger; replaces the action if a trigger with the same conditions exists; action `NC` removes it |
+| `AT TR delete <conditions>` | removes a trigger |
+| `AT TR list` | prints all triggers of the current slot |
+| `AT TR clear` | removes all triggers of the current slot |
+| `AT TR` (no parameter) | toggles the right mouse button, as in all former versions |
+
+The answer is `OK` or an error: `E: invalid trigger condition`, `E: invalid action`, `E: trigger memory full`, `E: not found`.
+Like all other settings, triggers are changed in memory and are stored with `AT SA <name>`.
+
+### Which trigger is performed?
+
+All triggers of a slot form a tree. Triggers with the same beginning share the same branch:
+
+```
+press(b1)                  -> KEY_A
+ └─ press(strongsip)       -> KEY_B
+press(strongsip)
+ ├─ press(up)              -> KEY_PAGE_UP
+ └─ press(down)            -> KEY_PAGE_DOWN
+```
+
+* If nothing can follow, the action is performed immediately, without any delay.
+* If a longer trigger is possible, the action waits until it is clear that the longer one does not occur: in the example, KEY_A is
+  written as soon as the sequence timeout has passed after button 1 without a strong sip.
+* If the longer trigger occurs, only its action is performed.
+* "Hold" actions (`KH`, `HL`, `JP`, ...) last as long as the input of the last step is active.
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `AT TO <ms>` | sequence timeout: maximum time between two steps | 750 |
+| `AT LP <ms>` | time for a long press | 1000 |
+| `AT MP <ms>` | maximum time between multiple presses | 400 |
+
+The value 0 selects the default. These settings are the same for all slots.
+
+**Stick directions:** `up`, `down`, `left` and `right` are always available as the first step if the stick is in "alternative actions"
+mode (`AT MM 0`). In the other modes the stick moves the cursor (or joystick), and a direction is only detected as the continuation
+of a trigger that has already started, e.g. `press(strongsip) > press(up)`. The cursor does not move while the device waits for it.
+
+### Migration of AT BM
+
+`AT BM <number>` is not needed any more. Slots and settings files of former versions can still be loaded: the firmware and the web
+GUI convert the button numbers to triggers. The slot is stored in the new format when it is saved for the next time.
+`<n>` is the number of physical buttons (FABI: 5, FLipMouse: 3).
+
+| Former number | Trigger |
+|---|---|
+| 1 ... n | `press(b1)` ... |
+| n+1 ... n+4 | `press(up)`, `press(down)`, `press(left)`, `press(right)` |
+| n+5, n+6 | `press(sip)`, `press(puff)`; with a FABI joystick module: `press(bl)`, `press(br)` |
+| n+7, n+8 | `press(strongsip)`, `press(strongpuff)` |
+| n+9 ... n+12 | `press(strongsip) > ` up, down, left, right |
+| n+13 ... n+16 | `press(strongpuff) > ` up, down, left, right |
+
+## Device description: AT ID
+
+The answer is one line containing a JSON object (shortened and wrapped here):
+
+```json
+{"device":"FABI", "version":"v4.0.0", "protocol":2, "board":"...", "vid":"0x2E8A", "pid":"0xF10F", "ready":true,
+ "storage":{"total":1048576,"used":355},
+ "features":["usb","ir","buzzer","bt","audio"],
+ "trigger":{"maxSteps":5,"maxTriggers":48,"maxCount":5,"bmButtons":5,"gestures":["press","long","release"]},
+ "sources":[
+  {"id":"pressure", "type":"pressure", "label":"Sip and puff // Saug-Puste-Steuerung", "hw":"DPS310",
+   "inputs":[{"id":"sip","label":"Sip // Ansaugen"}, {"id":"strongsip","label":"Strong sip // Starkes Ansaugen","supersedes":"sip"}],
+   "channels":[{"id":"p","label":"Pressure // Druck","min":0,"max":1023}],
+   "params":[{"cmd":"TS","label":"Sip threshold // Schwellenwert Saugen","min":0,"max":512}]}
+ ]}
+```
+
+| Property | Meaning |
+|---|---|
+| `ready` | `false`: the detection of the sensors is not finished, ask again after a short time |
+| `features` | optional functions of the device; the GUI only shows matching settings |
+| `trigger` | limits of `AT TR`; `bmButtons` is the number of physical buttons used for converting `AT BM` |
+| `sources` | detected sensors, only these are listed |
+| `sources[].type` | `buttons`, `stick` and `pressure` have special views in the GUI, all others get a generic view |
+| `inputs` | what can be used in triggers. `supersedes`: this input always passes the other one first |
+| `channels` | analog values, reported in the same order in live reports |
+| `params` | settings of the sensor: `AT <cmd> <value>` |
+
+All labels have the form `english // german`.
+
+## Live reports: AT SR / AT ER
+
+`AT SR` starts, `AT ER` stops the reports. There are two kinds of lines, each with one JSON object:
+
+```
+LIVE {"t":11240,"slot":1,"in":["b1"],"v":{"pressure":[512],"stick":[0,0]}}
+EVENT {"t":11370,"in":"b1","s":0}
+EVENT {"t":11770,"tr":"press(b1)"}
+```
+
+* `LIVE` is the current state. It is sent when something changes, at most every 50 ms, and at least every 500 ms (so that a lost connection
+  can be detected). `t`: device time in ms, `slot`: index of the current slot, `in`: active inputs, `v`: values of all channels by source.
+  Optional: `learn` (learn mode is active), `bat` (battery level in percent).
+* `EVENT` is sent immediately: an input became active (`"s":1`) or inactive (`"s":0`), or a trigger (`tr`) was performed.
+
+`AT LA` returns all slots as they are stored. A slot that was stored by a former version contains `AT BM` commands until it is saved again.
+
+## Learn mode: AT LM
+
+`AT LM <seconds>` (up to 60): inputs are reported as `EVENT`, but no actions are performed and the stick does not move the cursor.
+This is how the GUI finds out which activity a user wants to use. The mode ends automatically, so that a user who depends on the
+device can not lose control of the computer; the GUI renews it as long as the dialog is open. `AT LM 0` ends it immediately.

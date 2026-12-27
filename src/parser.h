@@ -31,6 +31,27 @@ void parseByte (int newByte);
 
 
 /**
+   result of splitCommand()
+*/
+struct ParsedCommand {
+  uint8_t cmd;      // AT command identifier, see commands.h
+  int16_t num;      // numeric parameter
+  char * param;     // string parameter, or 0 if the command has none
+};
+
+/** True while commands are read from a stored slot: suppresses the acknowledge of AT TR */
+extern bool commandsFromFile;
+
+/**
+   @name splitCommand
+   @brief detects command identifier and parameter of an AT command, but does not perform the command
+   @param cmdstr AT command without leading "AT "; result->param points into this string
+   @param result detected command
+   @return true if the command and its parameter are valid
+*/
+bool splitCommand (char * cmdstr, struct ParsedCommand * result);
+
+/**
    @name parseCommand
    @brief parses a detected AT command
    @param cmdstr pointer to a string which contains the AT command identifier and parameter

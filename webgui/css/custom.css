@@ -266,3 +266,206 @@ button.selected,
     background-color: transparent;
     border: 1px solid #bbb;
 }
+
+/* actions tab, see TabActions.js */
+.small-button {
+    display: inline-block;
+    padding: 0 10px !important;
+    line-height: 2em;
+    height: auto;
+    width: unset;
+    margin: 0.5em 0.5em 0.5em 0;
+    text-transform: none;
+}
+
+.learn-button {
+    text-transform: none;
+    font-size: 1.1em;
+    height: auto;
+    line-height: 1.4em;
+    padding: 0.7em;
+}
+
+#tabActions ul {
+    list-style-type: none;
+    padding: 0;
+    margin: 0;
+}
+
+.all-slots {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(26em, 100%), 1fr));
+    gap: 2em;
+}
+
+.trigger-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    margin-bottom: 0.5em;
+    border: 1px solid #aaa;
+    border-radius: 8px;
+    background-color: white;
+    transition: background-color 0.3s;
+}
+
+.trigger-card.highlighted {
+    background-color: #ffd28a;
+}
+
+.trigger-card.inactive .trigger-main {
+    opacity: 0.6;
+}
+
+.trigger-card button {
+    margin: 0;
+    border: none;
+    background-color: transparent;
+    height: auto;
+    min-height: 3em;
+    text-transform: none;
+    letter-spacing: normal;
+    line-height: 1.4em;
+    font-weight: normal;
+}
+
+.trigger-card .trigger-main {
+    flex: 1 1 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 0.7em;
+    padding: 0.5em;
+    text-align: left;
+}
+
+.trigger-card .trigger-delete {
+    width: 3.5em;
+    padding: 0;
+}
+
+.trigger-card button:hover, .trigger-card button:focus-visible {
+    background-color: #cceff9;
+}
+
+.trigger-card small {
+    width: 100%;
+    padding: 0 0.5em 0.5em 0.5em;
+}
+
+.trigger-when {
+    flex: 1 1 12em;
+}
+
+.trigger-then {
+    flex: 1 1 12em;
+}
+
+.trigger-param {
+    overflow-wrap: anywhere;
+    color: #555;
+}
+
+.unused-inputs {
+    margin-top: 1.5em;
+}
+
+.input-chip {
+    display: inline-block;
+    width: auto;
+    height: auto;
+    margin: 0.2em;
+    padding: 0 0.8em;
+    line-height: 2em;
+    border: 1px dashed gray;
+    border-radius: 1em;
+    background-color: transparent;
+    text-transform: none;
+    letter-spacing: normal;
+    font-weight: normal;
+}
+
+.input-chip.input-active {
+    border-style: solid;
+    background-color: orange;
+}
+
+.trigger-step {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5em;
+}
+
+.trigger-step select, .trigger-step input {
+    margin: 0.3em 0;
+    width: auto;
+}
+
+.trigger-step-label {
+    min-width: 3em;
+}
+
+.hint {
+    margin: 0.5em 0;
+    padding: 0.5em;
+    border-radius: 5px;
+    background-color: #fff3cd;
+}
+
+.learn-panel {
+    padding: 1.5em;
+    border: 3px solid #33C3F0;
+    border-radius: 8px;
+    text-align: center;
+}
+
+.learn-title {
+    font-size: 1.4em;
+    font-weight: bold;
+}
+
+.learn-result {
+    margin: 0.5em 0;
+    font-size: 1.6em;
+}
+
+.learn-progress {
+    height: 0.6em;
+    background-color: #eee;
+}
+
+.learn-progress div {
+    height: 100%;
+    background-color: #33C3F0;
+}
+
+.virtual-device {
+    position: fixed;
+    right: 0.5em;
+    bottom: 0.5em;
+    z-index: 9999;
+    max-width: min(32em, 95vw);
+    padding: 0.5em;
+    border: 2px solid #0D5F77;
+    border-radius: 8px;
+    background-color: #f3fbfe;
+}
+
+.virtual-device .small-button {
+    width: auto;
+    margin: 0.15em;
+    touch-action: none;
+    user-select: none;
+}
+
+/* don't cover the buttons of the edit dialog */
+body.modal-open:not(:has(.learn-panel)) .virtual-device {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .trigger-card {
+        transition: none;
+    }
+}

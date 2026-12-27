@@ -78,7 +78,7 @@ class TabSlots extends Component {
         reader.onloadend = function (e) {
             let parsedSlots = ATDevice.parseConfig(e.target.result);
             let validConfig = parsedSlots.length > 0;
-            validConfig = validConfig &&  !!parsedSlots[0].config[C.AT_CMD_DEADZONE_X];
+            validConfig = validConfig && Object.keys(parsedSlots[0].config).length > Object.keys(C.DEFAULT_TIMES).length;
             parsedSlots.forEach(slot => { //prevent duplicated names
                 slot.name = slot.name.substring(0, C.MAX_LENGTH_SLOTNAME);
                 let originalSlotname = slot.name;
@@ -434,13 +434,13 @@ class TabSlots extends Component {
                     </div>
                 </div>
 
-                <div class=${`row mt-4${C.DEVICE_IS_FABI ? '' : ' d-none'}`}>
+                <div class=${`row mt-4${ATDevice.hasFeature('audio') ? '' : ' d-none'}`}>
                     <div class="col-12">
                         <label for="newSlotLabel">${L.translate('Create voice message for active slot // Sprachausgabe für aktuellen Slot erzeugen')}</label>
                     </div>
                 </div>
                 
-                <div class=${`row mt-4${C.DEVICE_IS_FABI ? '' : ' d-none'}`}>
+                <div class=${`row mt-4${ATDevice.hasFeature('audio') ? '' : ' d-none'}`}>
                     <div class="col-sm-3 col-lg-3">
                         <input disabled="${!audioAvailable}" id="voiceMessage" class="col-12" oninput="${(event) => this.setState({voiceMessage: event.target.value })}" type="text" autocomplete="off"
                                placeholder="${audioAvailable ? L.translate('Enter message // Nachricht eingeben') : L.translate('Audio output not supported // Audioausgabe nicht unterstützt')}" maxlength="${C.MAX_LENGTH_VOICEMESSAGE}"/>

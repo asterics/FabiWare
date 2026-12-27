@@ -342,6 +342,7 @@ const keymap_struct keymap2 [] = {
 */
 void performKeyActions(char* text,  uint8_t keyAction)
 {
+  if (!text || !*text) return;
   char * tmptxt = (char *) malloc( sizeof(char) * ( strlen(text) + 2 ) ); // for parsing keystrings
   char * acttoken;
   bool found = false;

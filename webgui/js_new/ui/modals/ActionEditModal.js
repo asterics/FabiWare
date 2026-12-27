@@ -7,8 +7,20 @@ import {ATDevice} from "../../communication/ATDevice.js";
 import {InputMacro} from "../components/InputMacro.js";
 import {ActionButton} from "../components/ActionButton.js";
 import {FaIcon} from "../components/FaIcon.js";
+import {LearnPanel} from "../components/LearnPanel.js";
+import {TriggerEditor} from "../components/TriggerEditor.js";
+import {triggerUtil} from "../../util/triggerUtil.js";
 
 const html = htm.bind(h);
+
+/**
+ * Dialog for creating or changing a trigger: "When" (conditions) and "Then" (action)
+ * props.slot: name of the slot
+ * props.trigger: existing trigger to edit, see ATDevice.getTriggers() (optional)
+ * props.steps: preselected conditions for a new trigger (optional)
+ * props.learn: true if the detection of user activities should be started immediately (optional)
+ * props.closeHandler: function called for closing the dialog
+ */
 class ActionEditModal extends Component {
 
     constructor(props) {
@@ -18,22 +30,34 @@ class ActionEditModal extends Component {
         ActionEditModal.ALL_CATEGORIES = 'ALL_CATEGORIES';
 
         this.props = props;
-        let currentAtCmdString = ATDevice.getButtonActionATCmd(props.buttonMode.index, props.slot) || C.AT_CMD_NO_CMD;
+        let steps = props.trigger ? props.trigger.steps : (props.steps || []);
+        this.state = {
+            steps: steps,
+            trigger: props.trigger, // existing trigger which is edited
+            learning: !!props.learn,
+            shouldChangeMode: false,
+            errorMessage: ''
+        }
+        this.initAction(props.trigger ? props.trigger.action : '');
+    }
+
+    /** shows the given action, e.g. "AT KP KEY_A" */
+    initAction(action) {
+        let currentAtCmdString = (action || C.AT_CMD_NO_CMD).substring(0, C.LENGTH_AT_CMD_PREFIX - 1).trim();
         let currentAtCmdObject = C.AT_CMDS_ACTIONS.filter(atCmd => currentAtCmdString === atCmd.cmd)[0] || C.AT_CMDS_ACTIONS[0];
         currentAtCmdString = currentAtCmdObject.cmd;
         let showCategory = currentAtCmdString && currentAtCmdString !== C.AT_CMD_NO_CMD ? C.AT_CMDS_ACTIONS.filter(atCmd => atCmd.cmd === currentAtCmdString)[0].category: ActionEditModal.ALL_CATEGORIES;
         let possibleAtCmds = C.AT_CMDS_ACTIONS.filter(atCmd => showCategory === ActionEditModal.ALL_CATEGORIES || atCmd.category === showCategory);
-        this.state = {
+        Object.assign(this.state, {
             showCategory: showCategory,
             atCmd: currentAtCmdObject,
-            atCmdSuffix: ATDevice.getButtonActionATCmdSuffix(props.buttonMode.index, props.slot),
+            atCmdSuffix: (action || '').substring(C.LENGTH_AT_CMD_PREFIX),
             atCmdSelectedByUser: false,
             possibleAtCmds: possibleAtCmds,
             selectOptions: [],
-            shouldChangeMode: false,
-            hasChanges: false
-        }
-        this.state.originalState = JSON.parse(JSON.stringify(this.state));
+            hasChanges: false // true if the action was changed
+        });
+        this.state.originalState = JSON.parse(JSON.stringify({atCmd: this.state.atCmd, atCmdSuffix: this.state.atCmdSuffix}));
         this.updateSelect(currentAtCmdObject);
     }
 
@@ -94,26 +118,71 @@ class ActionEditModal extends Component {
         })
     }
 
+    /** the detected activity either belongs to an existing trigger, which is edited then, or is used for the current one */
+    learned(steps) {
+        let conditions = triggerUtil.format(steps);
+        let existing = ATDevice.getTriggers(this.props.slot).filter(trigger => trigger.conditions === conditions)[0];
+        if (existing && !this.state.trigger) {
+            this.state.trigger = existing;
+            this.initAction(existing.action);
+        }
+        this.setState({steps: steps, learning: false, errorMessage: ''});
+    }
+
+    /** @return true if the stick has to be used for actions (instead of mouse movement) for this trigger, but is not */
+    isBlockedByStick() {
+        let first = this.state.steps[0];
+        let stickUsedForMovement = ATDevice.getConfig(C.AT_CMD_STICK_MODE, this.props.slot) !== C.STICK_MODE_ALT.value && !this.state.shouldChangeMode;
+        return !!first && stickUsedForMovement && this.getStickInputs().includes(first.input);
+    }
+
+    getStickInputs() {
+        return ATDevice.getSources('stick').flatMap(source => source.inputs.map(input => input.id));
+    }
+
     async save(forAllSlots) {
-        await ATDevice.setSlot(this.props.slot);
-        if (this.state.shouldChangeMode && ATDevice.setStickMode) {
+        let slot = this.props.slot;
+        let trigger = this.state.trigger;
+        let conditions = triggerUtil.format(this.state.steps);
+        let atCmd = this.state.atCmdSuffix ? this.state.atCmd.cmd + ' ' + this.state.atCmdSuffix : this.state.atCmd.cmd;
+        if (trigger && !this.state.hasChanges) {
+            atCmd = trigger.action;
+        }
+        await ATDevice.setSlot(slot);
+        if (this.state.shouldChangeMode) {
             await ATDevice.setStickMode(C.DEVICE_IS_FLIPPAD ? C.FLIPPAD_MODE_PAD_ALTERNATIVE.value : C.STICK_MODE_ALT.value)
         }
-        if (this.state.hasChanges) {
-            let atCmd = this.state.atCmdSuffix ? this.state.atCmd.cmd + ' ' + this.state.atCmdSuffix : this.state.atCmd.cmd;
-            ATDevice.setButtonAction(this.props.buttonMode.index, atCmd);
+        let errorMessage = await ATDevice.setTrigger(conditions, atCmd, trigger ? trigger.conditions : undefined);
+        if (errorMessage) {
+            this.setState({errorMessage: errorMessage});
+            return;
         }
         if (forAllSlots) {
-            let constants = [C.AT_CMD_BTN_MODE + " " + this.props.buttonMode.index];
-            if (this.props.buttonMode.category === C.BTN_CAT_STICK) {
+            let constants = [ATDevice.getTriggerKey(conditions)];
+            if (this.getStickInputs().includes(this.state.steps[0].input)) {
                 constants.push(C.AT_CMD_STICK_MODE)
             }
-            await ATDevice.copyConfigToAllSlots(constants, this.props.slot, true);
+            await ATDevice.copyConfigToAllSlots(constants, slot, true);
         }
         this.props.closeHandler();
     }
 
+    async delete() {
+        await ATDevice.setSlot(this.props.slot);
+        await ATDevice.deleteTrigger(this.state.trigger.conditions);
+        this.props.closeHandler();
+    }
+
     saveButtonsDisabled() {
+        if (this.state.learning || this.state.steps.length === 0 || this.isBlockedByStick()) {
+            return true;
+        }
+        if (this.state.trigger && !this.state.hasChanges) { // only conditions were changed
+            return false;
+        }
+        if (this.state.atCmd.cmd === C.AT_CMD_NO_CMD) {
+            return true;
+        }
         if (this.state.atCmd.minValue !== undefined && this.state.atCmdSuffix < this.state.atCmd.minValue) {
             return true;
         }
@@ -123,59 +192,52 @@ class ActionEditModal extends Component {
         return this.state.atCmd.input && !this.state.atCmdSuffix;
     }
 
-    clearCommand() {
-        this.setAtCmd(C.AT_CMD_NO_CMD);
-        this.selectActionCategory(ActionEditModal.ALL_CATEGORIES, true);
-        let originalState = JSON.parse(JSON.stringify(this.state.originalState));
-        originalState.atCmd = C.AT_CMDS_ACTIONS.filter(atCmd => atCmd.cmd === C.AT_CMD_NO_CMD)[0];
-        this.setState({
-            atCmdSelectedByUser: true,
-            originalState: originalState,
-            atCmdSuffix: ''
-        });
+    renderWhen(props) {
+        let state = this.state;
+        if (state.learning) {
+            return html`<${LearnPanel} key="${'learn' + state.shouldChangeMode}" ignoredFirst="${ATDevice.getConfig(C.AT_CMD_STICK_MODE, props.slot) !== C.STICK_MODE_ALT.value && !state.shouldChangeMode ? this.getStickInputs() : []}"
+                onresult="${(steps) => this.learned(steps)}" oncancel="${() => this.setState({learning: false})}" onusestick="${() => this.setState({shouldChangeMode: true})}"/>`;
+        }
+        let conditions = triggerUtil.format(state.steps);
+        let others = ATDevice.getTriggers(props.slot).filter(trigger => !state.trigger || trigger.conditions !== state.trigger.conditions);
+        let existing = others.filter(trigger => trigger.conditions === conditions)[0];
+        let describe = (trigger) => triggerUtil.describe(trigger.steps, ATDevice.getInputLabel, L.translate);
+        let shorter = others.filter(trigger => triggerUtil.isPrefix(trigger.steps, state.steps))[0];
+        let mode = C.STICK_MODES.filter(mode => mode.value === ATDevice.getConfig(C.AT_CMD_STICK_MODE, props.slot))[0] || C.STICK_MODE_MOUSE;
+        return html`
+            <${TriggerEditor} steps="${state.steps}" onchange="${(steps) => this.setState({steps: steps, errorMessage: ''})}"/>
+            <button class="small-button" onclick="${() => this.setState({learning: true})}"><${FaIcon} icon="fas magic"/>${L.translate('Detect: do it on the device // Erkennen: am Gerät vormachen')}</button>
+            ${!existing ? '' : html`<div class="hint"><${FaIcon} icon="fas exclamation-triangle"/>${L.translate('Already used for "{?}", will be replaced. // Bereits verwendet für "{?}", wird ersetzt.', L.getReadableATCMD(existing.action))}</div>`}
+            ${!shorter ? '' : html`<div class="hint"><${FaIcon} icon="far clock"/>${L.translate('"{?}" also has an action. It will be performed only if this combination is not continued in time. // "{?}" hat ebenfalls eine Aktion. Diese wird nur ausgeführt, wenn die Kombination nicht rechtzeitig fortgesetzt wird.', describe(shorter))}</div>`}
+            ${!this.isBlockedByStick() ? '' : html`
+                <div class="hint"><${FaIcon} icon="fas exclamation-triangle"/>
+                    ${L.translate('Stick is currently used for: // Stick wird derzeit verwendet für:')} <strong>${L.translate(mode.label)}</strong>.${' '}
+                    <a href="javascript:;" onclick="${() => this.setState({shouldChangeMode: true})}">${L.translate('Use stick for actions instead // Stick stattdessen für Aktionen verwenden')}</a>
+                </div>`}`;
     }
-    
+
     render(props) {
         let state = this.state;
-        let btnMode = props.buttonMode;
         let categoryElements = C.AT_CMD_CATEGORIES.map(cat => {return {value: cat.constant, label: cat.label}});
         categoryElements = [{value: ActionEditModal.ALL_CATEGORIES, label: 'All categories // Alle Kategorien'}].concat(categoryElements);
-        let flipmouseAltMode = C.DEVICE_IS_FM && ATDevice.getConfig(C.AT_CMD_STICK_MODE, props.slot) === C.STICK_MODE_ALT.value;
-        let flipadAltMode = C.DEVICE_IS_FLIPPAD && [C.FLIPPAD_MODE_PAD_ALTERNATIVE.value, C.FLIPPAD_MODE_STICK_ALTERNATIVE.value].includes(ATDevice.getConfig(C.AT_CMD_STICK_MODE, props.slot));
-        let showActionSelection = C.DEVICE_IS_FABI || flipmouseAltMode || flipadAltMode || btnMode.category !== C.BTN_CAT_STICK || state.shouldChangeMode;
-        let modeLabel = C.STICK_MODES.filter(mode => mode.value === ATDevice.getConfig(C.AT_CMD_STICK_MODE, props.slot))[0].label;
 
         return html`
             <div class="modal-mask">
                 <div class="modal-wrapper">
-                    <div class="modal-container">
-                        <a class="close-button" href="javascript:void(0);" onclick="${() => props.closeHandler()}">X</a>
+                    <div class="modal-container" role="dialog" aria-modal="true">
+                        <a class="close-button" href="javascript:void(0);" title="${L.translate('Close // Schließen')}" onclick="${() => props.closeHandler()}">X</a>
                         <div class="modal-header">
                             <h1 name="header">
-                                <span>${L.translate('Action for  // Aktion für ')}</span>
-                                <span>"${L.translate(btnMode.label)}"</span>
+                                <span>${state.trigger ? L.translate('Edit action // Aktion bearbeiten') : L.translate('New action // Neue Aktion')}</span>
                                 <span> (Slot: ${props.slot})</span>
                             </h1>
                         </div>
     
                         <div class="modal-body container-fluid p-0">
-                            <div class="${showActionSelection ? 'd-none' : ''}">
-                                <span class="pr-2 ${C.DEVICE_IS_FM ? '' : 'd-none'}">${L.translate('Stick is currently used for: // Stick wird derzeit verwendet für:')}</span>
-                                <span class="pr-2 ${C.DEVICE_IS_FLIPPAD ? '' : 'd-none'}">${L.translate('Pad is currently used for: // Pad wird derzeit verwendet für:')}</span>
-                                <strong>${L.translate(modeLabel)}</strong>
-                                <div>
-                                    <a href="javascript:;" onclick="${() => this.setState({shouldChangeMode: true})}">
-                                        <span>${L.translate('Deactivate {?} mode for defining an action // {?} deaktivieren um Aktion zu konfigurieren', modeLabel)}</span>
-                                    </a>
-                                </div>
-                            </div>
-                            <div class="${!showActionSelection ? 'd-none' : ''}">
-                                <div class="row mb-4">
-                                    <div class="col-12">
-                                        <span>${L.translate('Current action: // Aktuelle Aktion:')}</span> <span class="mr-3">${L.translate(state.originalState.atCmd.label)}</span>
-                                        <button class="small-button my-3" onclick="${() => this.clearCommand()}" disabled="${state.originalState.atCmd.cmd === C.AT_CMD_NO_CMD}">${html`<${FaIcon} icon="far trash-alt"/>`} ${L.translate('Delete // Löschen')}</button>
-                                    </div>
-                                </div>
+                            <h2>${L.translate('1. When ... // 1. Wenn ...')}</h2>
+                            <div class="mb-5">${this.renderWhen(props)}</div>
+                            <div class="${state.learning ? 'd-none' : ''}">
+                                <h2>${L.translate('2. ... do this // 2. ... mache das')}</h2>
                                 <div class="filter-buttons mb-4">
                                     ${html`<${RadioFieldset} legend="Show action categories: // Zeige Aktions-Kategorien:" onchange="${(value) => this.selectActionCategory(value)}" elements="${categoryElements}" value="${state.showCategory}"/>`}
                                 </div>
@@ -233,6 +295,7 @@ class ActionEditModal extends Component {
                         </div>
     
                         <div class="modal-footer mt-5">
+                            ${state.errorMessage ? html`<div class="hint" role="alert"><${FaIcon} icon="fas exclamation-triangle"/>${state.errorMessage}</div>` : ''}
                             <div class="row">
                                 <div class="col">
                                     <button onclick="${() => props.closeHandler()}">
@@ -248,9 +311,15 @@ class ActionEditModal extends Component {
                                 </div>
                             </div>
                             <div class="row">
-                                <div class="col-6 offset-6">
+                                <div class="col-6">
+                                    ${state.trigger ? html`
+                                        <button onclick="${() => this.delete()}" disabled="${state.learning}">
+                                            <${FaIcon} icon="far trash-alt"/>${L.translate('Delete action // Aktion löschen')}
+                                        </button>` : ''}
+                                </div>
+                                <div class="col-6">
                                     ${html`<${ActionButton} onclick="${() => this.save(true)}"
-                                        label="Save for alls slots // Für alle Slots speichern"
+                                        label="Save for all slots // Für alle Slots speichern"
                                         progressLabel="Saving to all slots... // Speichern für alle Slots..." 
                                         disabled="${this.saveButtonsDisabled()}"
                                         faIcon="far clone"/>`}
@@ -260,19 +329,8 @@ class ActionEditModal extends Component {
                     </div>
                 </div>
             </div>
-            ${ActionEditModal.style}`
+            `
     }
 }
-
-ActionEditModal.style = html`<style>
-    .small-button {
-        display: inline-block;
-        padding: 0 10px !important;
-        line-height: unset;
-        width: unset;
-        margin: 0.5em 0.5em 0.5em 0;
-        text-transform: none;
-    }
-</style>`
 
 export {ActionEditModal};

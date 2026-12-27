@@ -40,10 +40,6 @@ class TabGeneral extends Component {
             ATDevice.setAudioVolume(volume);
         }, 200); // 200ms debounce delay
 
-        this.debouncedSetAutoDwell = this.debounce((dwelltime) => {
-            ATDevice.setAutoDwellTime(dwelltime);
-        }, 200); // 200ms debounce delay
-
     }
 
 
@@ -201,14 +197,6 @@ class TabGeneral extends Component {
         </div>
 
 
-        <div class="row">
-            <div class="col-sm-6 col-lg-5">
-                <label for="auto-dwell-slider" style="margin-right: 2em;"><h3>${L.translate('Automatic left click after mouse movement (ms): // Automatischer Linksclick nach einer Mausbewegung (ms):')}</h3></label>  
-                <${Slider} id="auto-dwell-slider" oninput="${(dwelltime) => this.debouncedSetAutoDwell(dwelltime)}"
-                           min="0" max="10000" step="100" value="${ATDevice.getConfig(C.AT_CMD_THRESHOLD_AUTODWELL)}"/>
-
-            </div>
-        </div>
 
 
         <h2>${L.translate('Slot test mode // Slot-Test Modus')}</h2>
@@ -311,7 +299,7 @@ class TabGeneral extends Component {
                 <ul>
                     <li class="${ATDevice.getSensorInfo()[C.FORCE_SENSOR] ? '' : 'd-none'}"><b>${L.translate('Ctrl + C // Strg + C')}:</b> <span>${L.translate('Calibrate middle position // Mittelposition kalibrieren')}</span></li>
                     <li><b>${L.translate('F1')}:</b> <span>${L.translate('Open manual section for the currently active tab // Benutzerhandbuch-Abschnitt zum aktuell geöffneten Tab öffnen')}</span></li>
-                    <li><b>${L.translate('Ctrl + [1-{?}] // Strg + [1-{?}]', C.VIEWS.length)}:</b> <span>${L.translate('Jump to tab with the chosen number // Springe zu Tab mit der gewählten Nummer')}</span></li>
+                    <li><b>${L.translate('Ctrl + [1-{?}] // Strg + [1-{?}]', C.getViews().length)}:</b> <span>${L.translate('Jump to tab with the chosen number // Springe zu Tab mit der gewählten Nummer')}</span></li>
                     <li><b>${L.translate('Ctrl + Space // Strg + Leertaste')}:</b> <span>${L.translate('Jump to last tab // Springe zu vorherigem Tab')}</span></li>
                     <li class="${ATDevice.getSensorInfo()[C.FORCE_SENSOR] ? '' : 'd-none'}"><b>${L.translate('Ctrl + B // Strg + B')}:</b> <span>${L.translate('Show / hide analog values in visualization // Zeigen / Verstecken der analogen Werte in der Visualisierung')}</span></li>
                 </ul>

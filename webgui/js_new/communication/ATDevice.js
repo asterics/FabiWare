@@ -2,7 +2,9 @@
  * ATDevice implements all functionality that is generic for FLipMouse, FABI and FlipPad devices.
  */
 import {SerialCommunicator} from "../adapter/sercomm.js";
+import {MockCommunicator} from "../adapter/mockcomm.js";
 import {localStorageService} from "../localStorageService.js";
+import {triggerUtil} from "../util/triggerUtil.js";
 
 let ATDevice = {};
 ATDevice.parseLiveData = true;
@@ -13,10 +15,13 @@ let _slotsBackup = [];
 let _currentSlot = null;
 let _slotChangeHandler = null;
 let _lastSlotChangeTime = 0;
-let _SLOT_CONSTANT = 'Slot';
+const SLOT_HEADER = /^Slot\s*\d*:/; // beginning of a slot in the answer of AT LA and in files
+const TRIGGER_PREFIX = 'AT TR '; // config key of a trigger: prefix + conditions, value: AT command
 let _valueHandler = null;
 let _liveValueLastUpdate = 0;
-let _sensorInfo = {};
+let _deviceInfo = null; // answer of AT ID, see doc/protocol.md
+let _eventListeners = [];
+let _learnIntervalHandler = null;
 
 let _communicator;
 let _isInitialized = false;
@@ -35,13 +40,11 @@ let _AT_CMD_BUSY_RESPONSE = 'BUSY';
 let _AT_CMD_IR_TIMEOUT_RESPONSE = 'IR_TIMEOUT';
 let _liveData = {};
 let _liveValueHandler = null;
-let _lastLiveValueParse = 0;
 
 let _autoSaveTimeout = 750;
 let _dontGetLiveValues = false;
 
 let _lastVersionResult = null
-let _lastVersionRawString = null
 
 
 const TEST_MODE_OPTIONS = "TEST_MODE_OPTIONS";
@@ -79,63 +82,30 @@ ATDevice.init = function (dontGetLiveValues) {
         }
     }).then(function () {
         _isInitialized = true;
-        return ATDevice.sendAtCmdWithResultForce(C.AT_CMD_VERSION);
-    }).then((versionString) => {
-        _lastVersionRawString = versionString;
-        _lastVersionResult = L.parseVersion(versionString);
-        console.log("VersionString: " + versionString);
-        if (versionString.toLowerCase().includes("fabi")) { 
-            C.CURRENT_DEVICE = C.AT_DEVICE_FABI; 
-            C.DEVICE_IS_FLIPPAD = false; 
-            C.DEVICE_IS_FM = false; 
-            C.DEVICE_IS_FABI=true;
-            C.PYHSICAL_BUTTON_COUNT = 5; // FABI has 5 physical buttons 
+        return requestDeviceInfo();
+    }).then((info) => {
+        console.log("device info: ", info);
+        if (!info.device) { // no answer at all
+            if (_communicator.close) _communicator.close();
+            return Promise.reject(C.ERROR_SERIAL_CONNECT_FAILED);
         }
-        else if (versionString.toLowerCase().includes("flipmouse")) { 
-            C.CURRENT_DEVICE = C.AT_DEVICE_FLIPMOUSE; 
-            C.DEVICE_IS_FLIPPAD = false; 
-            C.DEVICE_IS_FM = true; 
-            C.DEVICE_IS_FABI=false; 
-            C.PYHSICAL_BUTTON_COUNT = 3; // FlipMouse has 3 physical buttons
-        }
-        else if (versionString.toLowerCase().includes("flippad")) { 
-            C.CURRENT_DEVICE = C.AT_DEVICE_FLIPPAD; 
-            C.DEVICE_IS_FLIPPAD = true; 
-            C.DEVICE_IS_FM = false; 
-            C.DEVICE_IS_FABI=false; 
-            C.PYHSICAL_BUTTON_COUNT = 3; // FlipPad has 3 physical buttons
-        }
-        else {
+        let device = info.device.toLowerCase();
+        C.CURRENT_DEVICE = [C.AT_DEVICE_FABI, C.AT_DEVICE_FLIPMOUSE, C.AT_DEVICE_FLIPPAD].filter(name => device.includes(name.toLowerCase()))[0];
+        C.DEVICE_IS_FABI = C.CURRENT_DEVICE === C.AT_DEVICE_FABI;
+        C.DEVICE_IS_FM = C.CURRENT_DEVICE === C.AT_DEVICE_FLIPMOUSE;
+        C.DEVICE_IS_FLIPPAD = C.CURRENT_DEVICE === C.AT_DEVICE_FLIPPAD;
+        if (!C.CURRENT_DEVICE) {
+            C.CURRENT_DEVICE = info.device;
             if (_communicator.close) _communicator.close();
             return Promise.reject(C.ERROR_WRONG_DEVICE);
         }
-        if (!L.isVersionNewer(C.UNIFIED_GUI_MIN_FIRMWARE_VERSION, versionString) && !L.isVersionEqual(C.UNIFIED_GUI_MIN_FIRMWARE_VERSION, versionString)) {
-            if (_communicator.close) _communicator.close();
-            // older than MIN_FW_VERSION
-            alert(L.translate("You connected a device using a firmware older than version " + C.UNIFIED_GUI_MIN_FIRMWARE_VERSION + ". For switching to the legacy WebGUI, please press Connect again. // Sie haben ein Gerät mit einer Firmware verbunden, die älter ist als Version " + C.UNIFIED_GUI_MIN_FIRMWARE_VERSION + ". Um zur Legacy-WebGUI zu wechseln, bitte erneut Verbinden drücken."));
-            return Promise.reject(C.ERROR_LEGACY_FIRMWARE);
-        }
-        if (versionString.indexOf(C.PRESSURE_SENSOR_TYPE_NONE)>0) {
-            _sensorInfo[C.PRESSURE_SENSOR]=false;
-            console.log("No Pressure Sensor available");
-        } else {
-            _sensorInfo[C.PRESSURE_SENSOR]=true;
-            console.log("Pressure Sensor found");
-            //save the detected sensor
-            if (versionString.indexOf(C.PRESSURE_SENSOR_TYPE_ADC)>0) { _sensorInfo[C.PRESSURE_SENSOR_TYPE_ADC] = true; }
-            if (versionString.indexOf(C.PRESSURE_SENSOR_TYPE_DPS310)>0) { _sensorInfo[C.PRESSURE_SENSOR_TYPE_DPS310] = true; }
-            if (versionString.indexOf(C.PRESSURE_SENSOR_TYPE_MPRLS)>0) { _sensorInfo[C.PRESSURE_SENSOR_TYPE_MPRLS] = true; }
-        }
-        _sensorInfo[C.FORCE_SENSOR]=false;
-        if ((versionString.indexOf(C.FORCE_SENSOR_TYPE_NAU7802)>0) ||
-            (versionString.indexOf(C.FORCE_SENSOR_TYPE_ADC)>0)) {
-            _sensorInfo[C.FORCE_SENSOR]=true;
-            console.log("Force Sensor found");
-            //save the detected sensor
-            if (versionString.indexOf(C.FORCE_SENSOR_TYPE_ADC)>0) { _sensorInfo[C.FORCE_SENSOR_TYPE_ADC] = true; }
-            if (versionString.indexOf(C.FORCE_SENSOR_TYPE_NAU7802)>0) { _sensorInfo[C.FORCE_SENSOR_TYPE_NAU7802] = true; }
-        } else {
-            console.log("No Force Sensor available");
+        if (L.isVersionNewer(info.version, C.UNIFIED_GUI_MIN_FIRMWARE_VERSION)) {
+            if (L.isVersionNewer(info.version, C.LEGACY_GUI_MAX_FIRMWARE_VERSION)) { // has its own (legacy) GUI
+                if (_communicator.close) _communicator.close();
+                alert(L.translate("You connected a device using a firmware older than version " + C.LEGACY_GUI_MAX_FIRMWARE_VERSION + ". For switching to the legacy WebGUI, please press Connect again. // Sie haben ein Gerät mit einer Firmware verbunden, die älter ist als Version " + C.LEGACY_GUI_MAX_FIRMWARE_VERSION + ". Um zur Legacy-WebGUI zu wechseln, bitte erneut Verbinden drücken."));
+                return Promise.reject(C.ERROR_LEGACY_FIRMWARE);
+            }
+            return Promise.reject(C.ERROR_FIRMWARE_OUTDATED);
         }
         return ATDevice.refreshConfig();
     }).then(() => {
@@ -160,24 +130,74 @@ ATDevice.isInitialized = function () {
     return _isInitialized;
 }
 
+/**
+ * asks the device for its description. Repeated if the device was just started and the detection of sensors is not finished yet.
+ * @return {Promise<Object>} see doc/protocol.md, "AT ID". For firmware versions < 4 only the properties device, version and board are available.
+ */
+async function requestDeviceInfo() {
+    for (let tries = 0; tries < 15; tries++) {
+        let result = await ATDevice.sendAtCmdWithResultForce(C.AT_CMD_VERSION);
+        _deviceInfo = parseDeviceInfo(result);
+        let received = !!_deviceInfo.device; // first answer can be incomplete if the device was already sending when it was connected
+        if ((received && _deviceInfo.ready !== false) || (!received && tries >= 2)) break;
+        await new Promise(resolve => setTimeout(resolve, 300));
+    }
+    _lastVersionResult = L.parseVersion(_deviceInfo.version);
+    return _deviceInfo;
+}
+
+function parseDeviceInfo(text) {
+    text = text || '';
+    let json = text.split('\n').filter(line => line.trim().startsWith('{'))[0];
+    if (json) {
+        try {
+            return JSON.parse(json);
+        } catch (e) {
+            log.warn('invalid device info', json);
+            return {device: '', version: '', board: '', sources: []};
+        }
+    }
+    // firmware before v4, e.g. "FABI v3.7.2, PressureSensor=DSP310, ForceSensor=None, Board=Raspberry_Pi_Pico_2W, ..."
+    let board = text.match(/Board=([^\s,]+)/);
+    return {device: text.trim().split(' ')[0], version: text.split(',')[0], board: board ? board[1] : '', sources: []};
+}
+
+ATDevice.getDeviceInfo = function () {
+    return _deviceInfo || {device: '', version: '', board: '', sources: []};
+}
+
+/** all input sources of the device (buttons, stick, ...) */
+ATDevice.getSources = function (type) {
+    return (ATDevice.getDeviceInfo().sources || []).filter(source => !type || source.type === type);
+}
+
+/** all inputs which can be used in triggers: {id, label, supersedes (optional), source} */
+ATDevice.getInputs = function () {
+    return ATDevice.getSources().flatMap(source => source.inputs.map(input => Object.assign({source: source}, input)));
+}
+
+/** translated label of an input. Also for inputs which are currently not available. */
+ATDevice.getInputLabel = function (inputId) {
+    let input = ATDevice.getInputs().filter(i => i.id === inputId)[0];
+    return L.translate(input ? input.label : (C.KNOWN_INPUT_LABELS[inputId] || inputId));
+}
+
+ATDevice.hasFeature = function (feature) {
+    return (ATDevice.getDeviceInfo().features || []).includes(feature);
+}
+
 ATDevice.getVersion = function () {
-    return ATDevice.sendAtCmdWithResultForce(C.AT_CMD_VERSION).then(result => {
-        _lastVersionRawString = result;
-        _lastVersionResult = L.parseVersion(result);
-        return Promise.resolve(L.formatVersion(result));
-    });
+    return requestDeviceInfo().then(info => L.formatVersion(info.version));
 }
 
 ATDevice.getVersionSuffix = function () {
-    if (!_lastVersionRawString) {
-        return;
+    let info = ATDevice.getDeviceInfo();
+    let parts = info.board ? ['Board=' + info.board] : [];
+    parts = parts.concat(info.sources.map(source => L.translate(source.label) + '=' + source.hw));
+    if (info.storage) {
+        parts.push('MemoryUsed=' + Math.round(info.storage.used / info.storage.total * 100) + '%');
     }
-    let parts = _lastVersionRawString.split(', ');
-    if (parts.length > 1) { 
-        parts.shift();
-        return parts.join(', ');
-    }
-    return "";
+    return parts.join(', ');
 }
 
 ATDevice.isMajorVersion = function (numValue) {
@@ -190,8 +210,10 @@ ATDevice.getMajorVersion = function () {
     return currentVersion.major;
 }
 ATDevice.getSensorInfo = function () {
-    let currentSensorInfo = _sensorInfo || {};
-    return currentSensorInfo;
+    let info = {};
+    info[C.FORCE_SENSOR] = ATDevice.getSources('stick').length > 0;
+    info[C.PRESSURE_SENSOR] = ATDevice.getSources('pressure').length > 0;
+    return info;
 }
 
 ATDevice.getBTVersion = function () {
@@ -424,13 +446,8 @@ ATDevice.copyConfigToAllSlots = async function (configConstants, sourceSlot, ski
             for (let constant of configConstants) {
                 if (slotObject.config[constant] !== sourceSlotObject.config[constant]) {
                     slotChanged = true;
-                    slotObject.config[constant] = sourceSlotObject.config[constant];
-                    if (constant.indexOf(C.AT_CMD_BTN_MODE) !== -1) {
-                        ATDevice.sendATCmd(constant);
-                        ATDevice.sendATCmd(sourceSlotObject.config[constant]);
-                    } else {
-                        ATDevice.sendATCmd(constant, sourceSlotObject.config[constant]);
-                    }
+                    setConfigValue(slotObject.config, constant, sourceSlotObject.config[constant]);
+                    await sendConfig(constant, sourceSlotObject.config[constant]);
                 }
             }
             if (slotChanged) {
@@ -463,30 +480,119 @@ ATDevice.refreshConfig = function () {
     });
 };
 
-ATDevice.getButtonAction = function (buttonModeIndex, slot) {
-    buttonModeIndex = parseInt(buttonModeIndex);
-    return ATDevice.getConfig(C.AT_CMD_BTN_MODE + " " + buttonModeIndex, slot);
+/**
+ * @return all triggers of a slot: array of {key, conditions, steps, action}, e.g.
+ * {key: 'AT TR press(b1)', conditions: 'press(b1)', steps: [{gesture: 'press', ...}], action: 'AT CL'}
+ */
+ATDevice.getTriggers = function (slot) {
+    let config = ATDevice.getSlotConfig(slot || _currentSlot);
+    return Object.keys(config).filter(ATDevice.isTriggerKey).map(key => {
+        let conditions = key.substring(TRIGGER_PREFIX.length);
+        return {key: key, conditions: conditions, steps: triggerUtil.parse(conditions) || [], action: config[key]};
+    });
 }
 
-ATDevice.setButtonAction = function (buttonModeIndex, atCmd) {
-    if (buttonModeIndex === undefined || !atCmd) {
-        return;
+ATDevice.isTriggerKey = function (key) {
+    return key.startsWith(TRIGGER_PREFIX);
+}
+
+/** @return config key of a trigger, e.g. for copyConfigToAllSlots() */
+ATDevice.getTriggerKey = function (conditions) {
+    return TRIGGER_PREFIX + triggerUtil.canonical(conditions);
+}
+
+ATDevice.getTriggerAction = function (conditions, slot) {
+    return ATDevice.getSlotConfig(slot || _currentSlot)[ATDevice.getTriggerKey(conditions)];
+}
+
+/**
+ * Defines the action of a trigger in the current slot and saves it.
+ * @param conditions e.g. 'press(b1,2)'
+ * @param atCmd action, e.g. 'AT CL'. If empty the trigger is deleted.
+ * @param oldConditions (optional) conditions which are replaced by the new ones
+ * @return {Promise<string>} resolves to an error message, or to an empty string if successful
+ */
+ATDevice.setTrigger = async function (conditions, atCmd, oldConditions) {
+    let config = ATDevice.getSlotConfig(_currentSlot);
+    let key = ATDevice.getTriggerKey(conditions);
+    let oldKey = oldConditions ? ATDevice.getTriggerKey(oldConditions) : key;
+    let oldValue = config[key];
+    atCmd = atCmd && atCmd !== C.AT_CMD_NO_CMD ? atCmd : undefined;
+
+    let answer = await sendConfig(key, atCmd);
+    if (answer && answer.trim().startsWith('E:') && atCmd) {
+        log.warn('trigger was not accepted', key, atCmd, answer);
+        return answer.includes('full')
+            ? L.translate('The memory for actions of this slot is full. // Der Speicher für Aktionen dieses Slots ist voll.')
+            : L.translate('The device did not accept this action. // Das Gerät hat diese Aktion nicht akzeptiert.') + ' (' + answer.trim() + ')';
     }
-    buttonModeIndex = parseInt(buttonModeIndex);
-    setConfigInternal(C.AT_CMD_BTN_MODE + " " + buttonModeIndex, atCmd);
-    ATDevice.sendATCmd(C.AT_CMD_BTN_MODE, buttonModeIndex);
-    ATDevice.sendATCmd(atCmd);
+    setConfigValue(config, key, atCmd);
+    if (oldKey !== key) {
+        await sendConfig(oldKey, undefined);
+        setConfigValue(config, oldKey, undefined);
+    }
+    if (oldValue !== atCmd || oldKey !== key) {
+        emitConfigChange();
+    }
     ATDevice.save();
+    return '';
 };
 
-ATDevice.getButtonActionATCmd = function (index, slot) {
-    let action = ATDevice.getButtonAction(index, slot);
-    return action ? action.substring(0, C.LENGTH_AT_CMD_PREFIX).trim() : null;
+ATDevice.deleteTrigger = function (conditions) {
+    return ATDevice.setTrigger(conditions, undefined);
 }
 
-ATDevice.getButtonActionATCmdSuffix = function (index, slot) {
-    let action = ATDevice.getButtonAction(index, slot);
-    return action ? action.substring(C.LENGTH_AT_CMD_PREFIX).trim() : null;
+/** changes a value of a slot config object; undefined removes it */
+function setConfigValue(config, key, value) {
+    if (value === undefined) {
+        delete config[key];
+    } else {
+        config[key] = value;
+    }
+}
+
+/** @return the AT command for setting a config value. For triggers, undefined deletes the trigger */
+function toATCommand(key, value) {
+    if (!ATDevice.isTriggerKey(key)) return key + ' ' + value;
+    if (value === undefined) return TRIGGER_PREFIX + 'delete ' + key.substring(TRIGGER_PREFIX.length);
+    return key + ' : ' + value.replace(/^AT /i, '');
+}
+
+function sendConfig(key, value) {
+    if (ATDevice.isTriggerKey(key)) {
+        return ATDevice.sendAtCmdWithResult(toATCommand(key, value));
+    }
+    return value === undefined ? Promise.resolve() : ATDevice.sendATCmd(toATCommand(key, value));
+}
+
+/**
+ * Starts the learn mode: inputs are reported to the event listeners, but don't perform actions.
+ * The device ends this mode automatically after some seconds without contact to this GUI.
+ */
+ATDevice.startLearnMode = function () {
+    ATDevice.stopLearnMode();
+    let send = () => ATDevice.sendAtCmdForce(C.AT_CMD_LEARN_MODE, 10, {dontLog: true});
+    _learnIntervalHandler = setInterval(send, 4000);
+    return send();
+}
+
+ATDevice.stopLearnMode = function () {
+    if (_learnIntervalHandler) {
+        clearInterval(_learnIntervalHandler);
+        _learnIntervalHandler = null;
+        ATDevice.sendAtCmdForce(C.AT_CMD_LEARN_MODE, 0);
+    }
+}
+
+/**
+ * @param fn is called for every live event of the device: {t: time, in: input name, s: 0 or 1} or {t: time, tr: conditions of performed trigger}
+ */
+ATDevice.addEventListener = function (fn) {
+    _eventListeners.push(fn);
+}
+
+ATDevice.removeEventListener = function (fn) {
+    _eventListeners = _eventListeners.filter(f => f !== fn);
 }
 
 ATDevice.save = async function (slot, force) {
@@ -541,11 +647,7 @@ ATDevice.getSlotConfigText = function (slotName) {
     let ret = "Slot:" + slotName + "\n";
 
     Object.keys(config).forEach(function (key) {
-        if (key.indexOf(C.AT_CMD_BTN_MODE) > -1) {
-            ret = ret + key + '\n' + config[key] + "\n";
-        } else {
-            ret = ret + key + ' ' + config[key] + "\n";
-        }
+        ret = ret + toATCommand(key, config[key]) + "\n";
     });
 
     return ret;
@@ -604,7 +706,7 @@ ATDevice.createSlot = function (slotName) {
         config: L.deepCopy(slotConfig)
     });
     ATDevice.save(slotName, true); //create new slot also in save mode
-    ATDevice.sendATCmd(C.AT_CMD_LOAD_SLOT, slotName);
+    ATDevice.sendAtCmdWithResult(C.AT_CMD_LOAD_SLOT, slotName);
     emitSlotChange();
     return Promise.resolve();
 };
@@ -614,11 +716,11 @@ ATDevice.deleteSlot = function (slotName) {
         console.warn('slot not deleted because no slot name or slot not existing!');
     }
     _slots = _slots.filter(slotObject => slotObject.name !== slotName);
-    ATDevice.sendATCmd(C.AT_CMD_DELETE_SLOT, slotName);
+    ATDevice.sendAtCmdWithResult(C.AT_CMD_DELETE_SLOT, slotName);
     if (slotName === _currentSlot) {
         _currentSlot = ATDevice.getSlots()[0];
         if (_currentSlot) {
-            ATDevice.sendATCmd(C.AT_CMD_LOAD_SLOT, _currentSlot);
+            ATDevice.sendAtCmdWithResult(C.AT_CMD_LOAD_SLOT, _currentSlot);
         }
     }
     emitSlotChange();
@@ -626,7 +728,7 @@ ATDevice.deleteSlot = function (slotName) {
 };
 
 ATDevice.deleteAllSlots = function () {
-    ATDevice.sendATCmd(C.AT_CMD_DELETE_SLOT);
+    ATDevice.sendAtCmdWithResult(C.AT_CMD_DELETE_SLOT);
     _slots = [];
     _currentSlot = '';
     emitSlotChange();
@@ -654,34 +756,37 @@ ATDevice.sendAudio =  async function(wavBuffer) {
 
 
 ATDevice.uploadSlots = async function (slotObjects, progressHandler) {
-    ATDevice.save();
+    ATDevice.abortAutoSaving();
+    if (ATDevice.getSlots().includes(_currentSlot)) { // otherwise a slot which was just deleted would be created again
+        await ATDevice.save();
+    }
     let slotObject = null;
     progressHandler = progressHandler || (() => {});
     progressHandler(1);
     for (let i = 0; i < slotObjects.length; i++) {
         slotObject = slotObjects[i];
-        Object.keys(slotObject.config).forEach(function (key) {
-            if (key.indexOf(C.AT_CMD_BTN_MODE) > -1) {
-                ATDevice.sendATCmd(key);
-                ATDevice.sendATCmd(slotObject.config[key]);
-            } else {
-                ATDevice.sendATCmd(key, slotObject.config[key]);
+        await ATDevice.sendAtCmdWithResult(C.AT_CMD_TRIGGER, 'clear'); // otherwise triggers of the current slot would remain
+        for (let key of Object.keys(slotObject.config)) {
+            let answer = await sendConfig(key, slotObject.config[key]);
+            if (answer && answer.trim().startsWith('E:')) {
+                log.warn('not accepted by device:', key, slotObject.config[key], answer);
+                delete slotObject.config[key];
             }
-        });
+        }
         await ATDevice.save(slotObject.name, true);
         progressHandler(Math.round((i+1) / slotObjects.length * 100));
         _slots.push(slotObject);
     }
     progressHandler(100);
     if (slotObjects[0]) {
-        ATDevice.sendATCmd(C.AT_CMD_LOAD_SLOT, slotObjects[0].name);
+        await ATDevice.sendAtCmdWithResult(C.AT_CMD_LOAD_SLOT, slotObjects[0].name);
         _currentSlot = slotObjects[0].name;
         emitSlotChange();
     }
 }
 
 ATDevice.restoreDefaultConfiguration = function () {
-    ATDevice.sendAtCmdForce(C.AT_CMD_RESET_DEVICE);
+    ATDevice.sendAtCmdWithResultForce(C.AT_CMD_RESET_DEVICE);
     _currentSlot = null;
     _slots = [];
     let promise = ATDevice.refreshConfig();
@@ -692,32 +797,59 @@ ATDevice.restoreDefaultConfiguration = function () {
     return promise;
 };
 
+/**
+ * parses slots, either from the device (AT LA) or from a file
+ * @return {Array} array of {name, config}, config contains the AT command as key (or 'AT TR <conditions>' for triggers)
+ */
 ATDevice.parseConfig = function(atCmdsString) {
-    atCmdsString = atCmdsString.replace(/\n\s*\n/g, '\n'); //replace doubled linebreaks with single one
-    let elements = atCmdsString.split('\n');
+    let elements = atCmdsString.split('\n').map(line => line.trimStart().replace(/\r$/, '')).filter(line => !!line.trim());
+    let settings = C.AT_CMDS_SETTINGS.concat(ATDevice.getSources().flatMap(source => source.params).map(param => 'AT ' + param.cmd));
     let parsedSlots = [];
     let currentParsedSlot = null;
     for (let i = 0; i < elements.length; i++) {
         let currentElement = elements[i];
-        let nextElement = elements[i + 1] || '';
-        if (currentElement.indexOf(_SLOT_CONSTANT) > -1) {
-            let slotName = currentElement.substring(currentElement.indexOf(':') + 1).trim();
+        if (SLOT_HEADER.test(currentElement)) {
             currentParsedSlot = {
-                name: slotName,
+                name: currentElement.substring(currentElement.indexOf(':') + 1).trim(),
                 config: {}
             };
             parsedSlots.push(currentParsedSlot);
-        } else {
-            let currentAtCmd = currentElement.substring(0, C.LENGTH_AT_CMD_PREFIX - 1).trim();
-            if (currentAtCmd.indexOf(C.AT_CMD_BTN_MODE) > -1) {
-                let buttonModeIndex = parseInt(currentElement.substring(C.LENGTH_AT_CMD_PREFIX - 1));
-                currentParsedSlot.config[C.AT_CMD_BTN_MODE + ' ' + buttonModeIndex] = nextElement.trim();
-            } else if (C.AT_CMDS_SETTINGS.indexOf(currentAtCmd) > -1) {
-                currentParsedSlot.config[currentAtCmd] = currentElement.substring(C.LENGTH_AT_CMD_PREFIX - 1).trim();
+            continue;
+        }
+        if (!currentParsedSlot) continue;
+
+        let currentAtCmd = currentElement.substring(0, C.LENGTH_AT_CMD_PREFIX - 1).trim();
+        let param = currentElement.substring(C.LENGTH_AT_CMD_PREFIX - 1).trim();
+        if (currentAtCmd === C.AT_CMD_TRIGGER) {
+            let index = param.indexOf(':');
+            let conditions = triggerUtil.canonical(param.substring(0, index));
+            if (index > 0 && conditions) {
+                currentParsedSlot.config[TRIGGER_PREFIX + conditions] = 'AT ' + param.substring(index + 1).trim().replace(/^AT /i, '');
             }
+        } else if (currentAtCmd === C.AT_CMD_BTN_MODE) { // slot was saved with a firmware version < 4
+            let conditions = convertLegacyButton(parseInt(param));
+            let action = (elements[++i] || '').trim();
+            if (conditions && action && action !== C.AT_CMD_NO_CMD) {
+                currentParsedSlot.config[TRIGGER_PREFIX + conditions] = action;
+            }
+        } else if (settings.includes(currentAtCmd)) {
+            currentParsedSlot.config[currentAtCmd] = param;
         }
     }
+    parsedSlots.forEach(slot => { // times were not used by firmware versions < 4, therefore 0 means default
+        Object.keys(C.DEFAULT_TIMES).forEach(cmd => {
+            slot.config[cmd] = parseInt(slot.config[cmd]) ? slot.config[cmd] : C.DEFAULT_TIMES[cmd] + '';
+        });
+    });
     return parsedSlots;
+}
+
+function convertLegacyButton(buttonNumber) {
+    let info = ATDevice.getDeviceInfo();
+    let physicalButtons = info.trigger ? info.trigger.bmButtons : (C.DEVICE_IS_FABI ? 5 : 3);
+    let hasSideButtons = ATDevice.getInputs().some(input => input.id === 'bl');
+    let conditions = triggerUtil.fromLegacyButton(buttonNumber, physicalButtons, hasSideButtons);
+    return conditions ? triggerUtil.canonical(conditions) : null;
 }
 
 ATDevice.getCommunicator = function () {
@@ -763,7 +895,7 @@ ATDevice.testCurrentSlot = function () {
     _slotBeforeTest = _currentDeviceSlot;
     _currentlyTestingSlot = _currentSlot;
     if (_currentSlot !== _currentDeviceSlot) {
-        ATDevice.sendAtCmdForce(C.AT_CMD_LOAD_SLOT, _currentSlot);
+        ATDevice.sendAtCmdWithResultForce(C.AT_CMD_LOAD_SLOT, _currentSlot);
     }
     applySlotChangesToDevice();
     window.dispatchEvent(new CustomEvent(C.EVENT_REFRESH_MAIN));
@@ -776,7 +908,7 @@ ATDevice.isTesting = function () {
 ATDevice.stopTestingCurrentSlot = function () {
     if (_currentlyTestingSlot) {
         _currentlyTestingSlot = '';
-        ATDevice.sendAtCmdForce(C.AT_CMD_LOAD_SLOT, _slotBeforeTest);
+        ATDevice.sendAtCmdWithResultForce(C.AT_CMD_LOAD_SLOT, _slotBeforeTest);
         window.dispatchEvent(new CustomEvent(C.EVENT_REFRESH_MAIN));
     }
 }
@@ -784,11 +916,11 @@ ATDevice.stopTestingCurrentSlot = function () {
 ATDevice.approveCurrentSlot = function () {
     let originalSlot = _currentDeviceSlot;
     if (_currentSlot !== _currentDeviceSlot) {
-        ATDevice.sendAtCmdForce(C.AT_CMD_LOAD_SLOT, _currentSlot);
+        ATDevice.sendAtCmdWithResultForce(C.AT_CMD_LOAD_SLOT, _currentSlot);
     }
     applySlotChangesToDevice();
-    ATDevice.sendAtCmdForce(C.AT_CMD_SAVE_SLOT, _currentSlot);
-    ATDevice.sendAtCmdForce(C.AT_CMD_LOAD_SLOT, originalSlot);
+    ATDevice.sendAtCmdWithResultForce(C.AT_CMD_SAVE_SLOT, _currentSlot);
+    ATDevice.sendAtCmdWithResultForce(C.AT_CMD_LOAD_SLOT, originalSlot);
     let backupSlotNames = _slotsBackup.map(slot => slot.name);
     let deviceSlot = _slotsBackup.filter(slot => slot.name === _currentSlot)[0];
     let guiSlot = _slots.filter(slot => slot.name === _currentSlot)[0];
@@ -804,25 +936,21 @@ ATDevice.hasUnsavedChanges = function () {
     let guiSlotConfig = _slots.filter(slot => slot.name === _currentSlot)[0].config;
     let deviceSlot = _slotsBackup.filter(slot => slot.name === _currentSlot)[0];
     let deviceSlotConfig = deviceSlot ? deviceSlot.config : {};
-    return JSON.stringify(guiSlotConfig) !== JSON.stringify(deviceSlotConfig) || _currentDeviceSlot !== _currentSlot;
+    let toText = config => Object.keys(config).sort().map(key => key + ' ' + config[key]).join('\n'); // order of triggers is not relevant
+    return toText(guiSlotConfig) !== toText(deviceSlotConfig) || _currentDeviceSlot !== _currentSlot;
 }
 
 function applySlotChangesToDevice() {
     let guiSlotConfig = _slots.filter(slot => slot.name === _currentSlot)[0].config;
     let deviceSlot = _slotsBackup.filter(slot => slot.name === _currentSlot)[0];
     let deviceSlotConfig = deviceSlot ? deviceSlot.config : {};
-    let cmd = '';
-    Object.keys(guiSlotConfig).forEach(key => {
-        if (deviceSlotConfig[key] !== guiSlotConfig[key]) {
-            if (key.indexOf(C.AT_CMD_BTN_MODE) > -1) {
-                cmd += key + '\n';
-                cmd += guiSlotConfig[key] + '\n';
-            } else {
-                cmd += key + " " + guiSlotConfig[key] + '\n';
-            }
-        }
-    });
-    ATDevice.sendAtCmdForce(cmd);
+    let allKeys = Object.keys(deviceSlotConfig).concat(Object.keys(guiSlotConfig)).filter((key, index, list) => list.indexOf(key) === index);
+    let cmds = allKeys.filter(key => deviceSlotConfig[key] !== guiSlotConfig[key])
+        .filter(key => guiSlotConfig[key] !== undefined || ATDevice.isTriggerKey(key))
+        .map(key => toATCommand(key, guiSlotConfig[key]));
+    if (cmds.length > 0) {
+        ATDevice.sendAtCmdWithResultForce(cmds.join('\n'));
+    }
 }
 
 function emitSlotChange() {
@@ -839,6 +967,9 @@ function emitConfigChange() {
 
 function setConfigInternal(constant, value, slots) {
     slots = slots && slots[0] ? slots : [_currentSlot];
+    if (C.AT_CMDS_GLOBAL.includes(constant)) { // the device stores these settings only once for all slots
+        slots = ATDevice.getSlots();
+    }
     slots.forEach(slot => {
         let slotConfig = ATDevice.getSlotConfig(slot);
         if (slotConfig) {
@@ -879,13 +1010,6 @@ ATDevice.setStickMode = function (index) {
     }
     ATDevice.planSaving();
     return ATDevice.setConfig(C.AT_CMD_STICK_MODE, index, 0);
-};
-
-ATDevice.setAutoDwellTime = function (dwelltime) {
-    let vol = parseInt(dwelltime);
-    // console.log("setAutoDwellTime", dwelltime);
-    ATDevice.planSaving();
-    return ATDevice.setConfig(C.AT_CMD_THRESHOLD_AUTODWELL, dwelltime, 0);
 };
 
 ATDevice.setAudioVolume = function (volume) {
@@ -968,45 +1092,63 @@ ATDevice.enterFwDownloadMode = async function () {
     await ATDevice.resetDevice(serialCommunicator.getSerialPort());
 }
 
+/**
+ * handles live reports of the device:
+ * LIVE {"t":12345,"slot":0,"in":["b1"],"v":{"stick":[12,-3],"pressure":[512]}}
+ * EVENT {"t":12345,"in":"b1","s":1}
+ * EVENT {"t":12345,"tr":"press(b1)"}
+ */
 function parseLiveData(data) {
+    if (!data) {
+        return;
+    }
+    let isEvent = data.startsWith(C.LIVE_EVENT_CONSTANT);
+    let report = null;
+    try {
+        report = JSON.parse(data.substring(data.indexOf('{')));
+    } catch (e) {
+        log.warn('invalid live data', data);
+        return;
+    }
+    if (isEvent) {
+        _eventListeners.forEach(fn => fn(report));
+        return;
+    }
     if (!ATDevice.parseLiveData) {
         return;
     }
     if (Object.keys(_liveData).length === 0) {
         ATDevice.resetMinMaxLiveValues()
     }
-    if (!data) {
-        return;
+
+    _liveData.inputs = report.in || []; // names of active inputs
+    _liveData.values = report.v || {}; // name of source -> array of channel values
+    _liveData.battery = report.bat;
+    let pressure = _liveData.values.pressure;
+    if (pressure) {
+        _liveData[C.LIVE_PRESSURE] = pressure[0];
+        _liveData[C.LIVE_PRESSURE_MIN] = L.robustMin(_liveData[C.LIVE_PRESSURE_MIN], pressure[0]);
+        _liveData[C.LIVE_PRESSURE_MAX] = L.robustMax(_liveData[C.LIVE_PRESSURE_MAX], pressure[0]);
     }
-
-    let interval = _liveValueHandler ? 0 : 300;
-    if (new Date().getTime() - _lastLiveValueParse > interval) {
-        _lastLiveValueParse = new Date().getTime();
-        let valArray = data.split(':')[1].split(',');
-        _liveData[C.LIVE_PRESSURE] = parseInt(valArray[0]);
-        _liveData[C.LIVE_DOWN] = parseInt(valArray[1]);
-        _liveData[C.LIVE_UP] = parseInt(valArray[2]);
-        _liveData[C.LIVE_RIGHT] = parseInt(valArray[3]);
-        _liveData[C.LIVE_LEFT] = parseInt(valArray[4]);
-        _liveData[C.LIVE_MOV_X] = parseInt(valArray[5]);
-        _liveData[C.LIVE_MOV_Y] = parseInt(valArray[6]);
-        if (valArray[7]) {
-            _liveData[C.LIVE_BUTTONS] = valArray[7].split('').map(v => v === "1");
-        }
-        if (valArray[8]) {
-            let slot = ATDevice.getSlotName(parseInt(valArray[8]));
-            ATDevice.handleSlotChangeFromDevice(slot);
-        }
-        _liveData[C.LIVE_PRESSURE_MIN] = L.robustMin(_liveData[C.LIVE_PRESSURE_MIN], _liveData[C.LIVE_PRESSURE]);
-        _liveData[C.LIVE_MOV_X_MIN] = L.robustMin(_liveData[C.LIVE_MOV_X_MIN], _liveData[C.LIVE_MOV_X]);
-        _liveData[C.LIVE_MOV_Y_MIN] = L.robustMin(_liveData[C.LIVE_MOV_Y_MIN], _liveData[C.LIVE_MOV_Y]);
-        _liveData[C.LIVE_PRESSURE_MAX] = L.robustMax(_liveData[C.LIVE_PRESSURE_MAX], _liveData[C.LIVE_PRESSURE]);
-        _liveData[C.LIVE_MOV_X_MAX] = L.robustMax(_liveData[C.LIVE_MOV_X_MAX], _liveData[C.LIVE_MOV_X]);
-        _liveData[C.LIVE_MOV_Y_MAX] = L.robustMax(_liveData[C.LIVE_MOV_Y_MAX], _liveData[C.LIVE_MOV_Y]);
-
-        if (_liveValueHandler) {
-            _liveValueHandler(_liveData);
-        }
+    let stick = _liveData.values.stick;
+    if (stick) {
+        let [x, y] = stick;
+        _liveData[C.LIVE_DOWN] = 512 + y;
+        _liveData[C.LIVE_UP] = 512 - y;
+        _liveData[C.LIVE_RIGHT] = 512 + x;
+        _liveData[C.LIVE_LEFT] = 512 - x;
+        _liveData[C.LIVE_MOV_X] = x;
+        _liveData[C.LIVE_MOV_Y] = y;
+        _liveData[C.LIVE_MOV_X_MIN] = L.robustMin(_liveData[C.LIVE_MOV_X_MIN], x);
+        _liveData[C.LIVE_MOV_Y_MIN] = L.robustMin(_liveData[C.LIVE_MOV_Y_MIN], y);
+        _liveData[C.LIVE_MOV_X_MAX] = L.robustMax(_liveData[C.LIVE_MOV_X_MAX], x);
+        _liveData[C.LIVE_MOV_Y_MAX] = L.robustMax(_liveData[C.LIVE_MOV_Y_MAX], y);
+    }
+    if (report.slot !== undefined) {
+        ATDevice.handleSlotChangeFromDevice(ATDevice.getSlotName(report.slot));
+    }
+    if (_liveValueHandler) {
+        _liveValueHandler(_liveData);
     }
 }
 
@@ -1030,7 +1172,7 @@ function stopTestingConnection() {
 }
 
 window.addEventListener('beforeunload', () => {
-    if (ATDevice.isInitialized()) {
+    if (ATDevice.isInitialized() && _currentSlot) {
         log.info('saving config before closing...');
         //sending in one command because two are not possible in beforeunload
         let cmd = C.AT_CMD_SAVE_SLOT + ' ' + _currentSlot + '\n' + C.AT_CMD_STOP_REPORTING_LIVE;

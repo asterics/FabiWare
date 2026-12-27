@@ -60,6 +60,8 @@
 #include "parser.h"  
 #include "reporting.h"
 #include "keys.h"
+#include "actions.h"
+#include "input/sources.h"
 #include <hardware/watchdog.h>
 
 
@@ -74,7 +76,6 @@ char moduleName[]=MODULE_NAME;   //   device name for ID string & BT-pairing
 */
 const struct SlotSettings defaultSlotSettings = {      // default slotSettings values, for type definition see FabiWare.h
   "default",                        // initial slot name
-  0,                                // initial keystringbuffer length
   1,                                // stickMode: Mouse cursor movement active
   40, 40, 20, 20, 50, 20,           // accx, accy, deadzone x, deadzone y, maxspeed, acceleration time
   400, 600, 3,                      // threshold sip, threshold puff, wheel step,
@@ -94,8 +95,9 @@ struct GlobalSettings globalSettings {
   .buzzerMode=1,    // enable tone output via internal buzzer (1=tone height)
   .audioVolume=100,  // audio volume (0-200%, only applicable if AUDIO_SIGNAL_PIN defined)
   .thresholdAutoDwell=0,     // threshold time for automatic dwell-click (0=disabled)
-  .thresholdLongPress=0,     // threshold time for button long-press (0=disabled)
-  .thresholdMultiPress=0,    // threshold time for button multi-press (0=disabled)
+  .thresholdLongPress=DEFAULT_LONG_PRESS_TIME,     // threshold time for button long-press
+  .thresholdMultiPress=DEFAULT_MULTI_PRESS_TIME,   // threshold time for button multi-press
+  .thresholdSequence=DEFAULT_SEQUENCE_TIME,        // maximum time between the steps of a sequence
 };
 
 struct CurrentState currentState {        
@@ -109,8 +111,7 @@ struct CurrentState currentState {
   .xLocalMax=0, .yLocalMax=0,
   .currentBattPercent = -1, .MCPSTAT = 0,
   .usbConnected = false,
-  .buttonStates = 0, .oldButtonStates = 0,
-  .I2CButtonStates = 0, .oldI2CButtonStates = 0,
+  .I2CButtonStates = 0,
   .actSlot = 0, .useI2CasGPIO = false,
   .goingToSleep = 0   
 };
@@ -173,8 +174,8 @@ void setup() {
   // initialize other peripherals interface  
   initGPIO();
   initIR();
-  initButtons();
-  initDebouncers();
+  initSources();           // buttons are available immediately, other sources as soon as the sensors were detected
+  loadDefaultTriggers();
   initStorage();   // initialize storage if necessary
   initAudio();
 
@@ -231,6 +232,12 @@ void loop() {
   while (Serial.available() > 0) {
     // send incoming bytes to parser
     parseByte (Serial.read());      // implemented in parser.cpp
+  }
+
+  // sensor detection (core1) finished: register the inputs of all available sensors
+  if (!sourcesReady() && currentSensorDataCore1.initDone) {
+    resolveLegacyButtons();
+    initSensorSources();
   }
 
   // perform periodic updates  
@@ -320,6 +327,7 @@ void setup1() {
   initSensors();
   if (getForceSensorType()==FORCE_NAU7802)
     setSensorBoard(slotSettings.sb); // apply sensorboard settings
+  currentSensorDataCore1.initDone = true;   // tell core0 which sensors are available
 
 }
 

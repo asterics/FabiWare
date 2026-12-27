@@ -1,0 +1,28 @@
+# Notation of trigger conditions: <text>|<canonical form> (empty = invalid)
+# Used by the tests of the firmware and of the WebGUI, because both have to understand the same notation
+press(b1)|press(b1)
+b1|press(b1)
+Double( B1 )>strongsip > long(b2,1500)>release(b3)|press(b1,2) > press(strongsip) > long(b2,1500) > release(b3)
+tap(b1) > triple(b2)|press(b1) > press(b2,3)
+press(b1,1)|press(b1)
+press(b1,5)|press(b1,5)
+long(sip)|long(sip)
+press(tilt-left) > press(my_input)|press(tilt-left) > press(my_input)
+b1>b1>b1>b1>b1|press(b1) > press(b1) > press(b1) > press(b1) > press(b1)
+b1>b1>b1>b1>b1>b1|
+press(|
+press()|
+press(b1|
+press(b1))|
+foo(b1)|
+press(b1,0)|
+press(b1,9)|
+press(b1,x)|
+double(b1,2)|
+release(b1,2)|
+press(b1) >|
+> press(b1)|
+press(b1) press(b2)|
+long(b1,99999)|
+long(b1,0)|
+press(averyveryverylongname)|

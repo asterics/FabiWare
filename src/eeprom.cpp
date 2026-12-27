@@ -16,6 +16,8 @@
 
 #include "eeprom.h"
 #include "reporting.h"
+#include "parser.h"
+#include "input/triggers.h"
 #include "tone.h"
 
 
@@ -190,7 +192,8 @@ uint8_t readFromEEPROMSlotNumber(uint8_t nr, bool playTone)
   // load name & store to slotSettings
   String name = f.readStringUntil('\n');
   name.trim();
-  strncpy(slotSettings.slotName,name.c_str(),MAX_NAME_LEN);
+  strncpy(slotSettings.slotName,name.c_str(),MAX_NAME_LEN-1);
+  clearTriggers();
   loadATCommands(f);
   f.close();
 
@@ -269,6 +272,7 @@ void loadATCommands(File &f)
 {
   // read line by line & feed into parser
   String line = "";
+  commandsFromFile = true;
   do{
     //check for remaining byte size, otherwise readStringUntil hangs until timeout
     if((f.position()+5) > f.size()) break;
@@ -285,6 +289,7 @@ void loadATCommands(File &f)
     #endif
     parseCommand((char*)line.c_str());
   } while(line.length()>0);
+  commandsFromFile = false;
 }
 
 

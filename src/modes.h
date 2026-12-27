@@ -21,32 +21,8 @@
 #define _MODES_H_
 
 /**
-   constant definitions of sip/puff and stick modes
+   constant definitions of stick modes
 */
-#define STRONGMODE_MOUSE_JOYSTICK_THRESHOLD  200
-#define STRONGMODE_STABLETIME        15
-#define STRONGMODE_EXIT_TIME         150
-#define STRONGMODE_IDLE_TIME         120
-#define SIP_PUFF_SETTLE_TIME         10
-#define MIN_HOLD_TIME                8
-
-#define SIP_PUFF_STATE_IDLE        0
-#define SIP_PUFF_STATE_STARTED     1
-#define SIP_PUFF_STATE_PRESSED     2
-
-#define STRONG_MODE_IDLE                 0
-#define STRONG_MODE_ENTER_STRONGPUFF     1
-#define STRONG_MODE_STRONGPUFF_ACTIVE    2
-#define STRONG_MODE_ENTER_STRONGSIP      3
-#define STRONG_MODE_STRONGSIP_ACTIVE     4
-#define STRONG_MODE_RELEASE              5
-#define STRONG_MODE_RETURN_TO_IDLE       6
-
-#define HOLD_IDLE     0
-#define HOLD_X        1
-#define HOLD_Y        2
-#define HOLD_PRESSURE 3
-
 #define STICKMODE_ALTERNATIVE     0
 #define STICKMODE_MOUSE           1
 #define STICKMODE_JOYSTICK_1      2

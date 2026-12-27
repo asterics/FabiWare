@@ -9,11 +9,30 @@
    (sent via serial interface, 115200 baud, using spaces between parameters.  Enter (<cr>, ASCII-code 0x0d) finishes a command)
 
           AT                returns "OK"
-          AT ID             returns identification string (e.g. "FABI v3.0")
-          AT BM <uint>      puts button into programming mode (e.g. "AT BM 2" -> next AT-command defines the new function for button 2)
-                            for the FlipMouse, there are 19 buttons available (3 physical buttons, 16 virtual functions)
-                            for FABI/FlipPad, there are 21 buttons available (5 physical buttons, 16 virtual functions)
-                            (see buttons.h)
+          AT ID             returns a description of the device in JSON format: version, features, available inputs, live channels and settings
+                            (see documentation in doc/protocol.md)
+
+    Triggers: when does the device perform which action?
+
+          AT TR <conditions> : <AT command>    perform an AT command (without "AT") when the conditions are met
+                            replaces an existing trigger with the same conditions; the action NC removes it
+                            conditions consist of 1-5 steps, separated by ">":
+                               press(<input>)              press an input
+                               press(<input>,<count>)      press an input 2-5 times (see AT MP)
+                               long(<input>)               long press (see AT LP)
+                               long(<input>,<ms>)          long press with individual time
+                               release(<input>)            release an input
+                            e.g. "AT TR press(b1) : KH KEY_A"                       hold key "A" as long as button 1 is pressed
+                                 "AT TR press(b1,2) > press(strongsip) : CL"        double-press button 1, then strong sip: left click
+                                 "AT TR long(b2) > press(up) : KP KEY_PAGE_UP"      long-press button 2, then move the stick up
+                            the names of all available inputs are reported by AT ID (e.g. b1, up, sip, strongpuff)
+                            if a trigger is the beginning of a longer one, its action is delayed until it is clear
+                            that the longer one does not occur (see AT TO)
+          AT TR list        prints all triggers of the current slot
+          AT TR clear       removes all triggers of the current slot
+          AT TR delete <conditions>      removes one trigger
+
+          AT BM <uint>      former command for assigning actions to buttons (only for compatibility with settings of firmware versions < 4)
 
     USB HID commands:
 
@@ -31,7 +50,7 @@
           AT RM             release the middle mouse button
 
           AT TL             toggle the left mouse button
-          AT TR             toggle the right mouse button
+          AT TR             toggle the right mouse button (without parameter; see below for AT TR with parameters)
           AT TM             toggle the middle mouse button
 
           AT WU             move mouse wheel up
@@ -107,8 +126,9 @@
     Reporting and Audio feedback commands:
 
           AT SC <string>  change slot color: given string 0xRRGGBB                           
-          AT SR           start reporting raw values (5 sensor values, starting with "VALUES:")
-          AT ER           end reporting raw values
+          AT SR           start live reports: JSON objects, starting with "LIVE" (current state) or "EVENT" (input or trigger activity)
+          AT ER           end live reports
+          AT LM <uint>    learn mode for the given number of seconds (0-60, 0=off): inputs are reported, but do not perform actions
           AT AT <string>  audio transfer: start reception of a wav file of given name (if name is empty, current slot number is used)
                           (the file will be created in the local file system, existing files will be overwritten)
           AT AP <string>  audio play: start playback a wav file of given name (if name is empty, current slot number is used)
@@ -119,8 +139,9 @@
 
     Time and threshold settings:
           AT AD <int>     time threshold for automatic dwell-click (e.g. "AT DW 700" creates a left click 700 ms after mouse movement, 0=disable)
-          AT LP <int>     time threshold for long-press (e.g. "AT LP 1500" select the long-press-function of a button after 1500ms hold time, 0=disable)
-          AT MP <int>     time threshold for multi-press (e.g. "AT MP 400" sets the threshold for time between multiple presses to 400 ms, 0=disable)
+          AT LP <int>     time threshold for long-press (e.g. "AT LP 1500" select the long-press-function of a button after 1500ms hold time, 0=default)
+          AT MP <int>     time threshold for multi-press (e.g. "AT MP 400" sets the threshold for time between multiple presses to 400 ms, 0=default)
+          AT TO <int>     timeout for sequences: maximum time between two steps of a trigger, in ms (0=default)
  
     Mode change and others:
           AT MM <uint>    mouse mode: cursor on (uint==1) or alternative functions on (uint==0)
@@ -189,7 +210,7 @@ enum atCommands {
   CMD_BT, CMD_SC, CMD_SR, CMD_ER, CMD_CA, CMD_MA, CMD_WA, CMD_TS, CMD_TP, CMD_SP, CMD_SS, CMD_IR, 
   CMD_IP, CMD_IH, CMD_IS, CMD_IC, CMD_IW, CMD_IL, CMD_IT, CMD_MM, CMD_SW, CMD_AX, CMD_AY, 
   CMD_DX, CMD_DY, CMD_MS, CMD_AC, CMD_RO, CMD_SB, CMD_AT, CMD_AP, CMD_AR, CMD_AL, CMD_AV, CMD_AB,
-  CMD_AD, CMD_LP, CMD_MP, 
+  CMD_AD, CMD_LP, CMD_MP, CMD_TO, CMD_LM,
 #ifdef FLIPMOUSE
   CMD_BC, CMD_BR, CMD_UG,
 #endif
