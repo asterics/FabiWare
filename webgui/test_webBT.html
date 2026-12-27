@@ -1,0 +1,403 @@
+
+
+<html>
+
+<head>
+  <title>BLE WiFi Provisioning - Demo</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body {
+      margin: 1em;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    }
+
+    .container {
+      padding: 10px;
+      border: 1px solid lightgray;
+      margin: 10px;
+    }
+
+    input {
+      width: 300px;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+
+<body>
+  <h1>BLE WiFi Provisioning - Demo</h1>
+
+  <p>
+    This demo is based upon the blog series  <a href="blog.sjain.dev/ble-rpi-pico-provision-wifi-tldr/" target="_blank"> blog.sjain.dev/ble-rpi-pico-provision-wifi-tldr</a>. 
+  </p>
+
+  <div class="container">
+    <p>
+      Custom Service or Characteristic UUIDs:
+    </p>
+    <form>
+      <label>
+        Service UUID: <input id="service-uuid" value="b8e06067-62ad-41ba-9231-206ae80ab551" />
+      </label>
+      <br />
+      <label>
+        Read characteristic UUID: <input id="readData-uuid" value="f897177b-aee8-4767-8ecc-cc694fd5fcef" />
+      </label>
+      <br />
+      </label>Write characteristic UUID: <input id="writeData-uuid" value="f897177b-aee8-4767-8ecc-cc694fd5fce0" />
+      </label>
+      <br />
+      <label>
+        Status characteristic UUID (notify): <input id="status-uuid" value="f897177b-aee8-4767-8ecc-cc694fd5fcf1" />
+      </label>
+    </form>
+  </div>
+
+  <div class="container">
+    <p>Once you've set your UUIDs (above), click the button below to connect to your peripheral and see the advertised
+      characteristics:</p>
+    <button type="button" id="connect">Connect</button>
+    <br />
+    <div>
+      Discovered characteristics:
+      <ul id="characteristics" class="hidden"></ul>
+    </div>
+  </div>
+
+  <div class="container">
+    Once you've connected (above), and if you've enabled the READ characteristic on your BLE service, clicking the below
+    button should show an alert with the characteristic values:
+    <br /><br />
+    <button id="read" >Read string from device</button>
+  </div>
+
+  <div class="container">
+    Live Status (from NOTIFY):
+    <br />
+    <input id="status-value" readonly placeholder="Counter appears here after connect" />
+  </div>
+
+  <div class="container">
+    Once you've connected (above), and If you've enabled the WRITE characteristic on your BLE service, clicking the
+    button below should write to the characteristics:
+    <form>
+      <label>Send: <input id='writeLabel' /></label>
+      <br />
+      <button type="button" id="writeButton" >Send to Pico</button>
+    </form>
+  </div>
+
+  <script type='text/javascript'>
+    let characteristics = {};
+
+    function getCharacteristicUuids() {
+      return {
+        [document.getElementById('readData-uuid').value]: 'read',
+        [document.getElementById('writeData-uuid').value]: 'write',
+        [document.getElementById('status-uuid').value]: 'status'
+      };
+    }
+
+    async function connect() {
+      const serviceUuid = document.getElementById('service-uuid').value;
+      const device = await navigator.bluetooth.requestDevice({
+        acceptAllDevices: true,
+        optionalServices: [serviceUuid],
+      });
+      const server = await device.gatt.connect();
+      const service = await server.getPrimaryService(serviceUuid);
+      const discoveredCharacteristics = await service.getCharacteristics();
+
+      characteristics = {};
+      discoveredCharacteristics.forEach(characteristic => {
+        if (characteristic.uuid === document.getElementById('readData-uuid').value) {
+          characteristics.read = characteristic;
+        } else if (characteristic.uuid === document.getElementById('writeData-uuid').value) {
+          characteristics.write = characteristic;
+        } else if (characteristic.uuid === document.getElementById('status-uuid').value) {
+          characteristics.status = characteristic;
+        } else {
+          characteristics[characteristic.uuid] = characteristic;
+        }
+      });
+      console.log(characteristics);
+
+      // Subscribe to status notifications if available
+      if (characteristics.status) {
+        try {
+          // Read initial value (expect 4-byte little-endian counter)
+          const initial = await characteristics.status.readValue();
+          updateStatusField(initial);
+          // Start notifications
+          await characteristics.status.startNotifications();
+          characteristics.status.addEventListener('characteristicvaluechanged', (e) => {
+            updateStatusField(e.target.value);
+          });
+        } catch (err) {
+          console.warn('Status subscribe/read failed:', err);
+        }
+      }
+    }
+
+    async function read() {
+      const decoder = new TextDecoder('utf-8');
+      const read = decoder.decode(await characteristics.read?.readValue());
+      window.alert(`received: ${read}`);
+    }
+
+    async function write() {
+      const encoder = new TextEncoder('utf-8');
+      const write = document.getElementById('writeLabel').value;
+
+      if (write) {
+        await characteristics.write?.writeValue(encoder.encode(write));
+      } else {
+        window.alert('Please enter your text');
+      }
+    }
+
+    document.getElementById('connect').addEventListener('click', async () => {
+      await connect();
+
+      const characteristicListElement = document.getElementById('characteristics');
+
+      const uuids = getCharacteristicUuids();
+      if (characteristics.read?.properties.read && characteristics.write?.properties.read) {
+        document.getElementById('read').disabled = false;
+      }
+      if (characteristics.read?.properties.write && characteristics.write?.properties.write) {
+        document.getElementById('write').disabled = false;
+      }
+
+      if (Object.keys(characteristics).length) characteristicListElement.classList.remove('hidden');
+      else characteristicListElement.classList.add('hidden');
+
+      Object.entries(characteristics)?.forEach(([uuidOrName, characteristic]) => {
+        const node = document.createElement('li');
+        node.innerText = `[${uuidOrName}] - ${characteristic.properties.read ? 'readable' : 'not readable'}, ${characteristic.properties.write ? 'writable' : 'not writable'}`;
+        characteristicListElement.append(node);
+      });
+    });
+
+    document.getElementById('writeButton').addEventListener('click', async () => {
+      if (!characteristics) await connect();
+      await write();
+    });
+
+    document.getElementById('read').addEventListener('click', async () => {
+      if (!characteristics) await connect();
+      await read();
+    });
+
+    function updateStatusField(dataView) {
+      try {
+        const v = new DataView(dataView.buffer);
+        const cnt = v.getUint32(0, true);
+        document.getElementById('status-value').value = String(cnt);
+      } catch (e) {
+        // Fallback: show hex
+        const arr = new Uint8Array(dataView.buffer);
+        document.getElementById('status-value').value = Array.from(arr).map(b => b.toString(16).padStart(2, '0')).join(' ');
+      }
+    }
+  </script>
+</body>
+
+</html>
+
+
+<!--  
+
+
+
+// RP Pico(2)W LE Peripheral Example implementation with status notifications
+// works with PlatformIO, using the following setup:
+
+/*
+  [env:WebBle]
+  platform = https://github.com/maxgerhardt/platform-raspberrypi.git
+  board = rpipico2w
+  framework = arduino
+  board_build.core = earlephilhower
+  platform_packages = 
+    framework-arduinopico@https://github.com/earlephilhower/arduino-pico.git#4.7.1
+  build_flags = 
+    -DPIO_FRAMEWORK_ARDUINO_ENABLE_BLUETOOTH ; enable Bluetooth Stack for BTC and BLE
+*/
+
+
+#include <BTstackLib.h>
+#include <SPI.h>
+extern "C" {
+  #include "btstack.h"
+}
+
+static uint16_t string_value_handle = 0;
+static uint16_t status_value_handle = 0;
+static hci_con_handle_t g_con_handle = HCI_CON_HANDLE_INVALID;
+static uint32_t statusCounter = 2;
+static uint32_t lastStatusMs = 0;
+
+
+/*
+   Device Connected Callback
+   When a remote device connects, the device connected callback is called.
+*/
+void deviceConnectedCallback(BLEStatus status, BLEDevice *device) {
+  (void) device;
+  switch (status) {
+    case BLE_STATUS_OK:
+      Serial.println("Device connected!");
+      break;
+    default:
+      break;
+  }
+}
+/*
+   Device Disconnected Callback
+   If the connection to a device breaks, the device disconnected callback is called.
+*/
+void deviceDisconnectedCallback(BLEDevice * device) {
+  (void) device;
+  Serial.println("Disconnected.");
+}
+
+/*
+   The Read Callback is first called to query the size of the
+   Characteristic Value, before it is called to provide the data.
+   Both times, the size has to be returned. The data is only stored in the provided
+   buffer, if the buffer argument is not NULL.
+   If more than one dynamic Characteristics is used, the value handle is used
+   to distinguish them.
+*/
+uint16_t gattReadCallback(uint16_t value_handle, uint8_t * buffer, uint16_t buffer_size) {
+  const char *kStr = "This is a String!";
+  uint16_t strLen = (uint16_t)strlen(kStr);
+
+  // Prefer learning status handle first: try2.html reads status on connect
+  static bool learnedStatus = false;
+  if (!learnedStatus) {
+    status_value_handle = value_handle;
+    learnedStatus = true;
+  } else if (string_value_handle == 0 && value_handle != status_value_handle) {
+    string_value_handle = value_handle;
+  }
+
+  if (value_handle == status_value_handle) {
+    Serial.println("gattReadCallback: status value requested");
+    // 4-byte little-endian counter
+    uint8_t buf[4] = {
+      (uint8_t)(statusCounter & 0xFF),
+      (uint8_t)((statusCounter >> 8) & 0xFF),
+      (uint8_t)((statusCounter >> 16) & 0xFF),
+      (uint8_t)((statusCounter >> 24) & 0xFF)
+    };
+    if (buffer) {
+      uint16_t to_copy = buffer_size < 4 ? buffer_size : 4;
+      memcpy(buffer, buf, to_copy);
+    }
+    return 4;
+  }
+
+  // Default to returning the demo string
+  if (buffer) {
+    Serial.println("gattReadCallback: string requested");
+    uint16_t to_copy = buffer_size < strLen ? buffer_size : strLen;
+    memcpy(buffer, kStr, to_copy);
+  }
+  return strLen;
+}
+
+/*
+   Write Callback
+*/
+int gattWriteCallback(uint16_t value_handle, uint8_t *buffer, uint16_t size) {
+  (void) value_handle;
+  (void) size;
+  Serial.print("gattWriteCallback , value: ");
+
+  for (int i=0;i<size;i++) {
+    char c=buffer[i];
+    Serial.print(c);
+    //Serial.print(characteristic_data, HEX);
+  }
+  Serial.println();
+  return 0;
+}
+
+// Hook BTstack events to learn connection handle for att_server_notify
+static void bt_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size) {
+    (void)channel; (void)size;
+    if (packet_type != HCI_EVENT_PACKET) return;
+    uint8_t event = hci_event_packet_get_type(packet);
+    if (event == ATT_EVENT_CONNECTED) {
+      g_con_handle = att_event_connected_get_handle(packet);
+      Serial.println("ATT connected; notifications enabled when subscribed.");
+    } else if (event == HCI_EVENT_DISCONNECTION_COMPLETE) {
+      g_con_handle = HCI_CON_HANDLE_INVALID;
+      Serial.println("ATT disconnected.");
+    }
+  }
+
+
+
+void setup(void) {
+
+  Serial.begin(9600);
+
+  // set callbacks
+  BTstack.setBLEDeviceConnectedCallback(deviceConnectedCallback);
+  BTstack.setBLEDeviceDisconnectedCallback(deviceDisconnectedCallback);
+  BTstack.setGATTCharacteristicRead(gattReadCallback);
+  BTstack.setGATTCharacteristicWrite(gattWriteCallback);
+
+  // setup GATT Database
+  BTstack.addGATTService(new UUID("B8E06067-62AD-41BA-9231-206AE80AB551"));
+  // Change static read characteristic to dynamic so reads invoke gattReadCallback
+  BTstack.addGATTCharacteristicDynamic(new UUID("f897177b-aee8-4767-8ecc-cc694fd5fcef"), ATT_PROPERTY_READ, 17);
+  // RX: allow WRITE from central
+  BTstack.addGATTCharacteristicDynamic(new UUID("f897177b-aee8-4767-8ecc-cc694fd5fce0"), ATT_PROPERTY_WRITE , 0);
+  // Status: READ + NOTIFY (4-byte counter)
+  BTstack.addGATTCharacteristicDynamic(new UUID("f897177b-aee8-4767-8ecc-cc694fd5fcf1"), ATT_PROPERTY_READ | ATT_PROPERTY_NOTIFY, 4);
+
+  // startup Bluetooth and activate advertisements
+  BTstack.setup();
+
+  // Receive ATT events (CONNECTED/DISCONNECTED) to capture connection handle
+  att_server_register_packet_handler(bt_packet_handler);
+  BTstack.startAdvertising();
+}
+
+
+void loop(void) {
+  BTstack.loop();
+
+  // Periodic 1Hz status notification
+  uint32_t now = millis();
+  if (now - lastStatusMs >= 1000) {
+    lastStatusMs = now;
+    statusCounter++;
+
+    if (g_con_handle != HCI_CON_HANDLE_INVALID && status_value_handle != 0) {
+        uint8_t buf[4] = {
+          (uint8_t)(statusCounter & 0xFF),
+          (uint8_t)((statusCounter >> 8) & 0xFF),
+          (uint8_t)((statusCounter >> 16) & 0xFF),
+          (uint8_t)((statusCounter >> 24) & 0xFF)
+        };
+        att_server_notify(g_con_handle, status_value_handle, buf, 4);
+        Serial.println(statusCounter);
+      }
+      else {
+        Serial.print("Not connected, handle= ");
+        Serial.print(g_con_handle);
+        Serial.print(", status_value_handle= ");
+        Serial.println(status_value_handle);
+      }
+    }
+}
+
+-->
