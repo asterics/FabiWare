@@ -1,4 +1,9 @@
-/** Reads API keys from the file webgui/secrets.txt, which is not part of the repository (see webgui/secrets.template.txt) */
+import { localStorageService } from "../localStorageService.js";
+
+/**
+ * API keys which are needed for some functions of the GUI. They are entered by the user and remembered in this browser.
+ * The optional file webgui/secrets.txt can contain keys for a local installation (see webgui/secrets.template.txt).
+ */
 let secretsUtil = {};
 
 /** @return {Object} name -> value, for lines like NAME=value. Empty values and lines starting with # are ignored. */
@@ -11,8 +16,19 @@ secretsUtil.parse = function (text) {
     return secrets;
 }
 
-/** @return {Promise<string>} value from secrets.txt, or an empty string if the file or the value doesn't exist */
+/** remembers a key in this browser. An empty value removes it. */
+secretsUtil.set = function (name, value) {
+    localStorageService.save(name, (value || '').trim());
+}
+
+/** @return true if a key was entered by the user */
+secretsUtil.isStored = function (name) {
+    return !!localStorageService.get(name);
+}
+
+/** @return {Promise<string>} key entered by the user, otherwise the one of secrets.txt, or an empty string if there is none */
 secretsUtil.get = async function (name) {
+    if (secretsUtil.isStored(name)) return localStorageService.get(name);
     try {
         let response = await fetch('./secrets.txt', { cache: 'no-store' });
         return response.ok ? secretsUtil.parse(await response.text())[name] || '' : '';
