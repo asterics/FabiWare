@@ -1,3 +1,5 @@
 .pio
 .vscode
 build
+# API keys, see webgui/secrets.template.txt
+secrets.txt

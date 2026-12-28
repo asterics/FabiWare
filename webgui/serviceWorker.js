@@ -20,7 +20,7 @@ self.addEventListener('activate', event => {
 
 workbox.routing.registerRoute(({url, request, event}) => {
     let isApiCall = url.origin.includes("proxy.asterics-foundation.org") || url.origin.includes("api.github.com");
-    let useStale = (url.pathname.indexOf('serviceWorker.js') === -1 && url.pathname.indexOf('workbox-sw.js') === -1 && !isApiCall); //do not cache serviceWorker.js
+    let useStale = (url.pathname.indexOf('serviceWorker.js') === -1 && url.pathname.indexOf('workbox-sw.js') === -1 && url.pathname.indexOf('secrets.txt') === -1 && !isApiCall); //do not cache serviceWorker.js and API keys
     return useStale;
 }, new workbox.strategies.StaleWhileRevalidate());
 

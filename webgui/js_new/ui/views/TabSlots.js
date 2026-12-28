@@ -4,6 +4,7 @@ import { ATDevice } from "../../communication/ATDevice.js";
 import { FaIcon } from "../components/FaIcon.js";
 import { ActionButton } from "../components/ActionButton.js";
 import { TextModal } from "../modals/TextModal.js";
+import { secretsUtil } from "../../util/secretsUtil.js";
 
 const html = htm.bind(h);
 class TabSlots extends Component {
@@ -27,9 +28,12 @@ class TabSlots extends Component {
             showColorInput: true,
             showWaitingPopup: false, 
             voiceMessage: '',
+            voiceKey: undefined, // API key for text-to-speech, empty if there is none
             voiceLanguage: 'en-US',
             voiceGender: 'male'
         }
+
+        secretsUtil.get('RESPONSIVEVOICE_KEY').then(key => this.setState({ voiceKey: key }));
 
         let url;
         url = `https://api.github.com/repos/asterics/${C.CURRENT_DEVICE}/contents/Settings`;  // URL to get the settings from the GitHub repository. TBD: update for unified GUI version
@@ -220,7 +224,7 @@ class TabSlots extends Component {
 
         // TBD: remove proxy when in production!
         const proxyUrl = "https://proxy.asterics-foundation.org/proxy.php?csurl=";
-        const apiUrl = `https://texttospeech.responsivevoice.org/v1/text:synthesize?lang=${lang}&engine=g1&name=&pitch=0.5&rate=0.5&volume=1&key=wlmYRdJY&gender=${gender}&text=${message}`;
+        const apiUrl = `https://texttospeech.responsivevoice.org/v1/text:synthesize?lang=${lang}&engine=g1&name=&pitch=0.5&rate=0.5&volume=1&key=${encodeURIComponent(this.state.voiceKey)}&gender=${gender}&text=${message}`;
 
         // const proxyUrl = "https://cors-anywhere.herokuapp.com/";
         // const apiUrl = `https://texttospeech.responsivevoice.org/v1/text:synthesize?lang=${encodeURIComponent(lang)}&engine=g1&name=&pitch=0.5&rate=0.5&volume=1&key=kvfbSITh&gender=${encodeURIComponent(gender)}&text=${encodeURIComponent(message)}`;
@@ -458,7 +462,7 @@ class TabSlots extends Component {
                         </select>
                     </div>
                     <div class="col-sm-3 col-lg-3">
-                        <button disabled="${!state.voiceMessage || !audioAvailable}" onclick="${() => this.createVoiceMessage()}">
+                        <button disabled="${!state.voiceMessage || !audioAvailable || !state.voiceKey}" onclick="${() => this.createVoiceMessage()}">
                             ${html`<${FaIcon} icon="fas plus-circle"/>`}
                             <span>${L.translate('Generate // Erzeugen ')}</span>
                         </button>
@@ -466,6 +470,10 @@ class TabSlots extends Component {
 
                     <!-- TBD: Add Button to delete current Voice Message! -->
 
+                </div>
+                <div class="${ATDevice.hasFeature('audio') && state.voiceKey === '' ? '' : 'd-none'}">
+                    <${FaIcon} icon="fas info-circle"/>
+                    <span>${L.translate('An API key is needed for generating voice messages, see the instructions in the file "webgui/secrets.template.txt". // Für das Erzeugen von Sprachausgaben wird ein API-Schlüssel benötigt, siehe Anleitung in der Datei "webgui/secrets.template.txt".')}</span>
                 </div>
 
                 <h2 class="mt-5">${L.translate('Upload slots to device // Slots auf Gerät hochladen')}</h2>
