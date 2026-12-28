@@ -220,37 +220,37 @@ void calculateDirection(struct CurrentState * currentState)
    @name applyDeadzone
    @brief calculates deadzone and respective x/y/force values (in CurrentState struct). [called from core 0]
    @param currentState: pointer to CurrentState struct, used by core0
-   @param slotSettings: pointer to SlotSettings struct, used by core0
+   @param profileSettings: pointer to ProfileSettings struct, used by core0
    @return none
 */
-void applyDeadzone(struct CurrentState * currentState, struct SlotSettings * slotSettings)
+void applyDeadzone(struct CurrentState * currentState, struct ProfileSettings * profileSettings)
 {
-  if (slotSettings->stickMode == STICKMODE_ALTERNATIVE) {
+  if (profileSettings->stickMode == STICKMODE_ALTERNATIVE) {
 
     // rectangular deadzone for alternative modes
-    if (currentState->xRaw < -slotSettings->dx)
-      currentState->x = currentState->xRaw + slotSettings->dx; // apply deadzone values x direction
-    else if (currentState->xRaw > slotSettings->dx)
-      currentState->x = currentState->xRaw - slotSettings->dx;
+    if (currentState->xRaw < -profileSettings->dx)
+      currentState->x = currentState->xRaw + profileSettings->dx; // apply deadzone values x direction
+    else if (currentState->xRaw > profileSettings->dx)
+      currentState->x = currentState->xRaw - profileSettings->dx;
     else currentState->x = 0;
 
-    if (currentState->yRaw < -slotSettings->dy)
-      currentState->y = currentState->yRaw + slotSettings->dy; // apply deadzone values y direction
-    else if (currentState->yRaw > slotSettings->dy)
-      currentState->y = currentState->yRaw - slotSettings->dy;
+    if (currentState->yRaw < -profileSettings->dy)
+      currentState->y = currentState->yRaw + profileSettings->dy; // apply deadzone values y direction
+    else if (currentState->yRaw > profileSettings->dy)
+      currentState->y = currentState->yRaw - profileSettings->dy;
     else currentState->y = 0;
 
   } else {
 
     //  circular deadzone for mouse control
     if (currentState->forceRaw != 0) {
-      float a = slotSettings->dx > 0 ? slotSettings->dx : 1 ;
-      float b = slotSettings->dy > 0 ? slotSettings->dy : 1 ;
+      float a = profileSettings->dx > 0 ? profileSettings->dx : 1 ;
+      float b = profileSettings->dy > 0 ? profileSettings->dy : 1 ;
       float s = sinf(currentState->angle);
       float c = cosf(currentState->angle);
       currentState->deadZone =  a * b / sqrtf(a * a * s * s + b * b * c * c); // ellipse equation, polar form
     }
-    else currentState->deadZone = slotSettings->dx;
+    else currentState->deadZone = profileSettings->dx;
 
     currentState->force = (currentState->forceRaw < currentState->deadZone) ? 0 : currentState->forceRaw - currentState->deadZone;
     currentState->x = (int) (currentState->force * cosf(currentState->angle));

@@ -1,5 +1,5 @@
 import { TabStick } from "./ui/views/TabStick.js";
-import { TabSlots } from "./ui/views/TabSlots.js";
+import { TabProfiles } from "./ui/views/TabProfiles.js";
 import { TabActions } from "./ui/views/TabActions.js";
 import { TabGeneral } from "./ui/views/TabGeneral.js";
 import { TabTimings } from "./ui/views/TabTimings.js";
@@ -14,9 +14,9 @@ C.CURRENT_DEVICE = C.CURRENT_DEVICE || null;   // is set in index.html based on 
 
 C.UNIFIED_GUI_MIN_FIRMWARE_VERSION = '4.0.0'; // devices with older versions need a firmware update to be used with this GUI
 C.LEGACY_GUI_MAX_FIRMWARE_VERSION = '3.7.0'; // devices with a version below have their own (legacy) GUI
-C.MAX_NUMBER_SLOTS = 10;
-C.MAX_LENGTH_SLOTNAME = 11; // characters
-C.MAX_BYTES_SLOTNAME = 13; // limit of the device (UTF-8)
+C.MAX_NUMBER_PROFILES = 10;
+C.MAX_LENGTH_PROFILENAME = 11; // characters
+C.MAX_BYTES_PROFILENAME = 13; // limit of the device (UTF-8)
 
 // Device VID / PID filters for connection via USB (defines visible devices in connection dialog)
 C.USB_DEVICE_FILTERS = [
@@ -38,7 +38,7 @@ C.PRESSURE_SENSOR = 'PRESSURE_SENSOR';
 C.FORCE_SENSOR = 'FORCE_SENSOR';
 C.SOURCE_TYPES_WITH_OWN_TAB = ['buttons', 'stick', 'pressure'];
 
-// Labels of common inputs, used if a slot contains triggers for inputs which are not available on the connected device.
+// Labels of common inputs, used if a profile contains triggers for inputs which are not available on the connected device.
 // Labels of available inputs are sent by the device (AT ID).
 C.KNOWN_INPUT_LABELS = {
     bl: 'Button left // Taster links',
@@ -88,7 +88,7 @@ C.ADDITIONAL_LINKS = [{
 
 
 C.LENGTH_AT_CMD_PREFIX = 6; //with space (e.g. "AT KW ")
-C.MAX_LENGTH_VOICEMESSAGE = 100; // max length of voice message for slot change (in characters)
+C.MAX_LENGTH_VOICEMESSAGE = 100; // max length of voice message for profile change (in characters)
 
 
 // List of views in the main view, with their labels, hashes and visibility functions
@@ -110,9 +110,9 @@ C.VIEWS = [{
     label: 'Actions // Aktionen',
     helpHash: '#actions-tab-assigning-button-functions // #zuweisung-der-taster-funktionen-reiter-aktionen'
 }, {
-    object: TabSlots,
-    hash: '#tabSlots',
-    label: 'Slots // Slots',
+    object: TabProfiles,
+    hash: '#tabProfiles',
+    label: 'Profiles // Profile',
     helpHash: '#slots-tab-using-configuration-slots // #verwendung-der-speicherplätze-reiter-slots'
 }, {
     object: TabTimings,

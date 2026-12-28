@@ -46,11 +46,11 @@
 #include <stddef.h>
 #include "inputs.h"
 
-#define MAX_TRIGGERS            48    // maximum number of triggers per slot
+#define MAX_TRIGGERS            48    // maximum number of triggers per profile
 #define MAX_TRIGGER_STEPS        5    // maximum number of steps of one trigger
 #define MAX_TRIGGER_PRESSES      5    // maximum number n for press(<input>,<n>)
 #define MAX_TRIGGER_TIME     30000    // maximum time for long(<input>,<ms>)
-#define TRIGGER_PARAM_BUFFER  3000    // memory for the string parameters of all actions of a slot
+#define TRIGGER_PARAM_BUFFER  3000    // memory for the string parameters of all actions of a profile
 #define TRIGGER_TEXT_LEN       160    // buffer size needed for the conditions of one trigger as text
 
 enum TriggerGesture { GESTURE_PRESS, GESTURE_LONG, GESTURE_RELEASE };

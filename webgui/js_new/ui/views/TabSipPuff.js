@@ -113,7 +113,7 @@ class TabSipPuff extends Component {
     let state = this.state;
 
     return html`
-    <h2>${L.translate('Sip/Puff configuration (slot "{?}") // Saug- / Pustesteuerung (Slot "{?}")', ATDevice.getCurrentSlot())}</h2>
+    <h2>${L.translate('Sip/Puff configuration (profile "{?}") // Saug- / Pustesteuerung (Profil "{?}")', ATDevice.getCurrentProfile())}</h2>
     <${SetupWizardButton} parts="${['pressure']}"/>
     <span id="pressureLiveA11yLabel" class="sr-only">${L.translate('Current pressure value // Aktueller WertDruck')}</span>
     <span id="pressureLiveA11y" aria-describedby="pressureLiveA11yLabel" class="onlyscreenreader" role="status"
@@ -196,9 +196,9 @@ class TabSipPuff extends Component {
     <div style="margin-top: 4em">
         ${html`
         <${ActionButton}
-            onclick="${() => ATDevice.copyConfigToAllSlots([C.AT_CMD_SIP_THRESHOLD, C.AT_CMD_SIP_STRONG_THRESHOLD, C.AT_CMD_PUFF_THRESHOLD, C.AT_CMD_PUFF_STRONG_THRESHOLD])}"
-            label="Copy config to all slots // Konfiguration auf alle Slots anwenden"
-            progressLabel="Applying to all slots... // Anwenden auf alle Slots..." faIcon="far clone" />
+            onclick="${() => ATDevice.copyConfigToAllProfiles([C.AT_CMD_SIP_THRESHOLD, C.AT_CMD_SIP_STRONG_THRESHOLD, C.AT_CMD_PUFF_THRESHOLD, C.AT_CMD_PUFF_STRONG_THRESHOLD])}"
+            label="Copy config to all profiles // Konfiguration auf alle Profile anwenden"
+            progressLabel="Applying to all profiles... // Anwenden auf alle Profile..." faIcon="far clone" />
         
 
         <div class="row" style="margin-top: 1em">

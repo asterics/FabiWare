@@ -57,11 +57,11 @@ test('former AT BM commands are converted like in the GUI', options, () => {
     assert.deepStrictEqual(lines.sort(), expected.sort());
 });
 
-test('slots stored by firmware versions < 4 can still be used', options, () => {
+test('profiles stored by firmware versions < 4 can still be used', options, () => {
     let file = ['old', 'AT AX 55', 'AT MM 0', 'AT LP 0', 'AT BM 01', 'AT KP KEY_A', 'AT BM 02', 'AT NC', 'AT BM 06', 'AT KW up', 'AT BM 10', 'AT HL', 'AT BM 14', 'AT CR'].join('|');
     let lines = run([`!file /001/00 ${file}`, '!reboot', ...START, ...press('b1', 100, 900), ...press('up', 100, 900), ...press('sip', 300, 900),
         ...press('strongsip', 300, 200), ...press('up', 100, 900), 'AT TR list', 'AT SA old', 'AT LA']);
-    assert.ok(lines.includes('Slot:old') && lines.includes('AT AX 55') && lines.includes('AT LP 1000'));
+    assert.ok(lines.includes('Profile:old') && lines.includes('AT AX 55') && lines.includes('AT LP 1000'));
     let triggers = ['AT TR press(b1) : KP KEY_A', 'AT TR press(up) : KW up', 'AT TR press(sip) : HL', 'AT TR press(strongsip) > press(up) : CR'];
     assert.deepStrictEqual(lines.filter(l => l.startsWith('AT TR')).map(l => l.trim()), [...triggers, ...triggers]); // in memory and after saving
     assert.ok(!lines.some(l => l.startsWith('AT BM')));

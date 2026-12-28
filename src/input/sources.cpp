@@ -129,7 +129,7 @@ public:
   }
 
   void update(uint32_t now) override {
-    bool alternative = slotSettings.stickMode == STICKMODE_ALTERNATIVE;
+    bool alternative = profileSettings.stickMode == STICKMODE_ALTERNATIVE;
     bool always = learnModeActive() || (alternative && !pressureDetector.busy());
     int threshold = alternative ? 0 : STICK_TRIGGER_THRESHOLD;
     int x = currentState.x, y = currentState.y;
@@ -208,7 +208,7 @@ public:
   }
 
   void update(uint32_t now) override {
-    struct PressureThresholds t = {slotSettings.ts, slotSettings.tp, slotSettings.ss, slotSettings.sp};
+    struct PressureThresholds t = {profileSettings.ts, profileSettings.tp, profileSettings.ss, profileSettings.sp};
     switch (pressureDetector.update(currentState.pressure, t)) {
       case PRESSURE_EVENT_SIP: makeTone(TONE_INDICATE_SIP, 0); break;
       case PRESSURE_EVENT_PUFF: makeTone(TONE_INDICATE_PUFF, 0); break;

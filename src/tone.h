@@ -28,7 +28,7 @@
    constant definitions for tone generation 
 */ 
 #define TONE_CALIB            1
-#define TONE_CHANGESLOT       2
+#define TONE_CHANGEPROFILE       2
 #define TONE_ENTER_STRONGSIP  3
 #define TONE_EXIT_STRONGSIP   4
 #define TONE_ENTER_STRONGPUFF 5
@@ -101,20 +101,20 @@ uint8_t audioTransfer(char * fn);
    @param extendedFn: target char buffer where filename including path is stored (enough memory must be reserverd!)
    @param fn: filename
    @brief  prepare soundfile path name (prepend folder name). 
-   if no filename was given as parameter, a default name for the active slot is created, e.g. "slot0"
+   if no filename was given as parameter, a default name for the active profile is created, e.g. "profile0"
    @return none
 */
 void prepSoundFilename(char * extendedFn, char *fn);
 
 
 /**
-   @name prepSoundFilenameSlotNum
+   @name prepSoundFilenameProfileNum
    @param extendedFn: target char buffer where filename including path is stored (enough memory must be reserverd!)
-   @param slot: slotnumber
-   @brief  prepare soundfile path name for a given slot number
+   @param profile: profilenumber
+   @brief  prepare soundfile path name for a given profile number
    @return none
 */
-void prepSoundFilenameSlotnum(char * extendedFn, int slot);
+void prepSoundFilenameProfilenum(char * extendedFn, int profile);
 
 
 #endif

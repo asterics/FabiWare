@@ -31,7 +31,7 @@
 
 /**
    @name handleUserInteraction
-   @brief applies all movement / action handling according to movement data and button modes of current slot
+   @brief applies all movement / action handling according to movement data and button modes of current profile
    @return none
 */
 void handleUserInteraction();

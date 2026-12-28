@@ -89,7 +89,7 @@ void initAudio() {
    @param extendedFn: target char buffer where filename including path is stored (enough memory must be reserverd!)
    @param fn: filename
    @brief  prepare soundfile path name (prepend folder name). 
-   if no filename was given as parameter, a default name for the active slot is created, e.g. "slot0"
+   if no filename was given as parameter, a default name for the active profile is created, e.g. "profile0"
    @return none
 */
 void prepSoundFilename(char * extendedFn, char *fn) {
@@ -97,18 +97,18 @@ void prepSoundFilename(char * extendedFn, char *fn) {
     strcpy(extendedFn,SOUND_FOLDER);
     strcat(extendedFn,fn);
   }
-  else sprintf(extendedFn,"%sslot%d",SOUND_FOLDER,currentState.actSlot);
+  else sprintf(extendedFn,"%sprofile%d",SOUND_FOLDER,currentState.actProfile);
 }
 
 /**
-   @name prepSoundFilenameSlotNum
+   @name prepSoundFilenameProfileNum
    @param extendedFn: target char buffer where filename including path is stored (enough memory must be reserverd!)
-   @param slot: slotnumber
-   @brief  prepare soundfile path name for a given slot number
+   @param profile: profilenumber
+   @brief  prepare soundfile path name for a given profile number
    @return none
 */
-void prepSoundFilenameSlotnum(char * extendedFn, int slot) {
-  sprintf(extendedFn,"%sslot%d",SOUND_FOLDER,slot);
+void prepSoundFilenameProfilenum(char * extendedFn, int profile) {
+  sprintf(extendedFn,"%sprofile%d",SOUND_FOLDER,profile);
 }
 
 /**
@@ -178,7 +178,7 @@ void audioRemove(char * fn) {
    @param fn: filename to store the audio/wav data in LitteFS
    @brief  Receive a wav file transfer from Serial interface.
    A file with name fn is created in the local file system.
-   If fn is null, the active slot number is used as file name (with prefix "slot", eg. "slot1")
+   If fn is null, the active profile number is used as file name (with prefix "profile", eg. "profile1")
    The function waits max. 10 seconds for the transfer to start, then reads wav file data (samples) until a timeout of 1 second happens.
    @return none
 */
@@ -317,7 +317,7 @@ void pwmTone(int tp, int f, int dur) {
 
 /**
    @name updateTones()
-   @brief must be called periodically to handle generation of multiple buzzer tones (for indicating active slot number
+   @brief must be called periodically to handle generation of multiple buzzer tones (for indicating active profile number
    and for the feedback of trigger sequences)
    @return none
 */
@@ -351,7 +351,7 @@ void updateTones()
 */
 static void startSequenceTone(uint16_t height, uint16_t onTime, uint16_t count)
 {
-  if (toneCount) return;    // slot number is currently indicated
+  if (toneCount) return;    // profile number is currently indicated
   toneHeight = height;
   toneOnTime = toneOffTime = onTime;
   toneCount = count;
@@ -362,12 +362,12 @@ static void startSequenceTone(uint16_t height, uint16_t onTime, uint16_t count)
 /**
    @name makeTone()
    @param kind: id for tone type
-   @param slotNumber: the active slot (for indicating the number acoustically), or number of steps (TONE_SEQUENCE_STEP)
+   @param profileNumber: the active profile (for indicating the number acoustically), or number of steps (TONE_SEQUENCE_STEP)
    @brief creates different tone heights for specific events
    @return none
 */
 
-void makeTone(uint8_t kind, uint8_t slotNumber)
+void makeTone(uint8_t kind, uint8_t profileNumber)
 {
   if (!globalSettings.buzzerMode) return;
 
@@ -393,12 +393,12 @@ void makeTone(uint8_t kind, uint8_t slotNumber)
     case TONE_CALIB:
       pwmTone(TONE_PIN, 200, 400);
       break;
-    case TONE_CHANGESLOT:
+    case TONE_CHANGEPROFILE:
       if (!toneCount) {
-        toneHeight = freqtable[slotNumber%8];  // choose tone from chromatic scale
+        toneHeight = freqtable[profileNumber%8];  // choose tone from chromatic scale
         toneOnTime = 150;
         toneOffTime = 50;
-        if (globalSettings.buzzerMode == 2) toneCount = slotNumber + 1;
+        if (globalSettings.buzzerMode == 2) toneCount = profileNumber + 1;
         else toneCount = 1;
       }
       break;
@@ -424,7 +424,7 @@ void makeTone(uint8_t kind, uint8_t slotNumber)
       pwmTone(TONE_PIN, 230, 4000);
       break;
     case TONE_SEQUENCE_STEP:      // short, gets higher with every step
-      startSequenceTone(freqtable[min(slotNumber + 3, 7)], 40, 1);
+      startSequenceTone(freqtable[min(profileNumber + 3, 7)], 40, 1);
       break;
     case TONE_SEQUENCE_CANCEL:    // two low tones
       startSequenceTone(250, 60, 2);

@@ -56,7 +56,7 @@ void clearInputs();
 uint8_t registerInput(const char *id, const char *label, uint8_t settleMs, uint8_t lockMs, const char *supersedes = 0);
 
 /** Returns the index of the input with the given name (case insensitive).
-    If create is set, an unknown name is stored as input which is not present. That way a slot keeps its
+    If create is set, an unknown name is stored as input which is not present. That way a profile keeps its
     triggers even if the according sensor is currently not connected. */
 uint8_t findInput(const char *id, bool create = false);
 

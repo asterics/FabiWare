@@ -7,7 +7,7 @@ FLAGS="-std=c++17 -g -fsanitize=address,undefined -Wall -Wextra"
 JOBS=$(nproc 2>/dev/null || echo 2)
 
 # settings which are defined in main.cpp, needed by the simulator
-{ sed -n '/^const struct SlotSettings defaultSlotSettings/,/^};/p' src/main.cpp; sed -n '/^struct GlobalSettings globalSettings/,/^};/p' src/main.cpp; } > "$OUT/defaults.inc"
+{ sed -n '/^const struct ProfileSettings defaultProfileSettings/,/^};/p' src/main.cpp; sed -n '/^struct GlobalSettings globalSettings/,/^};/p' src/main.cpp; } > "$OUT/defaults.inc"
 
 # simulator: firmware logic with replaced hardware drivers; files are compiled in parallel
 SOURCES="test/host/simulator.cpp src/commands.cpp src/parser.cpp src/reporting.cpp src/eeprom.cpp src/actions.cpp src/modes.cpp src/tone.cpp src/input/inputs.cpp src/input/triggers.cpp src/input/sources.cpp"

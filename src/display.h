@@ -36,7 +36,7 @@ void displayClear(void);
 
 /**
    @name displayUpdate
-   @brief clears content of SSD1306 LCD according to slot settings
+   @brief clears content of SSD1306 LCD according to profile settings
    @return none
 */
 void displayUpdate(void);

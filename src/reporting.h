@@ -33,7 +33,7 @@ extern uint8_t reportRawValues;
  * @brief Print current to given stream
  * @param S Stream to send the AT commands to; in our case Serial or a File
  */
-void printCurrentSlot(Stream *S);
+void printCurrentProfile(Stream *S);
 
 /** 
  * @brief Print global settings to given stream
@@ -43,8 +43,8 @@ void printGlobalSettings(Stream *S);
 
 /**
    @name reportValues
-   @brief prints the current live state (slot, active inputs, sensor values) if it has changed, see AT SR.
-          e.g.  LIVE {"t":12345,"slot":0,"in":["b1"],"v":{"stick":[12,-3],"pressure":[512]}}
+   @brief prints the current live state (profile, active inputs, sensor values) if it has changed, see AT SR.
+          e.g.  LIVE {"t":12345,"profile":0,"in":["b1"],"v":{"stick":[12,-3],"pressure":[512]}}
    @return none
 */
 void reportValues();

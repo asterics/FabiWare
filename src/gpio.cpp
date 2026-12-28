@@ -60,19 +60,19 @@ void updateLeds()
   uint8_t g = 0;
   uint8_t b = 0;
   static uint32_t oldValue=0;
-  uint8_t colCode=currentState.actSlot+1;
+  uint8_t colCode=currentState.actProfile+1;
   static uint16_t fadeCount=0;
 
 	if (blinkCount == 0) {         // normal mode / not blinking
 
-    if (slotSettings.sc==0) {    // no user defined slotcolor -> use fixed slot colors
+    if (profileSettings.sc==0) {    // no user defined profilecolor -> use fixed profile colors
       if (colCode & 1) g = 255;
       if (colCode & 2) b = 255;
       if (colCode & 4) r = 255;
-    } else {   // user defined slotcolor available
-      r=(slotSettings.sc>>16) & 0xff;
-      g=(slotSettings.sc>>8) & 0xff;
-      b= slotSettings.sc & 0xff;
+    } else {   // user defined profilecolor available
+      r=(profileSettings.sc>>16) & 0xff;
+      g=(profileSettings.sc>>8) & 0xff;
+      b= profileSettings.sc & 0xff;
       #ifdef FLIPMOUSE
         // swap r and b for FlipMouse
         uint8_t dummy=r;
@@ -81,8 +81,8 @@ void updateLeds()
       #endif
     }
 
-    // perform fading LED animation in case BT slot active but no device paired
-    if ((slotSettings.bt&2) && (!isBluetoothConnected()))    {
+    // perform fading LED animation in case BT profile active but no device paired
+    if ((profileSettings.bt&2) && (!isBluetoothConnected()))    {
       fadeCount++; if (fadeCount>255) fadeCount=0;
       r = (r*fadeCount)>>8;
       g = (g*fadeCount)>>8;

@@ -10,7 +10,6 @@ class MouseAndKeyboardVisualization extends Component {
         super();
 
         MouseAndKeyboardVisualization.instance = this;
-        this.stateListener = null;
         this.state = {
             pressedMouseButtons: [],
             pressedKeys: [],

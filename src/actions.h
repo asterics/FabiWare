@@ -31,21 +31,21 @@ void loadDefaultTriggers();
 void triggerCommand(const char *text);
 
 /** Assigns an action to a button number of the former "AT BM" command (index starting with 0).
-    Used for loading slots which were saved with firmware versions before v4 */
+    Used for loading profiles which were saved with firmware versions before v4 */
 void assignLegacyButton(int index, uint8_t cmd, int16_t value, const char *param);
 
 /** Former SIP / PUFF buttons can also be the side buttons of a FABI joystick module; as this is unknown until the
     sensors were detected, this function has to be called before initSensorSources() */
 void resolveLegacyButtons();
 
-/** Prints all triggers of the current slot as AT commands */
+/** Prints all triggers of the current profile as AT commands */
 void printTriggers(Print *S);
 
-/** If an action loads the slot "from" (AT LO, also as part of a macro), the name is replaced. Returns true if changed. */
-bool renameSlotInAction(String &action, const char *from, const char *to);
+/** If an action loads the profile "from" (AT LO, also as part of a macro), the name is replaced. Returns true if changed. */
+bool renameProfileInAction(String &action, const char *from, const char *to);
 
-/** The same for all triggers of the current slot */
-void renameSlotInTriggers(const char *from, const char *to);
+/** The same for all triggers of the current profile */
+void renameProfileInTriggers(const char *from, const char *to);
 
 /** Applies the time settings (AT LP, AT MP, AT TO) */
 void updateTriggerTimings();

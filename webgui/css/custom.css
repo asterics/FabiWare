@@ -68,36 +68,8 @@ label.disabled img {
     filter: invert(0.5);
 }
 
-.special-key {
-    width: 7em;
-}
-
-.act-category-btn {
-    min-width: 7em;
-    width: 10vw;
-    display: inline-block;
-}
-
 br {
     line-height: 250%;
-}
-
-.space-bottom {
-    margin-bottom: 0.5em;
-}
-
-.space-bottom-2x {
-    margin-bottom: 1em;
-}
-
-.headerConnectIndicator {
-    float: right;
-    font-size: 1.5em;
-    margin-top: -3em;
-}
-
-.green {
-    color: green;
 }
 
 .red {
@@ -106,11 +78,6 @@ br {
 
 .text-center {
     text-align: center;
-}
-
-.text-normal {
-    font-style: normal;
-    font-weight: normal !important;
 }
 
 .value-bar {
@@ -134,11 +101,6 @@ br {
     width: 100%;
 }
 
-.half-width {
-    width: 48% !important;
-    float: left;
-}
-
 .tbody li {
     list-style-type: none;
     margin: 0 !important;
@@ -150,10 +112,6 @@ br {
 
 .relative {
     position: relative;
-}
-
-.float-left {
-    float: left;
 }
 
 .border-right-blue {
@@ -215,16 +173,8 @@ label {
 
 }
 
-.color-lightcyan {
-    background-color: #9be7ff;
-}
-
 .color-lightred {
     background-color: #FF7B61;
-}
-
-.color-lightercyan {
-    background-color: #cceff9;
 }
 
 .center-div {
@@ -292,7 +242,7 @@ button.selected,
     margin: 0;
 }
 
-.all-slots {
+.all-profiles {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(26em, 100%), 1fr));
     gap: 2em;

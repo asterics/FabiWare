@@ -250,7 +250,7 @@ function SerialCommunicator() {
     function isLastLine(command, line) {
         line = line.trim();
         if (command.includes('\n')) return false;
-        if ([C.AT_CMD_TRIGGER, C.AT_CMD_MOVE_SLOT, C.AT_CMD_RENAME_SLOT].some(cmd => command.startsWith(cmd))) return line === 'OK' || line.startsWith('E:');
+        if ([C.AT_CMD_TRIGGER, C.AT_CMD_MOVE_PROFILE, C.AT_CMD_RENAME_PROFILE].some(cmd => command.startsWith(cmd))) return line === 'OK' || line.startsWith('E:');
         if (command === C.AT_CMD_LOAD_ALL) return line === 'END';
         if (command === C.AT_CMD_VERSION) return line.startsWith('{"device"');
         return false;

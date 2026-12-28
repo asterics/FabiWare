@@ -80,7 +80,7 @@ uint8_t initDisplay () {
 void displayClear(void) {
   for(int i = 0; i<countDisplay; i++) {
     oleds[i]->clear();
-    if (slotSettings.ro>90) oleds[i]->displayRemap(true);
+    if (profileSettings.ro>90) oleds[i]->displayRemap(true);
     else oleds[i]->displayRemap(false);
     oleds[i]->setInvertMode(false);
   }
@@ -110,7 +110,7 @@ void displayMessage(char * msg) {
    @param none
    @return none
 
-   clear display, then print current slotname and mode information
+   clear display, then print current profilename and mode information
 */
 void displayUpdate(void) {
   if ((!displayAvailable) || (displayPaused)) return;
@@ -118,13 +118,13 @@ void displayUpdate(void) {
   for(int i = 0; i<countDisplay; i++) {
     oleds[i]->set2X();
     oleds[i]->setCursor(5,1);
-    oleds[i]->print(slotSettings.slotName);  
+    oleds[i]->print(profileSettings.profileName);  
     oleds[i]->set1X();
 
     // display modes for FLipPad
     #ifdef FLIPPAD
       oled->setCursor(100,0);
-      switch (slotSettings.stickMode) {
+      switch (profileSettings.stickMode) {
         case 0:
         case 1: oleds[i]->print("Stk"); break;
         case 2:
@@ -134,7 +134,7 @@ void displayUpdate(void) {
     #endif  
 
     oleds[i]->setCursor(100,3);
-    switch (slotSettings.bt) {
+    switch (profileSettings.bt) {
       case 1: oleds[i]->print("USB"); break;
       case 2: oleds[i]->print("BT"); break;
       case 3: oleds[i]->print("both"); break;

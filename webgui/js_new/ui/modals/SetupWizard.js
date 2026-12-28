@@ -70,9 +70,9 @@ class SetupWizard extends Component {
         this.state = {
             screen: SCREEN_START,
             selected: this.parts.filter(part => !props.parts || props.parts.includes(part)),
-            allSlots: false
+            allProfiles: false
         };
-        this.slot = ATDevice.getCurrentSlot();
+        this.profile = ATDevice.getCurrentProfile();
         this.tried = {}; // settings which are currently active on the device, but not saved: AT command -> value
         this.onEvent = (event) => {
             if (this.pressDetector && this.isMeasuring() && event.in) this.pressDetector.addEvent(event.in, !!event.s, event.t);
@@ -230,7 +230,7 @@ class SetupWizard extends Component {
             let rest = measured.pressureRest;
             [['sip', -1, C.AT_CMD_SIP_THRESHOLD, C.AT_CMD_SIP_STRONG_THRESHOLD], ['puff', 1, C.AT_CMD_PUFF_THRESHOLD, C.AT_CMD_PUFF_STRONG_THRESHOLD]].forEach(([id, sign, normalCmd, strongCmd]) => {
                 if (!measured[id]) return;
-                let result = calibrationUtil.getPressureThresholds(sign, rest, measured[id], measured['strong' + id], ATDevice.getConfig(strongCmd, this.slot));
+                let result = calibrationUtil.getPressureThresholds(sign, rest, measured[id], measured['strong' + id], ATDevice.getConfig(strongCmd, this.profile));
                 values[normalCmd] = result.normal;
                 values[strongCmd] = result.strong;
                 if (result.warning) {
@@ -265,9 +265,9 @@ class SetupWizard extends Component {
     }
 
     revert() {
-        let sameSlot = ATDevice.getCurrentSlot() === this.slot;
-        Object.keys(this.tried).filter(cmd => sameSlot || C.AT_CMDS_GLOBAL.includes(cmd)).forEach(cmd => {
-            let value = ATDevice.getConfig(cmd, this.slot);
+        let sameProfile = ATDevice.getCurrentProfile() === this.profile;
+        Object.keys(this.tried).filter(cmd => sameProfile || C.AT_CMDS_GLOBAL.includes(cmd)).forEach(cmd => {
+            let value = ATDevice.getConfig(cmd, this.profile);
             if (value !== '') ATDevice.sendAtCmdForce(cmd, value);
         });
         this.tried = {};
@@ -303,11 +303,11 @@ class SetupWizard extends Component {
         let values = this.state.values;
         this.tried = {}; // must not be reverted any more
         for (let cmd of Object.keys(values)) {
-            await ATDevice.setConfig(cmd, values[cmd], 0, this.slot);
+            await ATDevice.setConfig(cmd, values[cmd], 0, this.profile);
         }
-        await ATDevice.save(this.slot);
-        if (this.state.allSlots) {
-            await ATDevice.copyConfigToAllSlots(Object.keys(values).filter(cmd => !C.AT_CMDS_GLOBAL.includes(cmd)), this.slot, true);
+        await ATDevice.save(this.profile);
+        if (this.state.allProfiles) {
+            await ATDevice.copyConfigToAllProfiles(Object.keys(values).filter(cmd => !C.AT_CMDS_GLOBAL.includes(cmd)), this.profile, true);
         }
         this.props.closeHandler();
         window.dispatchEvent(new CustomEvent(C.EVENT_REFRESH_MAIN));
@@ -371,7 +371,7 @@ class SetupWizard extends Component {
         let state = this.state;
         let labels = RESULT_LABELS();
         let cmds = Object.keys(state.values);
-        let slotSettings = cmds.filter(cmd => !C.AT_CMDS_GLOBAL.includes(cmd));
+        let profileSettings = cmds.filter(cmd => !C.AT_CMDS_GLOBAL.includes(cmd));
         if (cmds.length === 0) {
             return html`
                 <p>${L.translate('No input was detected, so the settings are not changed. // Es wurden keine Eingaben erkannt, daher bleiben die Einstellungen unverändert.')}</p>
@@ -381,7 +381,7 @@ class SetupWizard extends Component {
             <h2>${L.translate('Suitable settings // Passende Einstellungen')}</h2>
             <table class="wizard-result">
                 <thead><tr><th>${L.translate('Setting // Einstellung')}</th><th>${L.translate('before // bisher')}</th><th>${L.translate('new // neu')}</th></tr></thead>
-                <tbody>${cmds.map(cmd => html`<tr><td>${L.translate(labels[cmd])}</td><td>${ATDevice.getConfig(cmd, this.slot)}</td><td><strong>${state.values[cmd]}</strong></td></tr>`)}</tbody>
+                <tbody>${cmds.map(cmd => html`<tr><td>${L.translate(labels[cmd])}</td><td>${ATDevice.getConfig(cmd, this.profile)}</td><td><strong>${state.values[cmd]}</strong></td></tr>`)}</tbody>
             </table>
             ${state.warnings.map(warning => html`<div class="hint"><${FaIcon} icon="fas exclamation-triangle"/>${L.translate(warning)}</div>`)}
             <h2 class="mt-4">${L.translate('Try it // Ausprobieren')}</h2>
@@ -394,10 +394,10 @@ class SetupWizard extends Component {
             <div class="mb-4" aria-hidden="true">
                 ${ATDevice.getInputs().map(input => html`<span class="input-chip ${(state.inputs || []).includes(input.id) ? 'input-active' : ''}">${L.translate(input.label)}</span>`)}
             </div>
-            ${slotSettings.length > 0 && ATDevice.getSlots().length > 1 ? html`
+            ${profileSettings.length > 0 && ATDevice.getProfiles().length > 1 ? html`
                 <div class="mb-3">
-                    <input type="checkbox" id="wizard-all-slots" checked="${state.allSlots}" onchange="${() => this.setState({allSlots: !state.allSlots})}"/>
-                    <label for="wizard-all-slots" class="wizard-checkbox-label">${L.translate('Also use for all other slots // Auch für alle anderen Slots verwenden')}</label>
+                    <input type="checkbox" id="wizard-all-profiles" checked="${state.allProfiles}" onchange="${() => this.setState({allProfiles: !state.allProfiles})}"/>
+                    <label for="wizard-all-profiles" class="wizard-checkbox-label">${L.translate('Also use for all other profiles // Auch für alle anderen Profile verwenden')}</label>
                 </div>` : ''}
             ${this.renderFooter(html`
                 <${ActionButton} onclick="${() => this.save()}" label="Save // Speichern" progressLabel="Saving... // Speichern..." faIcon="fas save"/>`, html`
@@ -441,10 +441,10 @@ class SetupWizardButton extends Component {
     }
 
     render(props) {
-        let testMode = ATDevice.isSlotTestMode(); // settings are not sent to the device
+        let testMode = ATDevice.isProfileTestMode(); // settings are not sent to the device
         return html`
             <button class="button-primary wizard-button" onclick="${() => this.setState({open: true})}" disabled="${testMode}"
-                    title="${testMode ? L.translate('Deactivated in Slot-Test-Modus // Deaktiviert im Slot-Test-Modus') : ''}">
+                    title="${testMode ? L.translate('Deactivated in profile test mode // Deaktiviert im Profil-Testmodus') : ''}">
                 <${FaIcon} icon="fas magic" invert="true"/>${L.translate('Setup wizard: find suitable settings // Assistent: passende Einstellungen finden')}
             </button>
             ${this.state.open ? html`<${SetupWizard} parts="${props.parts}" closeHandler="${() => this.setState({open: false})}"/>` : ''}`;

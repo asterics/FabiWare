@@ -121,7 +121,7 @@ const uint8_t supported_devices[] = {0x3C /*OLED*/, DPS310_ADDR /*DPS310 pressur
 
 /**
    GlobalSettings struct
-   contains general parameters which apply to all slots
+   contains general parameters which apply to all profiles
 */
 struct GlobalSettings {
   uint8_t  buzzerMode;   // tone output mode via internal buzzer: 0=disable, 1=only height, 2=height and count
@@ -134,12 +134,12 @@ struct GlobalSettings {
 };
 
 /**
-   SlotSettings struct
-   contains parameters for current slot
+   ProfileSettings struct
+   contains parameters for current profile
 */
-struct SlotSettings {
+struct ProfileSettings {
 
-  char slotName[MAX_NAME_LEN];   // name of the slot
+  char profileName[MAX_NAME_LEN];   // name of the profile
   uint8_t  stickMode;  // alternative(0), mouse(1), joystick (2,3,4)
   uint8_t  ax;     // acceleration x
   uint8_t  ay;     // acceleration y
@@ -155,7 +155,7 @@ struct SlotSettings {
   uint16_t ro;     // orientation (0,90,180,270)
   uint8_t  bt;     // bt-mode (0,1,2)
   uint8_t  sb;     // sensorboard-profileID (0,1,2,3)
-  uint32_t sc;     // slotcolor (0x: rrggbb)
+  uint32_t sc;     // profilecolor (0x: rrggbb)
   char kbdLayout[6];
 };
 
@@ -177,7 +177,7 @@ struct CurrentState {
   int8_t currentBattPercent, MCPSTAT;
   bool usbConnected;
   uint8_t I2CButtonStates;
-  uint8_t actSlot;                   // number of current slot
+  uint8_t actProfile;                   // number of current profile
   bool useI2CasGPIO;                 // if set, we will use the SDA/SCL lines of Wire1 as GPIOs, set when INTERNAL_ADC is used and no I2C devices detected on startup.
   uint8_t goingToSleep;              // flag to indicate that the device is going to sleep mode
 };
@@ -191,10 +191,10 @@ extern alarm_pool_t *app_alarm_pool;
 extern char moduleName[];
 extern uint8_t addonUpgrade;
 extern struct GlobalSettings globalSettings;
-extern struct SlotSettings slotSettings; 
+extern struct ProfileSettings profileSettings; 
 extern struct CurrentState currentState;
 extern struct CurrentSensorDataCore1 currentSensorDataCore1;
-extern const struct SlotSettings defaultSlotSettings;
+extern const struct ProfileSettings defaultProfileSettings;
 extern uint8_t workingmem[WORKINGMEM_SIZE];            // working memory  (command parser, IR-rec/play)
 
 /**

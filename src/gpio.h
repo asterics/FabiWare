@@ -97,7 +97,7 @@ void initBlink(uint8_t count, uint8_t startTime);
 
 /**
    @name updateLeds
-   @brief update leds according to current slot number / blinking actions
+   @brief update leds according to current profile number / blinking actions
    @return none
 */
 void updateLeds();

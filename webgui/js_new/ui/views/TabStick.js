@@ -71,7 +71,7 @@ class TabStick extends Component {
         let state = this.state;
 
         return html`
-            <h2>${L.translate('Stick configuration (slot "{?}") // Stick-Konfiguration (Slot "{?}")', ATDevice.getCurrentSlot())}</h2>
+            <h2>${L.translate('Stick configuration (profile "{?}") // Stick-Konfiguration (Profil "{?}")', ATDevice.getCurrentProfile())}</h2>
             <${SetupWizardButton} parts="${['stick']}"/>
             <span id="posLiveA11yLabel" class="sr-only">${L.translate('Current stick position // Aktuelle Position des Sticks')}</span>
             <span id="posLiveA11y" aria-describedby="posLiveA11yLabel" class="onlyscreenreader" role="status" aria-live="off" accesskey="q" tabindex="-1"></span>
@@ -163,14 +163,14 @@ class TabStick extends Component {
             </div>
             <div class="row" style="margin-top: 4em">
                 <div class="col">
-                    ${html`<${ActionButton} onclick="${() => ATDevice.copyConfigToAllSlots(this.atCmds)}"
-                                        label="Copy slider values to all slots // Regler-Werte auf alle Slots anwenden"
-                                        progressLabel="Applying to all slots... // Anwenden auf alle Slots..." faIcon="far clone"/>`}
+                    ${html`<${ActionButton} onclick="${() => ATDevice.copyConfigToAllProfiles(this.atCmds)}"
+                                        label="Copy slider values to all profiles // Regler-Werte auf alle Profile anwenden"
+                                        progressLabel="Applying to all profiles... // Anwenden auf alle Profile..." faIcon="far clone"/>`}
                 </div>
                 <div class="col">
-                    ${html`<${ActionButton} onclick="${() => ATDevice.copyConfigToAllSlots([C.AT_CMD_STICK_MODE])}"
-                                        label="Copy stick usage to all slots // Stick-Verwendung auf alle Slots anwenden"
-                                        progressLabel="Applying to all slots... // Anwenden auf alle Slots..." faIcon="far clone"/>`}
+                    ${html`<${ActionButton} onclick="${() => ATDevice.copyConfigToAllProfiles([C.AT_CMD_STICK_MODE])}"
+                                        label="Copy stick usage to all profiles // Stick-Verwendung auf alle Profile anwenden"
+                                        progressLabel="Applying to all profiles... // Anwenden auf alle Profile..." faIcon="far clone"/>`}
                 </div>
             </div>
             `;
@@ -184,7 +184,7 @@ TabStick.valueHandler = function (data) {
     }
 };
 
-TabStick.slotChangeHandler = function (data) {
+TabStick.profileChangeHandler = function (data) {
     if (TabStick.instance) {
         TabStick.instance.initValues();
     }

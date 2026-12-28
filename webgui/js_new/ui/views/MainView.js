@@ -4,7 +4,7 @@ import { ATDevice } from "../../communication/ATDevice.js";
 import { FaIcon } from "../components/FaIcon.js";
 import { firmwareUtil } from "../../util/firmwareUtil.js";
 import { helpUtil } from "../../util/helpUtil.js";
-import { SlotTestModeDialog } from "../components/SlotTestModeDialog.js";
+import { ProfileTestModeDialog } from "../components/ProfileTestModeDialog.js";
 import { FirmwareUpdateModal } from "../modals/FirmwareUpdateModal.js";
 import { VirtualDevice } from "../components/VirtualDevice.js";
 
@@ -25,8 +25,8 @@ class MainView extends Component {
         this.state = {
             currentView: {},
             showScreen: SCREENS.CONNECTION,
-            currentSlot: null,
-            slots: [],
+            currentProfile: null,
+            profiles: [],
             connected: true,
             menuOpen: false,
             errorCode: null
@@ -50,8 +50,8 @@ class MainView extends Component {
     /** settings were changed: views with an own state have to read them again */
     refreshCurrentView() {
         let view = this.state.currentView;
-        if (view && view.object && view.object.slotChangeHandler) {
-            view.object.slotChangeHandler();
+        if (view && view.object && view.object.profileChangeHandler) {
+            view.object.profileChangeHandler();
         }
     }
 
@@ -77,13 +77,13 @@ class MainView extends Component {
             thiz.toView();
             thiz.setState({
                 showScreen: SCREENS.MAIN,
-                currentSlot: ATDevice.getCurrentSlot(),
-                slots: ATDevice.getSlots()
+                currentProfile: ATDevice.getCurrentProfile(),
+                profiles: ATDevice.getProfiles()
             });
-            ATDevice.setSlotChangeHandler(() => {
+            ATDevice.setProfileChangeHandler(() => {
                 thiz.setState({
-                    currentSlot: ATDevice.getCurrentSlot(),
-                    slots: ATDevice.getSlots()
+                    currentProfile: ATDevice.getCurrentProfile(),
+                    profiles: ATDevice.getProfiles()
                 });
                 thiz.refreshCurrentView();
             });
@@ -162,7 +162,7 @@ class MainView extends Component {
                 <div class="row mb-5">
                     <div class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3">
                         ${html`<${FaIcon} icon="fas exclamation-triangle"/>`}
-                        <span>${L.translate('The firmware of your device (version {?}) is outdated. Please update it to version {?} or newer to be able to use this web-based configuration. Your slots are kept. // Die Firmware des Geräts (Version {?}) ist veraltet. Bitte auf Version {?} oder neuer aktualisieren, um die web-basierte Konfiguration verwenden zu können. Ihre Slots bleiben erhalten.', L.formatVersion(ATDevice.getDeviceInfo().version), C.UNIFIED_GUI_MIN_FIRMWARE_VERSION)}</span>
+                        <span>${L.translate('The firmware of your device (version {?}) is outdated. Please update it to version {?} or newer to be able to use this web-based configuration. Your profiles are kept. // Die Firmware des Geräts (Version {?}) ist veraltet. Bitte auf Version {?} oder neuer aktualisieren, um die web-basierte Konfiguration verwenden zu können. Ihre Profile bleiben erhalten.', L.formatVersion(ATDevice.getDeviceInfo().version), C.UNIFIED_GUI_MIN_FIRMWARE_VERSION)}</span>
                     </div>
                 </div>
                 <div class="row">
@@ -246,18 +246,18 @@ class MainView extends Component {
                 <h1 id="mainHeading" tabindex="-1" class="col col-md-6">${L.translate('{?} Configuration // {?} Konfiguration', C.CURRENT_DEVICE)}</h1>
                 <div class="d-md-inline-block col-md-3">
                     <div class="row">
-                        <label class="col-12" for="selectSlots" dangerouslySetInnerHTML="${{ __html: L.translate('Select Slot // <span lang="en">Slot</span> auswählen') }}"></label>
+                        <label class="col-12" for="selectProfiles" dangerouslySetInnerHTML="${{ __html: L.translate('Select Profile // Profil auswählen') }}"></label>
                     </div>
                     <div class="row">
                         <div class="col-10">
-                            <select id="selectSlots" class="col-12" value="${state.currentSlot}" onchange="${(event) => ATDevice.setSlot(event.target.value)}">
-                                ${state.slots.map((slot) => html`
-                                    <option value="${slot}">${slot}</option>
+                            <select id="selectProfiles" class="col-12" value="${state.currentProfile}" onchange="${(event) => ATDevice.setProfile(event.target.value)}">
+                                ${state.profiles.map((profile) => html`
+                                    <option value="${profile}">${profile}</option>
                                  `)}
                             </select>
                         </div>
                         <div class="col-2 ${ATDevice.getConfig(C.AT_CMD_DEVICE_MODE) !== 1 ? '' : 'd-none'}">
-                            <img width="20" src="img/bt.svg" title="${L.translate('Current slot uses Bluetooth // Aktueller Slot verwendet Bluetooth')}"/>
+                            <img width="20" src="img/bt.svg" title="${L.translate('Current profile uses Bluetooth // Aktuelles Profil verwendet Bluetooth')}"/>
                         </div>
                     </div>
                 </div>
@@ -309,7 +309,7 @@ class MainView extends Component {
         </footer>
         ${state.fwInfo ? html`<${FirmwareUpdateModal} close="${() => this.setState({ fwInfo: null })}" fwInfo="${state.fwInfo}" currentFwVersion="${L.formatVersion(ATDevice.getDeviceInfo().version)}"/>` : ''}
         ${C.GUI_IS_MOCKED_VERSION && state.showScreen === SCREENS.MAIN ? html`<${VirtualDevice}/>` : ''}
-        ${ATDevice.isSlotTestMode() && state.showScreen === SCREENS.MAIN ? html`<${SlotTestModeDialog}/>` : ''}
+        ${ATDevice.isProfileTestMode() && state.showScreen === SCREENS.MAIN ? html`<${ProfileTestModeDialog}/>` : ''}
         ${MainView.style}`;
     }
 }

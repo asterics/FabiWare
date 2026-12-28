@@ -6,17 +6,17 @@ import {audioUtil} from "../../util/audioUtil.js";
 
 const html = htm.bind(h);
 
-class SlotTestModeDialog extends Component {
+class ProfileTestModeDialog extends Component {
 
     constructor(props) {
         super();
         this.state = {
             actionPerforming: false,
             minimized: false,
-            revertTime: ATDevice.getSlotTestModeOptions().testSeconds,
-            coutdownTime: ATDevice.getSlotTestModeOptions().countdownSeconds,
-            currentTestTime: ATDevice.getSlotTestModeOptions().testSeconds,
-            currentCountdown: ATDevice.getSlotTestModeOptions().countdownSeconds,
+            revertTime: ATDevice.getProfileTestModeOptions().testSeconds,
+            coutdownTime: ATDevice.getProfileTestModeOptions().countdownSeconds,
+            currentTestTime: ATDevice.getProfileTestModeOptions().testSeconds,
+            currentCountdown: ATDevice.getProfileTestModeOptions().countdownSeconds,
             coutdownIntervalHandler: null
         }
         this.props = props;
@@ -37,7 +37,7 @@ class SlotTestModeDialog extends Component {
             if (new Date().getTime() - this.startCountdownTime > this.state.coutdownTime * 1000) {
                 audioUtil.beepHigh();
                 this.stopTesting();
-                this.testSlot();
+                this.testProfile();
             } else {
                 this.setState({
                     currentCountdownTime: Math.ceil(this.state.coutdownTime - (new Date().getTime() - this.startCountdownTime) / 1000)
@@ -49,8 +49,8 @@ class SlotTestModeDialog extends Component {
         });
     }
 
-    testSlot() {
-        ATDevice.testCurrentSlot();
+    testProfile() {
+        ATDevice.testCurrentProfile();
         this.startTestTime = new Date().getTime();
         this.intervalHandler = setInterval(() => {
             if (new Date().getTime() - this.startTestTime > this.state.revertTime * 1000) {
@@ -67,13 +67,13 @@ class SlotTestModeDialog extends Component {
     stopTesting() {
         clearInterval(this.intervalHandler);
         clearInterval(this.state.coutdownIntervalHandler);
-        ATDevice.stopTestingCurrentSlot();
+        ATDevice.stopTestingCurrentProfile();
         this.setState({
-            revertTime: ATDevice.getSlotTestModeOptions().testSeconds,
-            coutdownTime: ATDevice.getSlotTestModeOptions().countdownSeconds,
+            revertTime: ATDevice.getProfileTestModeOptions().testSeconds,
+            coutdownTime: ATDevice.getProfileTestModeOptions().countdownSeconds,
             coutdownIntervalHandler: null,
-            currentTestTime: ATDevice.getSlotTestModeOptions().testSeconds,
-            currentCountdownTime: ATDevice.getSlotTestModeOptions().countdownSeconds
+            currentTestTime: ATDevice.getProfileTestModeOptions().testSeconds,
+            currentCountdownTime: ATDevice.getProfileTestModeOptions().countdownSeconds
         });
     }
 
@@ -90,7 +90,7 @@ class SlotTestModeDialog extends Component {
                 <div class="position-relative container-fluid">
                     <div class="row mb-2">
                         <span class="mr-3">
-                            <strong class="mr-2">${L.translate('Slot test mode // Slot-Test Modus')}</strong>
+                            <strong class="mr-2">${L.translate('Profile test mode // Profil-Testmodus')}</strong>
                             <span class="${ATDevice.hasUnsavedChanges() ? 'd-none' : ''}">${html`<${FaIcon} icon="fas check"/>`} <span class="d-none d-md-inline">${L.translate('(all saved) // (gespeichert)')}</span></span>
                             <span class="${!ATDevice.hasUnsavedChanges() ? 'd-none' : ''}">${html`<${FaIcon} icon="fas exclamation-triangle"/>`} <span class="d-none d-md-inline">${L.translate('(not saved) // (geändert)')}</span></span>
                         </span>
@@ -120,22 +120,22 @@ class SlotTestModeDialog extends Component {
                     </div>
                     <div class="row ${state.minimized || state.coutdownIntervalHandler || ATDevice.isTesting() ? 'd-none' : ''}">
                         <div class="col-12 col-md-3 col-xl-3 d-flex">
-                            <button class="col-12" onclick="${() => ATDevice.revertCurrentSlot()}" disabled="${!ATDevice.hasUnsavedChanges()}">${L.translate('Revert slot changes // Slot zurücksetzen')}</button>
+                            <button class="col-12" onclick="${() => ATDevice.revertCurrentProfile()}" disabled="${!ATDevice.hasUnsavedChanges()}">${L.translate('Revert profile changes // Profil zurücksetzen')}</button>
                         </div>
                         <div class="col-12 col-md-3 col-xl-3 ${ATDevice.isTesting() ? 'd-none' : 'd-flex'}">
-                            <button class="col-12" onclick="${() => this.startTestCountdown()}" disabled="${!ATDevice.hasUnsavedChanges()}">${L.translate('Test current slot // Aktuellen Slot testen')}</button>
+                            <button class="col-12" onclick="${() => this.startTestCountdown()}" disabled="${!ATDevice.hasUnsavedChanges()}">${L.translate('Test current profile // Aktuelles Profil testen')}</button>
                         </div>
                         <div class="col-12 col-md-3 col-xl-3 ${ATDevice.isTesting() ? 'd-none' : 'd-flex'}">
-                            <button class="col-12" onclick="${() => ATDevice.approveCurrentSlot()}" disabled="${!ATDevice.hasUnsavedChanges()}">${L.translate('Save current slot // Aktuellen Slot speichern')}</button>
+                            <button class="col-12" onclick="${() => ATDevice.approveCurrentProfile()}" disabled="${!ATDevice.hasUnsavedChanges()}">${L.translate('Save current profile // Aktuelles Profil speichern')}</button>
                         </div>
                     </div>
                 </div>
             </aside>
-            ${SlotTestModeDialog.style}`;
+            ${ProfileTestModeDialog.style}`;
     }
 }
 
-SlotTestModeDialog.style = html`<style>
+ProfileTestModeDialog.style = html`<style>
     .safe-mode-dialog button {
         text-transform: none;
         line-height: 2em;
@@ -143,4 +143,4 @@ SlotTestModeDialog.style = html`<style>
     }
 </style>`
 
-export {SlotTestModeDialog};
+export {ProfileTestModeDialog};

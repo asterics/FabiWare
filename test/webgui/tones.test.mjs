@@ -39,12 +39,12 @@ test('buzzer is disabled', options, () => {
     assert.deepStrictEqual(run('AT AB 0', SEQUENCE, tap('b1'), tap('b2')).tones, []);
 });
 
-test('tones for sequences are muted, slot changes and strong sip still have tones', options, () => {
+test('tones for sequences are muted, profile changes and strong sip still have tones', options, () => {
     let result = run('AT TR strongsip > up : KW x', 'AT AS 0', 'AT SA one', 'AT SA two', 'AT AB 1',
         tap('strongsip', 300, 200), tap('up', 200, 500), tap('strongsip', 300, 1500), 'AT LO two');
     assert.ok(result.output.includes('HID write x'));
-    let tones = result.tones.filter(t => t[1] !== 5); // without the click for saving a slot
-    assert.deepStrictEqual(tones, [SIP_ENTER, SIP_ENTER, [659, 150]]); // last one: third slot
+    let tones = result.tones.filter(t => t[1] !== 5); // without the click for saving a profile
+    assert.deepStrictEqual(tones, [SIP_ENTER, SIP_ENTER, [659, 150]]); // last one: third profile
 });
 
 test('setting is stored, default is on', options, () => {

@@ -398,7 +398,7 @@
               state=STATE_FIND_MESSAGE;
             }
             break;
-     //TBD: Eventually assign a BLE device to one slot, MAC addresses are accessible via "$GP" (read) / "$SW" (select device)
+     //TBD: Eventually assign a BLE device to one profile, MAC addresses are accessible via "$GP" (read) / "$SW" (select device)
   
     }
     return(c);  

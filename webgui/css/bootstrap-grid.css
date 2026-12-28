@@ -354,7 +354,7 @@ html {
 }
 
 @media (min-width: 350px) {
-  #selectSlots{
+  #selectProfiles{
     width: 12em;
   }
 }
@@ -560,7 +560,7 @@ html {
     margin-left: 91.666667%;
   }
   
-  #selectSlots{
+  #selectProfiles{
     width: 12em;
   }
 }
@@ -767,7 +767,7 @@ html {
     margin-left: 91.666667%;
   }
   
-  #selectSlots{
+  #selectProfiles{
     width: 12em;
   }
 }
@@ -972,7 +972,7 @@ html {
   .offset-lg-11 {
     margin-left: 91.666667%;
   }
-  #selectSlots{
+  #selectProfiles{
     width: 12em;
   }
 }

@@ -7,23 +7,23 @@ import { TextModal } from "../modals/TextModal.js";
 import { secretsUtil } from "../../util/secretsUtil.js";
 
 const html = htm.bind(h);
-class TabSlots extends Component {
+class TabProfiles extends Component {
 
     constructor() {
         super();
 
-        TabSlots.instance = this;
+        TabProfiles.instance = this;
         this.state = {
-            newSlotName: '',
-            renamedSlot: null, // name of the slot which is currently renamed
-            renamedSlotName: '',
+            newProfileName: '',
+            renamedProfile: null, // name of the profile which is currently renamed
+            renamedProfileName: '',
             error: '',
             message: '', // for screenreaders
-            slots: ATDevice.getSlots(),
-            uploadedSlots: [],
+            profiles: ATDevice.getProfiles(),
+            uploadedProfiles: [],
             uploadProgress: 0,
-            selectedUploadSlots: [],
-            demoSettingSlots: [],
+            selectedUploadProfiles: [],
+            demoSettingProfiles: [],
             demoSettingSelected: {},
             demoSettingSelectedText: {},
             demoSettings: [],
@@ -48,41 +48,41 @@ class TabSlots extends Component {
         })
     }
 
-    /** shows the result of a function which changed the list of slots */
+    /** shows the result of a function which changed the list of profiles */
     showResult(error, state) {
         this.setState(Object.assign({
-            slots: ATDevice.getSlots(),
+            profiles: ATDevice.getProfiles(),
             error: error,
             message: ''
         }, error ? {} : state));
     }
 
-    async createSlot() {
-        let error = await ATDevice.createSlot(this.state.newSlotName);
-        this.showResult(error, { newSlotName: '' });
+    async createProfile() {
+        let error = await ATDevice.createProfile(this.state.newProfileName);
+        this.showResult(error, { newProfileName: '' });
     }
 
-    async deleteSlot(slot) {
-        let confirmMessage = L.translate('Do you really want to delete the slot "{?}"? // Möchten Sie den Slot "{?}" wirklich löschen?', slot);
+    async deleteProfile(profile) {
+        let confirmMessage = L.translate('Do you really want to delete the profile "{?}"? // Möchten Sie das Profil "{?}" wirklich löschen?', profile);
         if (!window.confirm(confirmMessage)) {
             return;
         }
-        this.showResult(await ATDevice.deleteSlot(slot));
+        this.showResult(await ATDevice.deleteProfile(profile));
     };
 
-    async moveSlot(slot, offset) {
-        let error = await ATDevice.moveSlot(slot, offset);
-        let position = ATDevice.getSlots().indexOf(slot) + 1;
-        this.showResult(error, { message: L.translate('Slot "{?}" is now at position {?}. // Slot "{?}" ist jetzt an Position {?}.', slot, position) });
-        setTimeout(() => { // keep the focus at the moved slot in order to be able to move it several times
-            let buttons = [offset < 0 ? 'moveUp' : 'moveDown', offset < 0 ? 'moveDown' : 'moveUp'].map(id => document.getElementById(id + slot));
+    async moveProfile(profile, offset) {
+        let error = await ATDevice.moveProfile(profile, offset);
+        let position = ATDevice.getProfiles().indexOf(profile) + 1;
+        this.showResult(error, { message: L.translate('Profile "{?}" is now at position {?}. // Profil "{?}" ist jetzt an Position {?}.', profile, position) });
+        setTimeout(() => { // keep the focus at the moved profile in order to be able to move it several times
+            let buttons = [offset < 0 ? 'moveUp' : 'moveDown', offset < 0 ? 'moveDown' : 'moveUp'].map(id => document.getElementById(id + profile));
             let button = buttons.filter(b => b && !b.disabled)[0];
             if (button) button.focus();
         });
     }
 
-    startRenaming(slot) {
-        this.setState({ renamedSlot: slot, renamedSlotName: slot, error: '', message: '' });
+    startRenaming(profile) {
+        this.setState({ renamedProfile: profile, renamedProfileName: profile, error: '', message: '' });
         setTimeout(() => {
             let input = document.getElementById('renameInput');
             if (input) input.select();
@@ -91,17 +91,17 @@ class TabSlots extends Component {
 
     async finishRenaming(event) {
         event.preventDefault();
-        let slot = this.state.renamedSlot;
-        let name = this.state.renamedSlotName.trim();
-        let error = ATDevice.checkSlotName(name, slot) || await ATDevice.renameSlot(slot, name);
+        let profile = this.state.renamedProfile;
+        let name = this.state.renamedProfileName.trim();
+        let error = ATDevice.checkProfileName(name, profile) || await ATDevice.renameProfile(profile, name);
         this.showResult(error);
         if (!error) this.stopRenaming(name);
     }
 
-    stopRenaming(slot) {
-        this.setState({ renamedSlot: null, error: '' });
+    stopRenaming(profile) {
+        this.setState({ renamedProfile: null, error: '' });
         setTimeout(() => {
-            let button = document.getElementById('rename' + slot);
+            let button = document.getElementById('rename' + profile);
             if (button) button.focus();
         });
     }
@@ -110,85 +110,85 @@ class TabSlots extends Component {
         let thiz = this;
         if (!target.files[0]) {
             return thiz.setState({
-                uploadedSlots: [],
-                selectedUploadSlots: [],
+                uploadedProfiles: [],
+                selectedUploadProfiles: [],
                 selectedFile: ''
             })
         }
         let reader = new FileReader();
         reader.readAsText(target.files[0]);
         reader.onloadend = function (e) {
-            let parsedSlots = ATDevice.parseConfig(e.target.result);
-            let validConfig = parsedSlots.length > 0;
-            validConfig = validConfig && Object.keys(parsedSlots[0].config).length > Object.keys(C.DEFAULT_TIMES).length;
-            let usedNames = ATDevice.getSlots();
-            parsedSlots.forEach(slot => { //prevent duplicated names
-                slot.dedupedName = ATDevice.getFreeSlotName(slot.name, usedNames);
-                usedNames.push(slot.dedupedName);
+            let parsedProfiles = ATDevice.parseConfig(e.target.result);
+            let validConfig = parsedProfiles.length > 0;
+            validConfig = validConfig && Object.keys(parsedProfiles[0].config).length > Object.keys(C.DEFAULT_TIMES).length;
+            let usedNames = ATDevice.getProfiles();
+            parsedProfiles.forEach(profile => { //prevent duplicated names
+                profile.dedupedName = ATDevice.getFreeProfileName(profile.name, usedNames);
+                usedNames.push(profile.dedupedName);
             })
             thiz.setState({
-                uploadedSlots: parsedSlots,
+                uploadedProfiles: parsedProfiles,
                 selectedFile: target.files[0].name,
                 selectedFileValid: validConfig
             })
         };
     }
 
-    async uploadSlots() {
-        let slots = this.state.selectedUploadSlots.slice(0, C.MAX_NUMBER_SLOTS - this.state.slots.length);
+    async uploadProfiles() {
+        let profiles = this.state.selectedUploadProfiles.slice(0, C.MAX_NUMBER_PROFILES - this.state.profiles.length);
         this.setState({
             uploading: true
         })
-        let error = await ATDevice.uploadSlots(slots.map(slot => Object.assign({}, slot, { name: slot.dedupedName })), (progress) => {
+        let error = await ATDevice.uploadProfiles(profiles.map(profile => Object.assign({}, profile, { name: profile.dedupedName })), (progress) => {
             this.setState({ uploadProgress: progress })
         });
         this.showResult(error);
         this.resetUploadFile();
     };
 
-    /** deletes all slots of the device and uploads new ones */
-    async replaceAllSlots(slots) {
-        ATDevice.deleteAllSlots();
-        let error = await ATDevice.uploadSlots(slots.slice(0, C.MAX_NUMBER_SLOTS), (progress) => {
+    /** deletes all profiles of the device and uploads new ones */
+    async replaceAllProfiles(profiles) {
+        ATDevice.deleteAllProfiles();
+        let error = await ATDevice.uploadProfiles(profiles.slice(0, C.MAX_NUMBER_PROFILES), (progress) => {
             this.setState({ uploadProgress: progress })
         });
-        if (slots.length > C.MAX_NUMBER_SLOTS && !error) {
-            error = L.translate('Only the first {?} slots were uploaded. // Es wurden nur die ersten {?} Slots hochgeladen.', C.MAX_NUMBER_SLOTS);
+        if (profiles.length > C.MAX_NUMBER_PROFILES && !error) {
+            error = L.translate('Only the first {?} profiles were uploaded. // Es wurden nur die ersten {?} Profile hochgeladen.', C.MAX_NUMBER_PROFILES);
         }
         this.showResult(error);
     }
 
-    async uploadAllSlots() {
-        let confirmMsg = L.translate('Do you want to upload and replace all slots from file "{?}"? This will delete all existing slots on the device. // Möchten Sie alle Slots aus der Datei "{?}" hochladen und ersetzen? Dadurch werden alle bestehenden Slots gelöscht.', this.state.selectedFile);
+    async uploadAllProfiles() {
+        let confirmMsg = L.translate('Do you want to upload and replace all profiles from file "{?}"? This will delete all existing profiles on the device. // Möchten Sie alle Profile aus der Datei "{?}" hochladen und ersetzen? Dadurch werden alle bestehenden Profile gelöscht.', this.state.selectedFile);
         if (!confirm(confirmMsg)) {
             return;
         }
-        await this.replaceAllSlots(this.state.uploadedSlots);
+        await this.replaceAllProfiles(this.state.uploadedProfiles);
         this.resetUploadFile();
     }
 
     resetUploadFile() {
         this.setState({
-            slots: ATDevice.getSlots(),
-            selectedUploadSlots: [],
-            uploadedSlots: [],
+            profiles: ATDevice.getProfiles(),
+            selectedUploadProfiles: [],
+            uploadedProfiles: [],
             uploading: false,
             selectedFile: '',
             selectedFileValid: undefined,
             showAdvancedUpload: false
         });
-        L('#fileInputSlotUpload').value = null;
+        L('#fileInputProfileUpload').value = null;
     }
 
-    downloadSlot(slot) {
+    downloadProfile(profile) {
         let datestr = new Date().toISOString().substr(0, 10);
-        L.downloadasTextFile(`${C.CURRENT_DEVICE}-slot-${slot}-${datestr}.set`, ATDevice.getSlotConfigText(slot));
+        L.downloadasTextFile(`${C.CURRENT_DEVICE}-profile-${profile}-${datestr}.set`, ATDevice.getProfileConfigText(profile));
     };
 
-    downloadAllSlots() {
+    downloadAllProfiles() {
         let configstr = "";
-        ATDevice.getSlots().forEach(function (item) {
-            configstr = configstr + ATDevice.getSlotConfigText(item) + "\n";
+        ATDevice.getProfiles().forEach(function (item) {
+            configstr = configstr + ATDevice.getProfileConfigText(item) + "\n";
         });
         let d = new Date();
         let datestr = new Date().toISOString().substr(0, 10);
@@ -304,21 +304,21 @@ class TabSlots extends Component {
         });
     }
 
-    uploadCheckboxChanged(slot, selected) {
-        let currentList = this.state.selectedUploadSlots;
+    uploadCheckboxChanged(profile, selected) {
+        let currentList = this.state.selectedUploadProfiles;
         if (selected) {
-            currentList.push(slot);
+            currentList.push(profile);
         } else {
-            currentList = currentList.filter(elem => elem !== slot);
+            currentList = currentList.filter(elem => elem !== profile);
         }
         this.setState({
-            selectedUploadSlots: [...new Set(currentList)]
+            selectedUploadProfiles: [...new Set(currentList)]
         });
     }
 
-    async colorChanged(slot, event) {
+    async colorChanged(profile, event) {
         let colorValue = event.target.value.replace('#', '0x');
-        await ATDevice.setConfigForSlot(C.AT_CMD_SET_COLOR, colorValue, slot, 500);
+        await ATDevice.setConfigForProfile(C.AT_CMD_SET_COLOR, colorValue, profile, 500);
         this.forceUpdate();
     }
 
@@ -326,9 +326,9 @@ class TabSlots extends Component {
         let setting = this.state.demoSettings.filter(s => s.sha === settingSha)[0]; // [0], meaning that the first element that fits that description will be chosen.
         let settingText = this.state.demoSettings.filter(s => L.equalIgnoreCase(setting.name.replace('.set', ''), s.name.replace('.md', '')))[0]; // equalIgnoreCase = Compares two strings in which the cases (lower case, upper case) are ignored. '' is here, so that only the extact part of the word, that is being searched for is being looked for.
         L.HTTPRequest(setting.download_url, 'GET', 'text').then(result => {
-            let parsedSlots = ATDevice.parseConfig(result);
+            let parsedProfiles = ATDevice.parseConfig(result);
             this.setState({
-                demoSettingSlots: parsedSlots,
+                demoSettingProfiles: parsedProfiles,
                 demoSettingSelected: setting,
                 demoSettingSelectedText: settingText || {}
             });
@@ -336,56 +336,56 @@ class TabSlots extends Component {
     }
 
     async applyDemoSettings() {
-        let confirmMsg = L.translate('Do you want to apply demo setting "{?}"? This will delete all existing slots on the device. // Möchten Sie die Voreinstellung "{?}" anwenden? Dadurch werden alle bestehenden Slots gelöscht.', this.state.demoSettingSelected.name);
+        let confirmMsg = L.translate('Do you want to apply demo setting "{?}"? This will delete all existing profiles on the device. // Möchten Sie die Voreinstellung "{?}" anwenden? Dadurch werden alle bestehenden Profile gelöscht.', this.state.demoSettingSelected.name);
         if (!confirm(confirmMsg)) {
             return;
         }
-        await this.replaceAllSlots(this.state.demoSettingSlots);
+        await this.replaceAllProfiles(this.state.demoSettingProfiles);
     }
 
-    async toggleConnectionMode(slot) {
-        let currentMode = ATDevice.getConfig(C.AT_CMD_DEVICE_MODE, slot);
+    async toggleConnectionMode(profile) {
+        let currentMode = ATDevice.getConfig(C.AT_CMD_DEVICE_MODE, profile);
         let newMode = currentMode === C.DEVICE_MODE_USB ? C.DEVICE_MODE_BT : C.DEVICE_MODE_USB;
-        await ATDevice.setConfigForSlot(C.AT_CMD_DEVICE_MODE, newMode, slot);
+        await ATDevice.setConfigForProfile(C.AT_CMD_DEVICE_MODE, newMode, profile);
         this.forceUpdate();
         window.dispatchEvent(new CustomEvent(C.EVENT_REFRESH_MAIN));
     }
 
-    renderEditButtons(slot, index, disabled) {
+    renderEditButtons(profile, index, disabled) {
         let button = (id, icon, title, fn, isDisabled) => html`
-            <button id="${id + slot}" onclick="${fn}" disabled="${disabled || isDisabled}" class="p-1 p-md-0 mx-2 mb-0" title="${disabled ? this.getDeactivatedText() : title}">
+            <button id="${id + profile}" onclick="${fn}" disabled="${disabled || isDisabled}" class="p-1 p-md-0 mx-2 mb-0" title="${disabled ? this.getDeactivatedText() : title}">
                 <${FaIcon} icon="${icon}"/>
             </button>`;
         return html`
-            ${button('moveUp', 'fas arrow-up', L.translate('Move slot "{?}" up // Slot "{?}" nach oben verschieben', slot), () => this.moveSlot(slot, -1), index === 0)}
-            ${button('moveDown', 'fas arrow-down', L.translate('Move slot "{?}" down // Slot "{?}" nach unten verschieben', slot), () => this.moveSlot(slot, 1), index === this.state.slots.length - 1)}
-            ${button('rename', 'fas pencil-alt', L.translate('Rename slot "{?}" // Slot "{?}" umbenennen', slot), () => this.startRenaming(slot))}`;
+            ${button('moveUp', 'fas arrow-up', L.translate('Move profile "{?}" up // Profil "{?}" nach oben verschieben', profile), () => this.moveProfile(profile, -1), index === 0)}
+            ${button('moveDown', 'fas arrow-down', L.translate('Move profile "{?}" down // Profil "{?}" nach unten verschieben', profile), () => this.moveProfile(profile, 1), index === this.state.profiles.length - 1)}
+            ${button('rename', 'fas pencil-alt', L.translate('Rename profile "{?}" // Profil "{?}" umbenennen', profile), () => this.startRenaming(profile))}`;
     }
 
-    renderRenameForm(slot) {
+    renderRenameForm(profile) {
         return html`
-            <form class="d-flex align-items-center mb-0" style="flex: 1; min-width: 0" onsubmit="${(event) => this.finishRenaming(event)}" onkeydown="${(event) => { if (event.key === 'Escape') this.stopRenaming(slot); }}">
-                <input id="renameInput" class="mb-0 px-1" style="min-width: 0; width: 0; flex: 1; height: 2.4em" type="text" autocomplete="off" maxlength="${C.MAX_LENGTH_SLOTNAME}" value="${this.state.renamedSlotName}"
-                    aria-label="${L.translate('New name for slot "{?}" // Neuer Name für Slot "{?}"', slot)}" oninput="${(event) => this.setState({ renamedSlotName: event.target.value })}"/>
+            <form class="d-flex align-items-center mb-0" style="flex: 1; min-width: 0" onsubmit="${(event) => this.finishRenaming(event)}" onkeydown="${(event) => { if (event.key === 'Escape') this.stopRenaming(profile); }}">
+                <input id="renameInput" class="mb-0 px-1" style="min-width: 0; width: 0; flex: 1; height: 2.4em" type="text" autocomplete="off" maxlength="${C.MAX_LENGTH_PROFILENAME}" value="${this.state.renamedProfileName}"
+                    aria-label="${L.translate('New name for profile "{?}" // Neuer Name für Profil "{?}"', profile)}" oninput="${(event) => this.setState({ renamedProfileName: event.target.value })}"/>
                 <button type="submit" class="p-1 p-md-0 ml-1 mb-0" title="${L.translate('Save name // Namen speichern')}"><${FaIcon} icon="fas check"/></button>
-                <button type="button" class="p-1 p-md-0 ml-1 mb-0" onclick="${() => this.stopRenaming(slot)}" title="${L.translate('Cancel // Abbrechen')}"><${FaIcon} icon="fas times"/></button>
+                <button type="button" class="p-1 p-md-0 ml-1 mb-0" onclick="${() => this.stopRenaming(profile)}" title="${L.translate('Cancel // Abbrechen')}"><${FaIcon} icon="fas times"/></button>
             </form>`;
     }
 
     getDeactivatedText() {
-        return L.translate('Deactivated in Slot-Test-Modus // Deaktiviert im Slot-Test-Modus');
+        return L.translate('Deactivated in profile test mode // Deaktiviert im Profil-Testmodus');
     }
 
     render() {
         let state = this.state;
-        let slots = state.slots;
-        let maxSlotsReached = this.state.slots.length >= C.MAX_NUMBER_SLOTS;
-        let isSlotTestMode = ATDevice.isSlotTestMode();
+        let profiles = state.profiles;
+        let maxProfilesReached = this.state.profiles.length >= C.MAX_NUMBER_PROFILES;
+        let isProfileTestMode = ATDevice.isProfileTestMode();
         let audioAvailable = C.CURRENT_DEVICE === 'FABI' ? true : false;  // TBD: dynamically read this property from device!
 
         return html`
-            <h2>${L.translate('Slot configuration // Slot-Konfiguration')}</h2>
-            <div class="container-fluid px-0 tab-slots">
+            <h2>${L.translate('Profile configuration // Profil-Konfiguration')}</h2>
+            <div class="container-fluid px-0 tab-profiles">
                 ${this.state.showWaitingPopup ? html`
                 <div class="popup-overlay">
                     <div class="popup-content">
@@ -395,7 +395,7 @@ class TabSlots extends Component {
                 </div>
                 ` : ''}
             
-                <h3>${L.translate('Current slots // Aktuelle slots')}</h3>
+                <h3>${L.translate('Current profiles // Aktuelle Profile')}</h3>
                 <div class="row table d-none d-md-block">
                     <div class="col-sm-12 col-lg-10">
                         <div class="row d-flex align-items-center" style="font-style: italic">
@@ -416,33 +416,33 @@ class TabSlots extends Component {
                 </div>
                 <div class="row mb-2 table">
                     <ol class="col-md-12 col-lg-10">
-                        ${slots.map((slot, index) => html`
-                            <li key="${slot}" class="p-2" style="${ATDevice.getCurrentSlot() === slot ? 'background-color: #cdf8d0' : index % 2 === 0 ? 'background-color: whitesmoke' : ''}; border: 1px solid lightgray;">
+                        ${profiles.map((profile, index) => html`
+                            <li key="${profile}" class="p-2" style="${ATDevice.getCurrentProfile() === profile ? 'background-color: #cdf8d0' : index % 2 === 0 ? 'background-color: whitesmoke' : ''}; border: 1px solid lightgray;">
                                 <div class="row d-flex align-items-center">
                                     <div class="col-12 col-md-3 d-flex mb-4 mb-md-0">
-                                        <span class="d-md-none col-5 col-sm-4 font-weight-bold">${L.translate('Slot: // Slot:')}</span>
-                                        <span class="sr-only">${L.translate('Slot: // Slot:')}</span>
-                                        ${state.renamedSlot === slot ? this.renderRenameForm(slot) : html`
-                                        <span style="${slot === ATDevice.getCurrentSlot() ? 'font-weight: bold' : ''}">
+                                        <span class="d-md-none col-5 col-sm-4 font-weight-bold">${L.translate('Profile: // Profil:')}</span>
+                                        <span class="sr-only">${L.translate('Profile: // Profil:')}</span>
+                                        ${state.renamedProfile === profile ? this.renderRenameForm(profile) : html`
+                                        <span style="${profile === ATDevice.getCurrentProfile() ? 'font-weight: bold' : ''}">
                                             <span style="font-weight: normal">${index + 1}. </span>
-                                            <a class="${slot !== ATDevice.getCurrentSlot() ? '' : 'd-none'}" href="javascript:" onclick="${() => { ATDevice.setSlot(slot) }}" title="${L.translate('Activate slot "{?}" // Slot "{?}" aktivieren', slot)}">${slot}</a>
-                                            <span class="${slot === ATDevice.getCurrentSlot() ? '' : 'd-none'}">${slot}</span><span> </span>
-                                            <em style="font-weight: normal" class="${slot === ATDevice.getCurrentSlot() ? '' : 'd-none'}">${L.translate('(active) // (aktiv)')}</em>
+                                            <a class="${profile !== ATDevice.getCurrentProfile() ? '' : 'd-none'}" href="javascript:" onclick="${() => { ATDevice.setProfile(profile) }}" title="${L.translate('Activate profile "{?}" // Profil "{?}" aktivieren', profile)}">${profile}</a>
+                                            <span class="${profile === ATDevice.getCurrentProfile() ? '' : 'd-none'}">${profile}</span><span> </span>
+                                            <em style="font-weight: normal" class="${profile === ATDevice.getCurrentProfile() ? '' : 'd-none'}">${L.translate('(active) // (aktiv)')}</em>
                                         </span>`}
                                     </div>
                                     <div class="col-12 col-md-2 mb-2 mb-md-0 d-flex">
                                         <span class="d-md-none col-5 col-sm-4">${L.translate('Color: // Farbe:')}</span>
-                                        <input id="colorinput${slot}" class="p-0 mb-0" type="color" oninput="${(event) => this.colorChanged(slot, event)}" value="${ATDevice.getConfig(C.AT_CMD_SET_COLOR, slot).replace('0x', '#')}"/>
+                                        <input id="colorinput${profile}" class="p-0 mb-0" type="color" oninput="${(event) => this.colorChanged(profile, event)}" value="${ATDevice.getConfig(C.AT_CMD_SET_COLOR, profile).replace('0x', '#')}"/>
                                     </div>
                                     <div class="col-12 col-md-2 d-flex mb-2 mb-md-0">
                                         <span class="d-md-none col-5 col-sm-4">${L.translate('Connection: // Verbindung:')}</span>
                                         <div>
-                                            <button onclick="${() => this.toggleConnectionMode(slot)}" class="p-1 p-md-0 mr-2 mb-0" title="${L.translate('Change connection mode // Verbindungsmodus ändern')}">
+                                            <button onclick="${() => this.toggleConnectionMode(profile)}" class="p-1 p-md-0 mr-2 mb-0" title="${L.translate('Change connection mode // Verbindungsmodus ändern')}">
                                                 ${html`<${FaIcon} icon="fas arrows-alt-h"/>`}
                                                 <span class="d-none d-md-inline">${L.translate('')}</span>
                                             </button>
-                                            <span class="${ATDevice.getConfig(C.AT_CMD_DEVICE_MODE, slot) === C.DEVICE_MODE_USB ? 'd-inline-flex' : 'd-none'}">USB</span>
-                                            <span class="${[C.DEVICE_MODE_BT, C.DEVICE_MODE_USB_BT].includes(ATDevice.getConfig(C.AT_CMD_DEVICE_MODE, slot)) ? 'd-inline-flex' : 'd-none'}" title="${L.translate('Slot uses Bluetooth // Slot verwendet Bluetooth')}">
+                                            <span class="${ATDevice.getConfig(C.AT_CMD_DEVICE_MODE, profile) === C.DEVICE_MODE_USB ? 'd-inline-flex' : 'd-none'}">USB</span>
+                                            <span class="${[C.DEVICE_MODE_BT, C.DEVICE_MODE_USB_BT].includes(ATDevice.getConfig(C.AT_CMD_DEVICE_MODE, profile)) ? 'd-inline-flex' : 'd-none'}" title="${L.translate('Profile uses Bluetooth // Profil verwendet Bluetooth')}">
                                                 BT <img class="mx-2" width="15" src="img/bt.svg"/>
                                             </span>
                                         </div>
@@ -450,11 +450,11 @@ class TabSlots extends Component {
                                     <div class="col-12 col-md-5 d-flex mb-2 mb-md-0">
                                         <span class="d-md-none col-5 col-sm-4">${L.translate('Actions: // Aktionen:')}</span>
                                         <div>
-                                            ${ATDevice.canEditSlotList() ? this.renderEditButtons(slot, index, isSlotTestMode) : ''}
-                                            <button onclick="${() => this.deleteSlot(slot)}" disabled="${isSlotTestMode}" class="p-1 p-md-0 mx-2 mb-0" title="${isSlotTestMode ? this.getDeactivatedText() : L.translate('Delete slot // Slot löschen')}">
+                                            ${ATDevice.canEditProfileList() ? this.renderEditButtons(profile, index, isProfileTestMode) : ''}
+                                            <button onclick="${() => this.deleteProfile(profile)}" disabled="${isProfileTestMode}" class="p-1 p-md-0 mx-2 mb-0" title="${isProfileTestMode ? this.getDeactivatedText() : L.translate('Delete profile // Profil löschen')}">
                                                 ${html`<${FaIcon} icon="fas trash-alt"/>`}
                                             </button>
-                                            <button onclick="${() => this.downloadSlot(slot)}" class="p-1 p-md-0 mx-2 mb-0" title="${L.translate('Download slot // Slot herunterladen')}">
+                                            <button onclick="${() => this.downloadProfile(profile)}" class="p-1 p-md-0 mx-2 mb-0" title="${L.translate('Download profile // Profil herunterladen')}">
                                                 ${html`<${FaIcon} icon="fas download"/>`}
                                             </button>
                                         </div>
@@ -468,26 +468,26 @@ class TabSlots extends Component {
             
                 <div class="row mt-4">
                     <div class="col-12">
-                        <label for="newSlotLabel">${L.translate('Create new slot // Neuen Slot anlegen')}</label>
+                        <label for="newProfileLabel">${L.translate('Create new profile // Neues Profil anlegen')}</label>
                     </div>
                 </div>
                 
                 <div class="row">
                     <div class="col-sm-6 col-lg-5">
-                        <input disabled="${maxSlotsReached}" id="newSlotLabel" class="col-12" value="${state.newSlotName}" oninput="${(event) => this.setState({ newSlotName: event.target.value })}" type="text" 
-                               placeholder="${!maxSlotsReached ? L.translate('insert name for new slot // Namen für neuen Slot eingeben') : L.translate('Storage full, no space for more slots. // Speicher voll, kein Platz für weitere Slots.')}" maxlength="${C.MAX_LENGTH_SLOTNAME}"/>
+                        <input disabled="${maxProfilesReached}" id="newProfileLabel" class="col-12" value="${state.newProfileName}" oninput="${(event) => this.setState({ newProfileName: event.target.value })}" type="text" 
+                               placeholder="${!maxProfilesReached ? L.translate('insert name for new profile // Namen für neues Profil eingeben') : L.translate('Storage full, no space for more profiles. // Speicher voll, kein Platz für weitere Profile.')}" maxlength="${C.MAX_LENGTH_PROFILENAME}"/>
                     </div>
                     <div class="col-sm-6 col-lg-5">
-                        <button disabled="${!!ATDevice.checkSlotName(state.newSlotName) || maxSlotsReached}" onclick="${() => this.createSlot()}">
+                        <button disabled="${!!ATDevice.checkProfileName(state.newProfileName) || maxProfilesReached}" onclick="${() => this.createProfile()}">
                             ${html`<${FaIcon} icon="fas plus-circle"/>`}
-                            <span>${L.translate('Create Slot // Slot anlegen')}</span>
+                            <span>${L.translate('Create Profile // Profil anlegen')}</span>
                         </button>
                     </div>
                 </div>
 
                 <div class=${`row mt-4${ATDevice.hasFeature('audio') ? '' : ' d-none'}`}>
                     <div class="col-12">
-                        <label for="newSlotLabel">${L.translate('Create voice message for active slot // Sprachausgabe für aktuellen Slot erzeugen')}</label>
+                        <label for="newProfileLabel">${L.translate('Create voice message for active profile // Sprachausgabe für aktuelles Profil erzeugen')}</label>
                     </div>
                 </div>
                 
@@ -523,16 +523,16 @@ class TabSlots extends Component {
                     <span>${L.translate('An API key is needed for generating voice messages, see the instructions in the file "webgui/secrets.template.txt". // Für das Erzeugen von Sprachausgaben wird ein API-Schlüssel benötigt, siehe Anleitung in der Datei "webgui/secrets.template.txt".')}</span>
                 </div>
 
-                <h2 class="mt-5">${L.translate('Upload slots to device // Slots auf Gerät hochladen')}</h2>
-                <h3 class="mt-3">${L.translate('Upload slots from file // Slots aus Datei hochladen')}</h3>
+                <h2 class="mt-5">${L.translate('Upload profiles to device // Profile auf Gerät hochladen')}</h2>
+                <h3 class="mt-3">${L.translate('Upload profiles from file // Profile aus Datei hochladen')}</h3>
                 <div class="row mt-4">
                     <div class="col-sm-6 col-lg-5">
-                        <label for="fileInputSlotUpload" class="button ${isSlotTestMode ? 'disabled' : ''}" title="${isSlotTestMode ? this.getDeactivatedText() : ''}">${html`<${FaIcon} icon="fas file"/>`} ${L.translate('Select file // Datei auswählen')}</label>
-                        <input class="sr-only" disabled="${isSlotTestMode}" type=file id="fileInputSlotUpload" accept=".set" onchange="${(event) => this.fileUploadChanged(event.target)}"/>
+                        <label for="fileInputProfileUpload" class="button ${isProfileTestMode ? 'disabled' : ''}" title="${isProfileTestMode ? this.getDeactivatedText() : ''}">${html`<${FaIcon} icon="fas file"/>`} ${L.translate('Select file // Datei auswählen')}</label>
+                        <input class="sr-only" disabled="${isProfileTestMode}" type=file id="fileInputProfileUpload" accept=".set" onchange="${(event) => this.fileUploadChanged(event.target)}"/>
                     </div>
                     <div class="col-sm-6 col-lg-5">
                         <span>${L.translate('Selected file: // Gewählte Datei:')}</span> <span>${this.state.selectedFile || L.translate('(none) // (keine)')}</span><br/>
-                        <span class="${this.state.selectedFile ? '' : 'd-none'}">${this.state.uploadedSlots.length} Slots: ${JSON.stringify(this.state.uploadedSlots.map(slot => slot.name)).replaceAll(',', ', ')}</span>
+                        <span class="${this.state.selectedFile ? '' : 'd-none'}">${this.state.uploadedProfiles.length} ${L.translate('Profiles: // Profile:')} ${JSON.stringify(this.state.uploadedProfiles.map(profile => profile.name)).replaceAll(',', ', ')}</span>
                     </div>
                     <div class="col-sm-6 col-lg-5 ${state.selectedFile && !state.selectedFileValid ? '' : 'd-none'}">
                         <span style="color: darkred">${L.translate('Selected file does not contain valid config for {?}! // Gewählte Datei beinhaltet keine gültige Konfiguration für {?}!', C.CURRENT_DEVICE)}</span>
@@ -540,17 +540,17 @@ class TabSlots extends Component {
                 </div>
                 <div class="row mt-3 ${!state.selectedFileValid ? 'd-none' : ''}">
                     <div class="col-sm-6 col-lg-5">
-                        ${html`<${ActionButton} onclick="${() => this.uploadAllSlots()}"
-                                            label="Upload and replace all Slots // Alle Slots hochladen und ersetzen"
-                                            disabled="${state.uploadedSlots.length === 0}"
-                                            progressLabel="${L.translate('Uploading slots {?}% ... // Slots hochladen {?}% ...', state.uploadProgress)}" faIcon="fas upload"/>`}
+                        ${html`<${ActionButton} onclick="${() => this.uploadAllProfiles()}"
+                                            label="Upload and replace all Profiles // Alle Profile hochladen und ersetzen"
+                                            disabled="${state.uploadedProfiles.length === 0}"
+                                            progressLabel="${L.translate('Uploading profiles {?}% ... // Profile hochladen {?}% ...', state.uploadProgress)}" faIcon="fas upload"/>`}
                     </div>
                 </div>
-                <div class="row mt-3 ${!state.selectedFileValid || maxSlotsReached ? 'd-none' : ''}">
+                <div class="row mt-3 ${!state.selectedFileValid || maxProfilesReached ? 'd-none' : ''}">
                     <div class="col-12">
                         <a href="javascript:;" onclick="${() => { this.setState({ showAdvancedUpload: !state.showAdvancedUpload }) }}">
-                            <span class="${!state.showAdvancedUpload ? '' : 'd-none'}">${L.translate("Show advanced options to upload single slots // Zeige erweiterte Optionen zum Hochladen einzelner Slots")}</span>
-                            <span class="${state.showAdvancedUpload ? '' : 'd-none'}">${L.translate("Hide advanced options to upload single slots // Verstecke erweiterte Optionen zum Hochladen einzelner Slots")}</span>
+                            <span class="${!state.showAdvancedUpload ? '' : 'd-none'}">${L.translate("Show advanced options to upload single profiles // Zeige erweiterte Optionen zum Hochladen einzelner Profile")}</span>
+                            <span class="${state.showAdvancedUpload ? '' : 'd-none'}">${L.translate("Hide advanced options to upload single profiles // Verstecke erweiterte Optionen zum Hochladen einzelner Profile")}</span>
                         </a>
                     </div>
                 </div>
@@ -558,30 +558,30 @@ class TabSlots extends Component {
                 <div class="mt-3 ${!state.selectedFileValid || !state.showAdvancedUpload ? 'd-none' : ''}">
                     <div class="row">
                         <fieldset class="mt-3 col-12">
-                            <legend>${L.translate('Choose slots to upload // Wähle Slots zum Hochladen')}</legend>
-                            ${state.uploadedSlots.map(slot => {
-                                let disabled = !state.selectedUploadSlots.includes(slot) && state.selectedUploadSlots.length + state.slots.length >= C.MAX_NUMBER_SLOTS;
+                            <legend>${L.translate('Choose profiles to upload // Wähle Profile zum Hochladen')}</legend>
+                            ${state.uploadedProfiles.map(profile => {
+                                let disabled = !state.selectedUploadProfiles.includes(profile) && state.selectedUploadProfiles.length + state.profiles.length >= C.MAX_NUMBER_PROFILES;
                                 return html`
                                     <div>
-                                        <input disabled="${disabled}" id="${slot.dedupedName + 'checkbox'}"
+                                        <input disabled="${disabled}" id="${profile.dedupedName + 'checkbox'}"
                                                type="checkbox" class="mr-2"
-                                               onchange="${(event) => this.uploadCheckboxChanged(slot, event.target.checked)}"/>
-                                        <label for="${slot.dedupedName + 'checkbox'}">${'Slot "' + slot.dedupedName + '"'}</label>
+                                               onchange="${(event) => this.uploadCheckboxChanged(profile, event.target.checked)}"/>
+                                        <label for="${profile.dedupedName + 'checkbox'}">${L.translate('Profile "{?}" // Profil "{?}"', profile.dedupedName)}</label>
                                     </div>`
                             })}
                         </fieldset>
                     </div>
-                    <div class="row mb-5 ${state.selectedUploadSlots.length + state.slots.length >= C.MAX_NUMBER_SLOTS ? '' : 'd-none'}">
+                    <div class="row mb-5 ${state.selectedUploadProfiles.length + state.profiles.length >= C.MAX_NUMBER_PROFILES ? '' : 'd-none'}">
                         <div class="col-12">
                             ${html`<${FaIcon} icon="fas exclamation-triangle"/>`}
-                            <span>${L.translate("Maximum number of slots reached! // Maximale Anzahl an Slots erreicht!")}</span>
+                            <span>${L.translate("Maximum number of profiles reached! // Maximale Anzahl an Profilen erreicht!")}</span>
                         </div>
                     </div>
                     <div class="row">
                         <div class="col-sm-6 col-lg-5">
-                            <button disabled="${state.selectedUploadSlots.length === 0 || state.uploading}" onclick="${() => this.uploadSlots()}">
+                            <button disabled="${state.selectedUploadProfiles.length === 0 || state.uploading}" onclick="${() => this.uploadProfiles()}">
                                 ${html`<${FaIcon} icon="fas upload"/>`}
-                                ${state.uploading ? L.translate('Uploading slot(s) {?}% ... // Slot(s) hochladen {?}% ...', state.uploadProgress) : L.translate('Upload selected Slot(s) // Gewählte Slot(s) hochladen')}
+                                ${state.uploading ? L.translate('Uploading profile(s) {?}% ... // Profile hochladen {?}% ...', state.uploadProgress) : L.translate('Upload selected Profile(s) // Gewählte Profile hochladen')}
                             </button>
                         </div>
                     </div>
@@ -601,13 +601,13 @@ class TabSlots extends Component {
                                 ${state.demoSettings.filter(s => s.name.indexOf('.set') > -1).map(setting => html`<option value="${setting.sha}">${setting.name}</option>`)}
                             </select>
                         </div>
-                        <div class="col-sm-6 col-lg-5 mb-4 ${state.demoSettingSlots.length > 0 ? '' : 'd-none'}">
-                            <span>${state.demoSettingSlots.length} Slots: </span>
+                        <div class="col-sm-6 col-lg-5 mb-4 ${state.demoSettingProfiles.length > 0 ? '' : 'd-none'}">
+                            <span>${state.demoSettingProfiles.length} ${L.translate('Profiles: // Profile:')} </span>
                             <ol class="d-inline">
-                                ${state.demoSettingSlots.map((slot, index) => html`
+                                ${state.demoSettingProfiles.map((profile, index) => html`
                                 <li class="d-inline">
-                                    <span>${slot.name}</span>
-                                    <span class="${index < state.demoSettingSlots.length - 1 ? '' : 'd-none'}">, </span>
+                                    <span>${profile.name}</span>
+                                    <span class="${index < state.demoSettingProfiles.length - 1 ? '' : 'd-none'}">, </span>
                                 </li>
                             `)}
                             </ol>
@@ -625,9 +625,9 @@ class TabSlots extends Component {
                         <div class="col-sm-6 col-lg-5">
                             ${html`<${ActionButton} onclick="${() => this.applyDemoSettings()}"
                                             label="Apply settings preset // Demo-Einstellungen anwenden"
-                                            title="${isSlotTestMode ? this.getDeactivatedText() : ''}"
-                                            disabled="${state.demoSettingSlots.length === 0 || isSlotTestMode}"
-                                            progressLabel="${L.translate('Uploading slots {?}% ... // Slots hochladen {?}% ...', state.uploadProgress)}" faIcon="fas upload"/>`}
+                                            title="${isProfileTestMode ? this.getDeactivatedText() : ''}"
+                                            disabled="${state.demoSettingProfiles.length === 0 || isProfileTestMode}"
+                                            progressLabel="${L.translate('Uploading profiles {?}% ... // Profile hochladen {?}% ...', state.uploadProgress)}" faIcon="fas upload"/>`}
                         </div>
                     </div>
                 </div>
@@ -635,18 +635,18 @@ class TabSlots extends Component {
                 <h2 class="mt-5">${L.translate('Create backup // Sicherung erstellen')}</h2>
                 <div class="row mt-4">
                     <div class="col-sm-6 col-lg-5">
-                        <button onclick="${() => this.downloadAllSlots()}">
+                        <button onclick="${() => this.downloadAllProfiles()}">
                             ${html`<${FaIcon} icon="fas download"/>`}
-                            ${L.translate('Download all slots // Alle Slots herunterladen')}
+                            ${L.translate('Download all profiles // Alle Profile herunterladen')}
                         </button>
                     </div>
                 </div>
             </div>
-            ${TabSlots.style}`;
+            ${TabProfiles.style}`;
     }
 }
 
-TabSlots.style = html`<style>
+TabProfiles.style = html`<style>
     .small-button {
         display: inline-block;
         padding: 0 5px;
@@ -656,7 +656,7 @@ TabSlots.style = html`<style>
         margin: 0 !important;
     }
     
-    .tab-slots .table button {
+    .tab-profiles .table button {
         width: unset;
     }
 
@@ -701,10 +701,10 @@ TabSlots.style = html`<style>
     }
 </style>`;
 
-TabSlots.slotChangeHandler = function () {
-    if (TabSlots.instance) {
-        TabSlots.instance.setState({ slots: ATDevice.getSlots() });
+TabProfiles.profileChangeHandler = function () {
+    if (TabProfiles.instance) {
+        TabProfiles.instance.setState({ profiles: ATDevice.getProfiles() });
     }
 };
 
-export { TabSlots };
+export { TabProfiles };

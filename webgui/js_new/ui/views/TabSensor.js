@@ -31,7 +31,7 @@ class TabSensor extends Component {
         let values = (this.state.liveData.values || {})[source.id] || [];
         let active = this.state.liveData.inputs || [];
         return html`
-            <h2>${L.translate(source.label)} (Slot "${ATDevice.getCurrentSlot()}")</h2>
+            <h2>${L.translate(source.label)} (Profile "${ATDevice.getCurrentProfile()}")</h2>
             <p>${L.translate('Sensor: // Sensor:')} ${source.hw}</p>
             ${source.channels.map((channel, i) => {
                 let value = values[i] || 0;
@@ -54,9 +54,9 @@ class TabSensor extends Component {
                         oninput="${(value, constants) => this.valueChanged(value, constants)}" updateConstants="${['AT ' + param.cmd]}"/>
                 </div>`)}
             ${source.params.length === 0 ? '' : html`
-                <${ActionButton} onclick="${() => ATDevice.copyConfigToAllSlots(source.params.map(param => 'AT ' + param.cmd))}"
-                    label="Copy config to all slots // Konfiguration auf alle Slots anwenden"
-                    progressLabel="Applying to all slots... // Anwenden auf alle Slots..." faIcon="far clone"/>`}
+                <${ActionButton} onclick="${() => ATDevice.copyConfigToAllProfiles(source.params.map(param => 'AT ' + param.cmd))}"
+                    label="Copy config to all profiles // Konfiguration auf alle Profile anwenden"
+                    progressLabel="Applying to all profiles... // Anwenden auf alle Profile..." faIcon="far clone"/>`}
         `;
     }
 }
@@ -67,7 +67,7 @@ TabSensor.valueHandler = function (data) {
     }
 };
 
-TabSensor.slotChangeHandler = function () {
+TabSensor.profileChangeHandler = function () {
     if (TabSensor.instance) {
         TabSensor.instance.setState({});
     }

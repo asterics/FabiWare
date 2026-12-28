@@ -72,10 +72,10 @@ char moduleName[]=MODULE_NAME;   //   device name for ID string & BT-pairing
 #endif 
 
 /**
-   default values for empty configuration slot 
+   default values for empty configuration profile 
 */
-const struct SlotSettings defaultSlotSettings = {      // default slotSettings values, for type definition see FabiWare.h
-  "default",                        // initial slot name
+const struct ProfileSettings defaultProfileSettings = {      // default profileSettings values, for type definition see FabiWare.h
+  "default",                        // initial profile name
   1,                                // stickMode: Mouse cursor movement active
   40, 40, 20, 20, 50, 20,           // accx, accy, deadzone x, deadzone y, maxspeed, acceleration time
   400, 600, 3,                      // threshold sip, threshold puff, wheel step,
@@ -83,7 +83,7 @@ const struct SlotSettings defaultSlotSettings = {      // default slotSettings v
   0,                                // orientation
   1,                                // bt-mode 1: USB, 2: Bluetooth, 3: both (2 & 3 need BT support)
   2,                                // default sensorboard profile ID 2 (for FlipMouse sensorboard/NAU7802)
-  0x0000FF,                         // default slot color: blue
+  0x0000FF,                         // default profile color: blue
   "en_US",                          // en_US as default keyboard layout.
 };
 
@@ -113,11 +113,11 @@ struct CurrentState currentState {
   .currentBattPercent = -1, .MCPSTAT = 0,
   .usbConnected = false,
   .I2CButtonStates = 0,
-  .actSlot = 0, .useI2CasGPIO = false,
+  .actProfile = 0, .useI2CasGPIO = false,
   .goingToSleep = 0   
 };
 
-struct SlotSettings slotSettings;             // contains all slot settings
+struct ProfileSettings profileSettings;             // contains all profile settings
 uint8_t workingmem[WORKINGMEM_SIZE];          // working memory (command parser, IR-rec/play)
 
 /**
@@ -169,8 +169,8 @@ void setup() {
     delay(500); // no long delay, but we need some delay to startup the sensors
   #endif
 
-  // load default slot settings
-  memcpy(&slotSettings,&defaultSlotSettings,sizeof(struct SlotSettings));
+  // load default profile settings
+  memcpy(&profileSettings,&defaultProfileSettings,sizeof(struct ProfileSettings));
 
   // initialize other peripherals interface  
   initGPIO();
@@ -180,9 +180,9 @@ void setup() {
   initStorage();   // initialize storage if necessary
   initAudio();
 
-  // read last configuration slot from storage if possible, else try to loat first slot
-  if (!loadLastActiveSlot())
-    loadSlot(0, false);
+  // read last configuration profile from storage if possible, else try to loat first profile
+  if (!loadLastActiveProfile())
+    loadProfile(0, false);
 
   #ifndef FLIPMOUSE
     MouseBLE.begin(moduleName);
@@ -196,13 +196,13 @@ void setup() {
   // setBTName(moduleName);             // if BT-module installed: set advertising name 
   Mouse.begin();
   Joystick.begin();
-  setKeyboardLayout(slotSettings.kbdLayout); //load keyboard layout from slot
+  setKeyboardLayout(profileSettings.kbdLayout); //load keyboard layout from profile
 
   initDisplay();
   displayUpdate();
   makeTone(TONE_STARTUP,0);  // play startup melody!
   delay (200);       // wait a bit for the melody to finish
-  audioPlayback(0);  // announce first slot name message (if available)
+  audioPlayback(0);  // announce first profile name message (if available)
 
   #ifdef DEBUG_OUTPUT_FULL 
     DEBUG_OUT.print(moduleName); DEBUG_OUT.println(" ready !");
@@ -252,7 +252,7 @@ void loop() {
     mutex_exit(&(currentSensorDataCore1.sensorDataMutex));
 
     // apply rotation if needed
-    switch (slotSettings.ro) {
+    switch (profileSettings.ro) {
       int32_t tmp;
       case 90: tmp=currentState.xRaw;currentState.xRaw=-currentState.yRaw;currentState.yRaw=tmp;
               break;
@@ -263,7 +263,7 @@ void loop() {
     }
 
     calculateDirection(&currentState);            // calculate angular direction / force form x/y sensor data
-    applyDeadzone(&currentState, &slotSettings);  // calculate updated x/y/force values according to deadzone
+    applyDeadzone(&currentState, &profileSettings);  // calculate updated x/y/force values according to deadzone
     handleUserInteraction();                    // handle all mouse / joystick / button activities
 
     reportValues();   // send live data to serial
@@ -327,7 +327,7 @@ void setup1() {
 
   initSensors();
   if (getForceSensorType()==FORCE_NAU7802)
-    setSensorBoard(slotSettings.sb); // apply sensorboard settings
+    setSensorBoard(profileSettings.sb); // apply sensorboard settings
   currentSensorDataCore1.initDone = true;   // tell core0 which sensors are available
 
 }

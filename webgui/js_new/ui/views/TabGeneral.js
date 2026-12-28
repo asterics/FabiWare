@@ -29,7 +29,6 @@ class TabGeneral extends Component {
             sequenceTones: ATDevice.getConfig(C.AT_CMD_SEQUENCE_TONES) !== 0, // enabled by default
             newBtVersion: unknown,
             newBtVersionUrl: '',
-            mainUpgradeProgress: null,
             btUpgradeProgress: null,
             showFirmwareModal: false
         }
@@ -128,22 +127,15 @@ class TabGeneral extends Component {
     }
 
     resetConfig() {
-        let confirmMessage = L.translate('Do you really want to reset the device to the default configuration? All slots will be deleted. // Möchten Sie das Gerät wirklich auf die Standardeinstellungen zurücksetzen? Alle Slots werden gelöscht.');
+        let confirmMessage = L.translate('Do you really want to reset the device to the default configuration? All profiles will be deleted. // Möchten Sie das Gerät wirklich auf die Standardeinstellungen zurücksetzen? Alle Profile werden gelöscht.');
         if (!window.confirm(confirmMessage)) {
             return;
         }
-        ATDevice.restoreDefaultConfiguration().then(() => {
-            this.setState({
-                slots: ATDevice.getSlots(),
-                selectedSlot: ATDevice.getCurrentSlot()
-            });
-        });
+        ATDevice.restoreDefaultConfiguration();
     };
 
     render() {
-        let slots = ATDevice.getSlots();
         let state = this.state;
-        
 
         return html`
         
@@ -188,7 +180,7 @@ class TabGeneral extends Component {
                 </select>
             </div>
             <div class="col-12">
-                <small id="buzzer-mode-help">${L.translate('The tone height (and count) indicates the current slot. // Die Tonhöhe (und Anzahl) zeigt den aktuellen Slot an.')}</small>
+                <small id="buzzer-mode-help">${L.translate('The tone height (and count) indicates the current profile. // Die Tonhöhe (und Anzahl) zeigt das aktuelle Profil an.')}</small>
             </div>
             <div class="col-12 mt-3 mb-4">
                 <input id="sequenceTones" type="checkbox" class="mr-2" aria-describedby="sequence-tones-help" checked="${state.sequenceTones}" disabled="${state.buzzerMode + '' === '0'}"
@@ -212,23 +204,23 @@ class TabGeneral extends Component {
 
 
 
-        <h2>${L.translate('Slot test mode // Slot-Test Modus')}</h2>
+        <h2>${L.translate('Profile test mode // Profil-Testmodus')}</h2>
          <div class="row">
             <div class="col-12">
-                <input id="safeMode" type="checkbox" class="mr-2" onchange="${(event) => ATDevice.setSlotTestModeOptions({ enabled: event.target.checked })}" checked="${ATDevice.isSlotTestMode()}"/>
-                <label for="safeMode">${L.translate('Enable slot test mode // Slot-Test Modus aktivieren')}</label>
+                <input id="safeMode" type="checkbox" class="mr-2" onchange="${(event) => ATDevice.setProfileTestModeOptions({ enabled: event.target.checked })}" checked="${ATDevice.isProfileTestMode()}"/>
+                <label for="safeMode">${L.translate('Enable profile test mode // Profil-Testmodus aktivieren')}</label>
             </div>
         </div>
         <div class="row mt-4">
             <div class="col-sm-6 col-lg-5">
-                <${Slider} label="Countdown before Test [s] // Countdown vor Test [s]" oninput="${(value) => ATDevice.setSlotTestModeOptions({ countdownSeconds: parseInt(value) })}"
-                           min="1" max="120" value="${ATDevice.getSlotTestModeOptions().countdownSeconds}"/>
+                <${Slider} label="Countdown before Test [s] // Countdown vor Test [s]" oninput="${(value) => ATDevice.setProfileTestModeOptions({ countdownSeconds: parseInt(value) })}"
+                           min="1" max="120" value="${ATDevice.getProfileTestModeOptions().countdownSeconds}"/>
             </div>
         </div>
         <div class="row">
             <div class="col-sm-6 col-lg-5">
-                <${Slider} label="Test duration [s] // Test-Dauer [s]" oninput="${(value) => ATDevice.setSlotTestModeOptions({ testSeconds: parseInt(value) })}"
-                           min="1" max="600" value="${ATDevice.getSlotTestModeOptions().testSeconds}"/>
+                <${Slider} label="Test duration [s] // Test-Dauer [s]" oninput="${(value) => ATDevice.setProfileTestModeOptions({ testSeconds: parseInt(value) })}"
+                           min="1" max="600" value="${ATDevice.getProfileTestModeOptions().testSeconds}"/>
             </div>
         </div>
         
@@ -255,12 +247,11 @@ class TabGeneral extends Component {
             </div>
             <div class="row mt-3">
                 <div class="col-12 col-md-4">
-                    <button class="col-12" onclick="${() => this.updateFirmware()}" disabled="${this.state.mainUpgradeProgress}"> <!-- Once the button has been pressed, it will be deactivated. -->
-                        <span class="${this.state.mainUpgradeProgress ? 'd-none' : ''}"> 
+                    <button class="col-12" onclick="${() => this.updateFirmware()}">
+                        <span>
                             <span class="sr-only">${C.CURRENT_DEVICE}: </span>
                             ${L.isVersionNewer(this.state.mainVersion, this.state.newMainVersion) ? L.translate('Update device firmware // Geräte-Firmware aktualisieren') : L.translate('Overwrite device firmware // Geräte-Firmware überschreiben')}
                         </span>
-                        <span class="${this.state.mainUpgradeProgress ? '' : 'd-none'}"><span class="sr-only">${C.CURRENT_DEVICE}: </span>${L.translate('Updating... {?}% // Aktualisiere... {?}%', state.mainUpgradeProgress)}</span>
                     </button>   
                 </div>
             </div>

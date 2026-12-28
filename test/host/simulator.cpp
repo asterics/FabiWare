@@ -1,5 +1,5 @@
 /*
-  Runs the firmware logic (parser, commands, reports, slot storage, input sources, triggers) on a PC. Only the hardware drivers are replaced.
+  Runs the firmware logic (parser, commands, reports, profile storage, input sources, triggers) on a PC. Only the hardware drivers are replaced.
   Reads a script from stdin, writes the serial output of the device and all HID actions ("HID ...") to stdout.
 
   Script lines:
@@ -10,7 +10,7 @@
     !stick -30 100   raw values of the stick (x y)
     !tones           report the tones of the buzzer
     !wait 500        time passes (in milliseconds)
-    !reboot          restart, stored slots are kept
+    !reboot          restart, stored profiles are kept
     !file /p/f a|b   writes a file with the lines a and b to the file system of the device
     # comment
   Program argument "nosensors" simulates a device without sensors
@@ -39,9 +39,9 @@ alarm_pool_t *app_alarm_pool;
 uint8_t addonUpgrade;
 struct CurrentSensorDataCore1 currentSensorDataCore1;
 struct CurrentState currentState;
-struct SlotSettings slotSettings;
+struct ProfileSettings profileSettings;
 uint8_t workingmem[WORKINGMEM_SIZE];
-#include "defaults.inc"   // defaultSlotSettings and globalSettings, extracted from src/main.cpp by test/run.sh
+#include "defaults.inc"   // defaultProfileSettings and globalSettings, extracted from src/main.cpp by test/run.sh
 
 static bool sensors = true;
 
@@ -116,10 +116,10 @@ void pwm_set_enabled(uint32_t, bool on) {   // frequency, start time and duratio
 
 // --- main loop, see src/main.cpp ---
 static void boot() {
-  slotSettings = defaultSlotSettings;
+  profileSettings = defaultProfileSettings;
   loadDefaultTriggers();
   initStorage();
-  if (!loadLastActiveSlot()) loadSlot(0, false);
+  if (!loadLastActiveProfile()) loadProfile(0, false);
 }
 
 static int deadzone(int v, int dz) { return v > dz ? v - dz : (v < -dz ? v + dz : 0); }
@@ -134,8 +134,8 @@ static void loop() {
     currentState.xRaw = currentSensorDataCore1.xRaw;
     currentState.yRaw = currentSensorDataCore1.yRaw;
     currentState.pressure = currentSensorDataCore1.pressure;
-    currentState.x = deadzone(currentState.xRaw, slotSettings.dx);
-    currentState.y = deadzone(currentState.yRaw, slotSettings.dy);
+    currentState.x = deadzone(currentState.xRaw, profileSettings.dx);
+    currentState.y = deadzone(currentState.yRaw, profileSettings.dy);
     currentState.force = sqrt(currentState.x * currentState.x + currentState.y * currentState.y);
     currentState.angle = atan2(currentState.y, currentState.x);
     handleUserInteraction();

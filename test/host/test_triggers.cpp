@@ -10,7 +10,7 @@
 #include <string>
 #include <map>
 
-enum { CLICK = 1, HOLD = 2, LOAD_SLOT = 3 };   // substitutes for AT commands
+enum { CLICK = 1, HOLD = 2, LOAD_PROFILE = 3 };   // substitutes for AT commands
 
 static uint32_t now = 1000;
 static std::string log_;
@@ -25,7 +25,7 @@ void triggerSequenceStep(uint8_t steps) { sequence_ += std::to_string(steps); }
 void triggerSequenceCancelled() { sequence_ += "X"; }
 void triggerActionBegin(uint8_t t) {
   log_ += std::string(log_.empty() ? "" : " ") + "+" + triggerParam(t);
-  if (triggers[t].action.cmd == LOAD_SLOT) { clearTriggers(); addTrigger("press(b1)", CLICK, 0, "NEW"); addTrigger("press(b2)", CLICK, 0, "NEW2"); }
+  if (triggers[t].action.cmd == LOAD_PROFILE) { clearTriggers(); addTrigger("press(b1)", CLICK, 0, "NEW"); addTrigger("press(b2)", CLICK, 0, "NEW2"); }
 }
 void triggerActionEnd(uint8_t t) { log_ += std::string(" -") + triggerParam(t); }
 
@@ -175,10 +175,10 @@ int main() {
   down("b1", 700); expect("wait", ""); run(100); expect("hold action starts while still held", "+drag"); up("b1"); expect("end", " -drag");
 
   // --- actions which replace the triggers
-  setup(); add("b1", "load", LOAD_SLOT); add("press(b2)", "old", HOLD);
-  down("b2"); down("b1", 1000); expect("held actions are released", "+old +load -old"); up("b1"); up("b2"); expect("no action of the new slot", "");
-  tap("b1"); expect("new slot", "+NEW -NEW");
-  setup(); add("b1", "load", LOAD_SLOT); add("press(b1,3)", "x"); tap("b1"); tap("b1", 80, 600); expect("reload while repeating", "+load");
+  setup(); add("b1", "load", LOAD_PROFILE); add("press(b2)", "old", HOLD);
+  down("b2"); down("b1", 1000); expect("held actions are released", "+old +load -old"); up("b1"); up("b2"); expect("no action of the new profile", "");
+  tap("b1"); expect("new profile", "+NEW -NEW");
+  setup(); add("b1", "load", LOAD_PROFILE); add("press(b1,3)", "x"); tap("b1"); tap("b1", 80, 600); expect("reload while repeating", "+load");
 
   setup(); add("b1", "A"); add("release(b1)", "R");
   pauseTriggers(true); tap("b1"); down("b1"); pauseTriggers(false); up("b1"); expect("paused, and press during the pause is ignored", "");
@@ -208,7 +208,7 @@ int main() {
   tap("b1"); run(2000); expectSequence("time is over", "1X");
   tap("b1"); tap("up"); run(1000); expectSequence("other input", "1X");
   tap("up"); tap("b3"); run(1000); expectSequence("no sequence", "");
-  tap("b1"); clearTriggers(); run(2000); expectSequence("slot was changed", "1");
+  tap("b1"); clearTriggers(); run(2000); expectSequence("profile was changed", "1");
   setup(); add("strongsip", "A"); add("strongsip > up", "S");
   tap("strongsip"); run(2000); expectSequence("action which was held back is performed", "1");
   setup(); add("b1 > b2", "S");

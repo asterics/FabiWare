@@ -3,7 +3,7 @@
 ## Firmware
 
 ```
- sensors, buttons                                   serial interface / slot files
+ sensors, buttons                                   serial interface / profile files
        │                                                       │
  input/sources.cpp   InputSource classes                 parser.cpp
        │  setInput(), addInput()                               │
@@ -22,7 +22,9 @@
 | `src/input/inputs.*` | registry of input names, debouncing, current state |
 | `src/input/triggers.*` | notation and detection of triggers. No hardware access: can be tested on a PC |
 | `src/actions.*` | `AT TR`, performing actions, learn mode, conversion of `AT BM` |
-| `src/reporting.*` | `AT ID`, live reports, printing of slots |
+| `src/parser.*`, `src/commands.*` | reading lines and numbers from the serial interface, performing AT commands |
+| `src/eeprom.*` | files in the flash memory: profiles, infrared commands. The files are described at the top of `eeprom.h` |
+| `src/reporting.*` | `AT ID`, live reports, printing of profiles |
 | `src/modes.*` | processing of a new set of sensor values, cursor and joystick movement |
 
 ### Adding a sensor
@@ -48,16 +50,29 @@ private:
 That's all: `AT TR press(near) : CL` works, `AT ID` announces the sensor, live reports contain the input, and the GUI offers it
 in the list, in the learn function and in the visualization. If the class also implements `channels()` and `params()`, the GUI
 creates a tab with live values and sliders. A setting additionally needs its AT command in `commands.cpp` and a line in
-`printCurrentSlot()`.
+`printCurrentProfile()`.
+
+### Adding a command
+
+Add it to the list `AT_COMMANDS` in `src/commands.h` (two letters and the type of the parameter) and describe it in the comment above.
+The enum value `CMD_xx` and the table of the parser are created from this list. Then handle `CMD_xx` in `performCommand()`.
+Numeric parameters are checked by the parser (0 to 32767).
+
+### Storage of profiles
+
+The active profile is kept in RAM (`profileSettings` and the list of triggers), all profiles are stored as text files containing AT commands.
+A file is first written completely with a temporary name and then renamed, so a power failure can't destroy an existing profile. The number
+of the file is the position in the list: moving and deleting renames files, and `initStorage()` closes gaps which remain if this was interrupted.
 
 ## Web GUI (`webgui/js_new`)
 
 | File | Content |
 |---|---|
-| `communication/ATDevice.js` | the only interface to the device: slots, settings, triggers, live data |
+| `communication/ATDevice.js` | the only interface to the device: profiles, settings, triggers, live data |
 | `adapter/sercomm.js`, `wsutil.js`, `mockcomm.js` | connection using serial port, websocket, or simulated device |
 | `util/triggerUtil.js` | notation of triggers (identical to the firmware), readable text, conversion of `AT BM` |
 | `util/learnDetector.js` | finds the trigger that matches a recorded activity |
+| `ui/views/TabProfiles.js` | list of profiles: activate, move, rename, delete, upload and download |
 | `ui/views/TabActions.js` | list of actions ("when ... then ...") |
 | `ui/components/LearnPanel.js`, `TriggerEditor.js` | two ways to define a trigger: do it on the device, or select from lists |
 | `ui/modals/SetupWizard.js`, `util/calibrationUtil.js` | setup wizard: procedure, and calculation of the settings |
@@ -95,6 +110,7 @@ The panel "Simulated device" contains all inputs, so everything including the le
 * `test/host/simulator.cpp`: the firmware itself, only the hardware drivers are replaced (`test/host/stubs`). It can also be used
   manually, the commands are described at the top of the file. `KEEP_SIMULATOR=/tmp/simulator sh test/run.sh` keeps the program.
 * `test/webgui/device.test.mjs`, `serial.test.mjs`: the GUI modules communicating with the simulated firmware
+* `test/webgui/profiles.test.mjs`: storage of profiles, e.g. moving, renaming, full storage, interrupted changes
 * `test/webgui/calibration.test.mjs`: simulated users (e.g. very weak, slow or trembling) do the setup wizard, afterwards the
   simulated firmware has to detect all of their sips and puffs using the calculated settings
 * `test/webgui/tones.test.mjs`: tones of the buzzer while a sequence is performed (the simulator reports them after `!tones`)
@@ -104,10 +120,10 @@ These tests do not cover the hardware drivers, USB/Bluetooth output and real sig
 
 ## Suggestions for further development
 
-* **Settings as part of the source**: `AT TS`, `AT DX` etc. are still fields of `struct SlotSettings`. If parameters were stored by the
+* **Settings as part of the source**: `AT TS`, `AT DX` etc. are still fields of `struct ProfileSettings`. If parameters were stored by the
   source (name and value), a new sensor could bring its own settings without changing `commands.cpp` and `reporting.cpp`.
 * **Combinations**: inputs that are active at the same time, e.g. `press(b1+b2)`. The tree allows adding this as a new gesture.
 * **Zones for analog values**: `press(pressure>700)` would make thresholds per trigger possible.
-* **Profiles for user groups** (e.g. tremor: longer debouncing, longer multi-press time) instead of single values.
+* **Presets for user groups** (e.g. tremor: longer debouncing, longer multi-press time) instead of single values.
 * **Continuous integration**: run `test/run.sh` and the build of all three targets for every commit.
 * **Library versions**: `lib_deps` uses version ranges and two libraries without a version; pinning them makes builds reproducible.

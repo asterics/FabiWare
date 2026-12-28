@@ -1,9 +1,9 @@
-# FabiWare protocol (version 2, firmware 4.x)
+# FabiWare protocol (version 3, firmware 4.x)
 
 All commands are text lines sent to the serial interface (115200 baud), ending with CR and/or LF. The complete list of
 commands is documented in [src/commands.h](../src/commands.h). The device only sends data if the DTR signal is active; a program that
 opens the port should set it explicitly, because not every operating system or browser does so. This document describes the parts that changed with firmware version 4:
-[triggers](#triggers-at-tr), [device description](#device-description-at-id), [live reports](#live-reports-at-sr--at-er)
+[triggers](#triggers-at-tr), [profiles](#profiles), [device description](#device-description-at-id), [live reports](#live-reports-at-sr--at-er)
 and [learn mode](#learn-mode-at-lm).
 
 ## Triggers: AT TR
@@ -40,8 +40,8 @@ used in the table.
 |---|---|
 | `AT TR <conditions> : <action>` | adds a trigger; replaces the action if a trigger with the same conditions exists; action `NC` removes it |
 | `AT TR delete <conditions>` | removes a trigger |
-| `AT TR list` | prints all triggers of the current slot |
-| `AT TR clear` | removes all triggers of the current slot |
+| `AT TR list` | prints all triggers of the current profile |
+| `AT TR clear` | removes all triggers of the current profile |
 | `AT TR` (no parameter) | toggles the right mouse button, as in all former versions |
 
 The answer is `OK` or an error: `E: invalid trigger condition`, `E: invalid action`, `E: trigger memory full`, `E: not found`.
@@ -49,7 +49,7 @@ Like all other settings, triggers are changed in memory and are stored with `AT 
 
 ### Which trigger is performed?
 
-All triggers of a slot form a tree. Triggers with the same beginning share the same branch:
+All triggers of a profile form a tree. Triggers with the same beginning share the same branch:
 
 ```
 press(b1)                  -> KEY_A
@@ -71,10 +71,10 @@ press(strongsip)
 | `AT LP <ms>` | time for a long press | 1000 |
 | `AT MP <ms>` | maximum time between multiple presses | 400 |
 
-The value 0 selects the default. These settings are the same for all slots.
+The value 0 selects the default. These settings are the same for all profiles.
 
 **Tones:** while a trigger with several steps is performed, the buzzer tells the user what the device is doing. `AT AS 0` mutes
-these tones, `AT AS 1` (default) enables them, for all slots. They also need an active buzzer (`AT AB 1` or `AT AB 2`).
+these tones, `AT AS 1` (default) enables them, for all profiles. They also need an active buzzer (`AT AB 1` or `AT AB 2`).
 
 | Tone | Meaning |
 |---|---|
@@ -83,7 +83,7 @@ these tones, `AT AS 1` (default) enables them, for all slots. They also need an 
 | two low tones | not continued in time (or by another input), no action is performed |
 
 There are no low tones if the action of a shorter trigger is performed instead. The tones of strong sip and puff and
-of slot changes are independent of this setting.
+of profile changes are independent of this setting.
 
 **Stick directions:** `up`, `down`, `left` and `right` are always available as the first step if the stick is in "alternative actions"
 mode (`AT MM 0`). In the other modes the stick moves the cursor (or joystick), and a direction is only detected as the continuation
@@ -91,8 +91,8 @@ of a trigger that has already started, e.g. `press(strongsip) > press(up)`. The 
 
 ### Migration of AT BM
 
-`AT BM <number>` is not needed any more. Slots and settings files of former versions can still be loaded: the firmware and the web
-GUI convert the button numbers to triggers. The slot is stored in the new format when it is saved for the next time.
+`AT BM <number>` is not needed any more. Profiles and settings files of former versions can still be loaded: the firmware and the web
+GUI convert the button numbers to triggers. The profile is stored in the new format when it is saved for the next time.
 `<n>` is the number of physical buttons (FABI: 5, FLipMouse: 3).
 
 | Former number | Trigger |
@@ -104,12 +104,42 @@ GUI convert the button numbers to triggers. The slot is stored in the new format
 | n+9 ... n+12 | `press(strongsip) > ` up, down, left, right |
 | n+13 ... n+16 | `press(strongpuff) > ` up, down, left, right |
 
+## Profiles
+
+A profile (called "slot" in former versions) contains all settings and triggers. The device stores up to 10 profiles. They are
+numbered from 0 in the order in which `AT NE` activates them.
+
+| Command | Meaning |
+|---|---|
+| `AT SA <name>` | saves the current settings: overwrites the profile with this name, or adds a new one at the end |
+| `AT LO <name>` | activates a profile; without a name: the next one |
+| `AT NE` | activates the next profile; after the last one follows the first one |
+| `AT LI` | prints numbers and names: `Profile0:mouse` |
+| `AT LA` | prints all profiles as they are stored: a line `Profile:<name>`, followed by AT commands. The last line is `END` |
+| `AT MV <from> <to>` | moves a profile to another position: after `AT MV 2 0` the third profile is the first one |
+| `AT RN <number> <name>` | renames a profile. Actions of all profiles which load it (`AT LO`, also in macros) are adapted |
+| `AT DE <name>` | deletes a profile. If it was active, the next one becomes active (or the last one). Without a name: deletes all profiles |
+
+Names have 1 to 13 bytes (UTF-8), without spaces at the beginning or end. Each name can only be used once. The active profile stays
+active when profiles are moved or renamed, and voice messages are moved together with their profile.
+
+`SA`, `LO`, `MV`, `RN` and `DE` answer `OK` or an error, in which case nothing was changed:
+
+| Answer | Meaning |
+|---|---|
+| `E: not found` | there is no profile with this name or number |
+| `E: name already exists` | another profile has this name |
+| `E: invalid name` | empty, too long, or spaces at the beginning or end |
+| `E: storage full` | 10 profiles are stored, or the flash memory is full |
+
+A profile that was stored by a former version contains `AT BM` commands until it is saved again.
+
 ## Device description: AT ID
 
 The answer is one line containing a JSON object (shortened and wrapped here):
 
 ```json
-{"device":"FABI", "version":"v4.0.0", "protocol":2, "board":"...", "vid":"0x2E8A", "pid":"0xF10F", "ready":true,
+{"device":"FABI", "version":"v4.0.0", "protocol":3, "board":"...", "vid":"0x2E8A", "pid":"0xF10F", "ready":true,
  "storage":{"total":1048576,"used":355},
  "features":["usb","ir","buzzer","bt","audio"],
  "trigger":{"maxSteps":5,"maxTriggers":48,"maxCount":5,"bmButtons":5,"gestures":["press","long","release"]},
@@ -139,17 +169,15 @@ All labels have the form `english // german`.
 `AT SR` starts, `AT ER` stops the reports. There are two kinds of lines, each with one JSON object:
 
 ```
-LIVE {"t":11240,"slot":1,"in":["b1"],"v":{"pressure":[512],"stick":[0,0]}}
+LIVE {"t":11240,"profile":1,"in":["b1"],"v":{"pressure":[512],"stick":[0,0]}}
 EVENT {"t":11370,"in":"b1","s":0}
 EVENT {"t":11770,"tr":"press(b1)"}
 ```
 
 * `LIVE` is the current state. It is sent when something changes, at most every 50 ms, and at least every 500 ms (so that a lost connection
-  can be detected). `t`: device time in ms, `slot`: index of the current slot, `in`: active inputs, `v`: values of all channels by source.
+  can be detected). `t`: device time in ms, `profile`: index of the current profile, `in`: active inputs, `v`: values of all channels by source.
   Optional: `learn` (learn mode is active), `bat` (battery level in percent).
 * `EVENT` is sent immediately: an input became active (`"s":1`) or inactive (`"s":0`), or a trigger (`tr`) was performed.
-
-`AT LA` returns all slots as they are stored. A slot that was stored by a former version contains `AT BM` commands until it is saved again.
 
 ## Learn mode: AT LM
 

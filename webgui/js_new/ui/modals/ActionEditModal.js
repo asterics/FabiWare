@@ -15,7 +15,7 @@ const html = htm.bind(h);
 
 /**
  * Dialog for creating or changing a trigger: "When" (conditions) and "Then" (action)
- * props.slot: name of the slot
+ * props.profile: name of the profile
  * props.trigger: existing trigger to edit, see ATDevice.getTriggers() (optional)
  * props.steps: preselected conditions for a new trigger (optional)
  * props.learn: true if the detection of user activities should be started immediately (optional)
@@ -121,7 +121,7 @@ class ActionEditModal extends Component {
     /** the detected activity either belongs to an existing trigger, which is edited then, or is used for the current one */
     learned(steps) {
         let conditions = triggerUtil.format(steps);
-        let existing = ATDevice.getTriggers(this.props.slot).filter(trigger => trigger.conditions === conditions)[0];
+        let existing = ATDevice.getTriggers(this.props.profile).filter(trigger => trigger.conditions === conditions)[0];
         if (existing && !this.state.trigger) {
             this.state.trigger = existing;
             this.initAction(existing.action);
@@ -132,7 +132,7 @@ class ActionEditModal extends Component {
     /** @return true if the stick has to be used for actions (instead of mouse movement) for this trigger, but is not */
     isBlockedByStick() {
         let first = this.state.steps[0];
-        let stickUsedForMovement = ATDevice.getConfig(C.AT_CMD_STICK_MODE, this.props.slot) !== C.STICK_MODE_ALT.value && !this.state.shouldChangeMode;
+        let stickUsedForMovement = ATDevice.getConfig(C.AT_CMD_STICK_MODE, this.props.profile) !== C.STICK_MODE_ALT.value && !this.state.shouldChangeMode;
         return !!first && stickUsedForMovement && this.getStickInputs().includes(first.input);
     }
 
@@ -140,15 +140,15 @@ class ActionEditModal extends Component {
         return ATDevice.getSources('stick').flatMap(source => source.inputs.map(input => input.id));
     }
 
-    async save(forAllSlots) {
-        let slot = this.props.slot;
+    async save(forAllProfiles) {
+        let profile = this.props.profile;
         let trigger = this.state.trigger;
         let conditions = triggerUtil.format(this.state.steps);
         let atCmd = this.state.atCmdSuffix ? this.state.atCmd.cmd + ' ' + this.state.atCmdSuffix : this.state.atCmd.cmd;
         if (trigger && !this.state.hasChanges) {
             atCmd = trigger.action;
         }
-        await ATDevice.setSlot(slot);
+        await ATDevice.setProfile(profile);
         if (this.state.shouldChangeMode) {
             await ATDevice.setStickMode(C.DEVICE_IS_FLIPPAD ? C.FLIPPAD_MODE_PAD_ALTERNATIVE.value : C.STICK_MODE_ALT.value)
         }
@@ -157,18 +157,18 @@ class ActionEditModal extends Component {
             this.setState({errorMessage: errorMessage});
             return;
         }
-        if (forAllSlots) {
+        if (forAllProfiles) {
             let constants = [ATDevice.getTriggerKey(conditions)];
             if (this.getStickInputs().includes(this.state.steps[0].input)) {
                 constants.push(C.AT_CMD_STICK_MODE)
             }
-            await ATDevice.copyConfigToAllSlots(constants, slot, true);
+            await ATDevice.copyConfigToAllProfiles(constants, profile, true);
         }
         this.props.closeHandler();
     }
 
     async delete() {
-        await ATDevice.setSlot(this.props.slot);
+        await ATDevice.setProfile(this.props.profile);
         await ATDevice.deleteTrigger(this.state.trigger.conditions);
         this.props.closeHandler();
     }
@@ -195,15 +195,15 @@ class ActionEditModal extends Component {
     renderWhen(props) {
         let state = this.state;
         if (state.learning) {
-            return html`<${LearnPanel} key="${'learn' + state.shouldChangeMode}" ignoredFirst="${ATDevice.getConfig(C.AT_CMD_STICK_MODE, props.slot) !== C.STICK_MODE_ALT.value && !state.shouldChangeMode ? this.getStickInputs() : []}"
+            return html`<${LearnPanel} key="${'learn' + state.shouldChangeMode}" ignoredFirst="${ATDevice.getConfig(C.AT_CMD_STICK_MODE, props.profile) !== C.STICK_MODE_ALT.value && !state.shouldChangeMode ? this.getStickInputs() : []}"
                 onresult="${(steps) => this.learned(steps)}" oncancel="${() => this.setState({learning: false})}" onusestick="${() => this.setState({shouldChangeMode: true})}"/>`;
         }
         let conditions = triggerUtil.format(state.steps);
-        let others = ATDevice.getTriggers(props.slot).filter(trigger => !state.trigger || trigger.conditions !== state.trigger.conditions);
+        let others = ATDevice.getTriggers(props.profile).filter(trigger => !state.trigger || trigger.conditions !== state.trigger.conditions);
         let existing = others.filter(trigger => trigger.conditions === conditions)[0];
         let describe = (trigger) => triggerUtil.describe(trigger.steps, ATDevice.getInputLabel, L.translate);
         let shorter = others.filter(trigger => triggerUtil.isPrefix(trigger.steps, state.steps))[0];
-        let mode = C.STICK_MODES.filter(mode => mode.value === ATDevice.getConfig(C.AT_CMD_STICK_MODE, props.slot))[0] || C.STICK_MODE_MOUSE;
+        let mode = C.STICK_MODES.filter(mode => mode.value === ATDevice.getConfig(C.AT_CMD_STICK_MODE, props.profile))[0] || C.STICK_MODE_MOUSE;
         return html`
             <${TriggerEditor} steps="${state.steps}" onchange="${(steps) => this.setState({steps: steps, errorMessage: ''})}"/>
             <button class="small-button" onclick="${() => this.setState({learning: true})}"><${FaIcon} icon="fas magic"/>${L.translate('Detect: do it on the device // Erkennen: am Gerät vormachen')}</button>
@@ -229,7 +229,7 @@ class ActionEditModal extends Component {
                         <div class="modal-header">
                             <h1 name="header">
                                 <span>${state.trigger ? L.translate('Edit action // Aktion bearbeiten') : L.translate('New action // Neue Aktion')}</span>
-                                <span> (Slot: ${props.slot})</span>
+                                <span> (Profile: ${props.profile})</span>
                             </h1>
                         </div>
     
@@ -319,8 +319,8 @@ class ActionEditModal extends Component {
                                 </div>
                                 <div class="col-6">
                                     ${html`<${ActionButton} onclick="${() => this.save(true)}"
-                                        label="Save for all slots // Für alle Slots speichern"
-                                        progressLabel="Saving to all slots... // Speichern für alle Slots..." 
+                                        label="Save for all profiles // Für alle Profile speichern"
+                                        progressLabel="Saving to all profiles... // Speichern für alle Profile..." 
                                         disabled="${this.saveButtonsDisabled()}"
                                         faIcon="far clone"/>`}
                                 </div>

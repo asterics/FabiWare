@@ -39,7 +39,7 @@ struct ParsedCommand {
   char * param;     // string parameter, or 0 if the command has none
 };
 
-/** True while commands are read from a stored slot: suppresses the acknowledge of AT TR */
+/** True while commands are read from a stored profile: suppresses the acknowledge of AT TR */
 extern bool commandsFromFile;
 
 /**

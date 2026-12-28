@@ -23,7 +23,6 @@ class PositionVisualization extends Component {
 
         this.props = props;
         PositionVisualization.instance = this;
-        this.stateListener = null;
         this.state = {
             liveData: {},
             pX: 50,
@@ -40,7 +39,6 @@ class PositionVisualization extends Component {
     }
 
     componentWillUnmount() {
-        this.stateListener = null;
         if (PositionVisualization.instance === this) {
             PositionVisualization.instance = null;
         }
@@ -48,10 +46,6 @@ class PositionVisualization extends Component {
 
     updateState(options) {
         this.setState(options);
-    }
-
-    setStateListener(fn) {
-        this.stateListener = fn;
     }
 
     getMaxPosManual() {
@@ -119,9 +113,6 @@ class PositionVisualization extends Component {
     }
 
     render(props) {
-        if (this.stateListener) {
-            this.stateListener(this.state);
-        }
         this.props = props;
         let state = this.state;
         let data = this.state.liveData;

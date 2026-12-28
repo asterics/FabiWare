@@ -2,7 +2,7 @@ import { ATDevice } from "./communication/ATDevice.js";
 
 // AT commands - general
 C.AT_CMD_VERSION = 'AT ID';
-C.AT_CMD_BTN_MODE = 'AT BM'; // only used in slots of firmware versions < 4, replaced by AT TR
+C.AT_CMD_BTN_MODE = 'AT BM'; // only used in profiles of firmware versions < 4, replaced by AT TR
 C.AT_CMD_TRIGGER = 'AT TR'; // with parameters: "AT TR <conditions> : <action>", see doc/protocol.md
 C.AT_CMD_LEARN_MODE = 'AT LM';
 
@@ -53,13 +53,13 @@ C.AT_CMD_MACRO = 'AT MA';
 C.AT_CMD_WAIT = 'AT WA';
 
 // AT commands - Housekeeping
-C.AT_CMD_SAVE_SLOT = 'AT SA';
-C.AT_CMD_LOAD_SLOT = 'AT LO';
+C.AT_CMD_SAVE_PROFILE = 'AT SA';
+C.AT_CMD_LOAD_PROFILE = 'AT LO';
 C.AT_CMD_LOAD_ALL = 'AT LA';
-C.AT_CMD_NEXT_SLOT = 'AT NE';
-C.AT_CMD_DELETE_SLOT = 'AT DE';
-C.AT_CMD_MOVE_SLOT = 'AT MV';
-C.AT_CMD_RENAME_SLOT = 'AT RN';
+C.AT_CMD_NEXT_PROFILE = 'AT NE';
+C.AT_CMD_DELETE_PROFILE = 'AT DE';
+C.AT_CMD_MOVE_PROFILE = 'AT MV';
+C.AT_CMD_RENAME_PROFILE = 'AT RN';
 C.AT_CMD_RESET_DEVICE = 'AT RS';
 C.AT_CMD_NO_CMD = 'AT NC';
 C.AT_CMD_DEVICE_MODE = 'AT BT';
@@ -126,13 +126,13 @@ C.LIVE_EVENT_CONSTANT = 'EVENT ';
 C.isLiveReport = (line) => line.startsWith(C.LIVE_VALUE_CONSTANT) || line.startsWith(C.LIVE_EVENT_CONSTANT);
 
 
-// AT command selection for slot settings (TBD: enable global settings in specific data structure, not only per slot-settings)
+// AT command selection for profile settings (TBD: enable global settings in specific data structure, not only per profile-settings)
 C.AT_CMDS_SETTINGS = [C.AT_CMD_DEVICE_MODE, C.AT_CMD_SENSITIVITY_X, C.AT_CMD_SENSITIVITY_Y, C.AT_CMD_DEADZONE_X, C.AT_CMD_DEADZONE_Y,
 C.AT_CMD_MAX_SPEED, C.AT_CMD_ACCELERATION, C.AT_CMD_STICK_MODE, C.AT_CMD_SIP_THRESHOLD, C.AT_CMD_PUFF_THRESHOLD, C.AT_CMD_PUFF_STRONG_THRESHOLD, 
 C.AT_CMD_SIP_STRONG_THRESHOLD, C.AT_CMD_ORIENTATION_ANGLE, C.AT_CMD_THRESHOLD_AUTODWELL, C.AT_CMD_THRESHOLD_LONGPRESS,  C.AT_CMD_THRESHOLD_MULTIPRESS, C.AT_CMD_THRESHOLD_SEQUENCE,
 C.AT_CMD_SET_COLOR, C.AT_CMD_SENSORBOARD, C.AT_CMD_KEYBOARD_LAYOUT, C.AT_CMD_AUDIO_VOLUME, C.AT_CMD_BUZZER_MODE, C.AT_CMD_SEQUENCE_TONES];
 
-// settings which are valid for all slots
+// settings which are valid for all profiles
 C.AT_CMDS_GLOBAL = [C.AT_CMD_AUDIO_VOLUME, C.AT_CMD_BUZZER_MODE, C.AT_CMD_SEQUENCE_TONES, C.AT_CMD_THRESHOLD_AUTODWELL, C.AT_CMD_THRESHOLD_LONGPRESS, C.AT_CMD_THRESHOLD_MULTIPRESS, C.AT_CMD_THRESHOLD_SEQUENCE];
 
 
@@ -273,15 +273,15 @@ C.AT_CMDS_ACTIONS = [{
     category: C.AT_CMD_CAT_KEYBOARD,
     input: C.INPUTFIELD_TYPE_TEXT
 }, {
-    cmd: C.AT_CMD_NEXT_SLOT,
-    label: 'Load next slot // Nächsten Slot laden',
+    cmd: C.AT_CMD_NEXT_PROFILE,
+    label: 'Load next profile // Nächstes Profil laden',
     category: C.AT_CMD_CAT_DEVICE
 }, {
-    cmd: C.AT_CMD_LOAD_SLOT,
-    label: 'Load slot by name // Slot per Name laden',
+    cmd: C.AT_CMD_LOAD_PROFILE,
+    label: 'Load profile by name // Profil per Name laden',
     category: C.AT_CMD_CAT_DEVICE,
     input: C.INPUTFIELD_TYPE_SELECT,
-    optionsFn: ATDevice.getSlots
+    optionsFn: ATDevice.getProfiles
 }, { 
     cmd: C.AT_CMD_CALIBRATION,
     label: 'Calibrate stick middle position // Stick-Mittelposition kalibrieren',

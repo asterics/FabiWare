@@ -17,7 +17,7 @@
 #ifndef _SENSORS_H_
 #define _SENSORS_H_
 
-#include "FabiWare.h"        // we need the SensorData and SlotSettings structure definitions
+#include "FabiWare.h"        // we need the SensorData and ProfileSettings structure definitions
 #include "Wire.h"            // MPRLS pressure sensor and NAU7802 sensor use I2C
 #include <hardware/adc.h>    // for directly reading the internal ADC
 #include <LoadcellSensor.h>  // for signal conditioning
@@ -147,7 +147,7 @@ void calculateDirection(struct CurrentState * sensorData);
    @brief applies deadzone algorithm (elliptical or rectangular) to raw x/y sensor data
    @return none
 */
-void applyDeadzone(struct CurrentState * sensorData, struct SlotSettings * slotSettings);
+void applyDeadzone(struct CurrentState * sensorData, struct ProfileSettings * profileSettings);
 
 /**
    @name setSensorBoard

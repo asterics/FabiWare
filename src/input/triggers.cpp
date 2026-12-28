@@ -56,7 +56,7 @@ static uint8_t nodeInput = 0;              // input of the last step
 static uint32_t nodeSince = 0;             // start of the waiting time for the next step
 static bool nodeConsumed = false;          // a longer trigger was already executed from this node
 static uint16_t nodeSerial = 0;            // changes with every change of the current node
-static uint16_t generation = 0;            // changes with every reset (e.g. if an action loads another slot)
+static uint16_t generation = 0;            // changes with every reset (e.g. if an action loads another profile)
 
 
 //
@@ -349,7 +349,7 @@ static bool longerPressExists(struct Node n, uint8_t x, uint32_t held)
 //
 //  Engine
 //
-//  Note: executing an action can replace the whole trigger table (e.g. "next slot"). In this case the
+//  Note: executing an action can replace the whole trigger table (e.g. "next profile"). In this case the
 //  engine was reset and "generation" has changed; the calling functions must not use any previous state.
 //
 

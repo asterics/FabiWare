@@ -46,10 +46,10 @@ const VARIANTS = {
 
 const DEFAULT_SETTINGS = ['AT SC 0x00ffff', 'AT SB 2', 'AT AX 60', 'AT AY 60', 'AT DX 20', 'AT DY 20', 'AT MS 50', 'AT AC 50', 'AT TS 500', 'AT TP 525', 'AT WS 3', 'AT SP 700', 'AT SS 300', 'AT MM 1',
     'AT RO 0', 'AT BT 1', 'AT AV 50', 'AT AB 2', 'AT AS 1', 'AT AD 0', 'AT LP 1000', 'AT MP 400', 'AT TO 750', 'AT KL en_US'];
-const SLOT_MOUSE = DEFAULT_SETTINGS.concat(['AT TR press(b1) : NE', 'AT TR press(b2) : KP KEY_ESC', 'AT TR press(sip) : HL', 'AT TR press(puff) : CR',
+const PROFILE_MOUSE = DEFAULT_SETTINGS.concat(['AT TR press(b1) : NE', 'AT TR press(b2) : KP KEY_ESC', 'AT TR press(sip) : HL', 'AT TR press(puff) : CR',
     'AT TR press(strongsip) > press(up) : KP KEY_PAGE_UP', 'AT TR press(strongsip) > press(down) : KP KEY_PAGE_DOWN', 'AT TR press(strongpuff) : CA']);
-// slot of an old firmware version
-const SLOT_LEGACY = DEFAULT_SETTINGS.map(cmd => cmd === 'AT MM 1' ? 'AT MM 0' : cmd).concat(['AT BM 01', 'AT NE', 'AT BM 02', 'AT KP KEY_ESC', 'AT BM 03', 'AT NC', 'AT BM 04', 'AT KH KEY_UP', 'AT BM 05', 'AT KH KEY_DOWN']);
+// profile of an old firmware version
+const PROFILE_LEGACY = DEFAULT_SETTINGS.map(cmd => cmd === 'AT MM 1' ? 'AT MM 0' : cmd).concat(['AT BM 01', 'AT NE', 'AT BM 02', 'AT KP KEY_ESC', 'AT BM 03', 'AT NC', 'AT BM 04', 'AT KH KEY_UP', 'AT BM 05', 'AT KH KEY_DOWN']);
 
 class MockCommunicator {
 
@@ -62,9 +62,9 @@ class MockCommunicator {
             trigger: { maxSteps: 5, maxTriggers: 48, maxCount: 5, bmButtons: variant.buttons, gestures: ['press', 'long', 'release'] },
             sources: variant.sources
         };
-        this.slots = [{ name: 'mouse', lines: SLOT_MOUSE.slice() }, { name: 'test', lines: SLOT_LEGACY.slice() }];
-        this.slotNr = 0;
-        this.triggers = {}; // conditions -> action, of the current slot
+        this.profiles = [{ name: 'mouse', lines: PROFILE_MOUSE.slice() }, { name: 'test', lines: PROFILE_LEGACY.slice() }];
+        this.profileNr = 0;
+        this.triggers = {}; // conditions -> action, of the current profile
         this.active = [];
         this.learnUntil = 0;
         this.detector = new LearnDetector({ supersedes: { strongsip: 'sip', strongpuff: 'puff' } });
@@ -111,7 +111,7 @@ class MockCommunicator {
         if (known && (finished || !triggerUtil.getDelayReason(steps, all))) {
             this.event({ t: Math.round(now), tr: conditions });
             this.detector.reset();
-            if (known.startsWith('NE')) this.load((this.slotNr + 1) % this.slots.length);
+            if (known.startsWith('NE')) this.load((this.profileNr + 1) % this.profiles.length);
         } else if (finished) {
             this.detector.reset();
         }
@@ -132,27 +132,27 @@ class MockCommunicator {
             stick: [(is('right') ? 300 : is('left') ? -300 : 0) + noise, (is('down') ? 300 : is('up') ? -300 : 0) - noise],
             proximity: [is('near') ? 20 : 150 + noise]
         };
-        if (!this.slots[this.slotNr]) return;
-        let report = { t: Math.round(now), slot: this.slotNr, in: this.active, v: {} };
+        if (!this.profiles[this.profileNr]) return;
+        let report = { t: Math.round(now), profile: this.profileNr, in: this.active, v: {} };
         this.info.sources.filter(source => source.channels.length > 0).forEach(source => report.v[source.id] = values[source.id]);
         this.valueHandler('LIVE ' + JSON.stringify(report));
     }
 
     getSetting(cmd) {
-        let line = this.slots[this.slotNr].lines.filter(l => l.startsWith(cmd + ' '))[0] || '';
+        let line = this.profiles[this.profileNr].lines.filter(l => l.startsWith(cmd + ' '))[0] || '';
         return line.substring(cmd.length + 1);
     }
 
     loadTriggers() {
         this.triggers = {};
-        this.slots[this.slotNr].lines.filter(line => line.startsWith('AT TR ')).forEach(line => {
+        this.profiles[this.profileNr].lines.filter(line => line.startsWith('AT TR ')).forEach(line => {
             let index = line.indexOf(':');
             this.triggers[triggerUtil.canonical(line.substring(6, index))] = line.substring(index + 1).trim();
         });
     }
 
     load(nr) {
-        this.slotNr = nr;
+        this.profileNr = nr;
         this.loadTriggers();
     }
 
@@ -183,68 +183,68 @@ class MockCommunicator {
     command(line) {
         let cmd = line.substring(0, 5);
         let param = line.substring(6).trim();
-        let slot = this.slots[this.slotNr];
+        let profile = this.profiles[this.profileNr];
         switch (cmd) {
             case 'AT SR': this.reporting = true; return;
             case 'AT ER': this.reporting = false; return;
             case 'AT ID': return JSON.stringify(this.info);
-            case 'AT LA': return this.slots.map((s, i) => `Slot${i}:${s.name}\n${s.lines.join('\n')}\n`).join('') + 'END';
+            case 'AT LA': return this.profiles.map((s, i) => `Profile${i}:${s.name}\n${s.lines.join('\n')}\n`).join('') + 'END';
             case 'AT TR': return this.trigger(param);
             case 'AT LM':
                 this.learnUntil = performance.now() + parseInt(param) * 1000;
                 this.detector.reset();
                 return;
             case 'AT LO': {
-                let index = this.slots.findIndex(s => s.name === param);
+                let index = this.profiles.findIndex(s => s.name === param);
                 if (index < 0) return 'E: not found';
                 this.load(index);
                 return 'OK';
             }
             case 'AT SA': {
                 let triggers = Object.keys(this.triggers).map(conditions => `AT TR ${conditions} : ${this.triggers[conditions]}`);
-                if (this.slots.length >= C.MAX_NUMBER_SLOTS && !this.slots.some(s => s.name === param)) return 'E: storage full';
-                let lines = (slot ? slot.lines : DEFAULT_SETTINGS).filter(l => !l.startsWith('AT TR') && !l.startsWith('AT BM') && !l.startsWith('AT NC')).concat(triggers);
-                let existing = this.slots.findIndex(s => s.name === param);
-                if (existing >= 0) this.slots[existing].lines = lines;
-                else this.slots.push({ name: param, lines: lines });
+                if (this.profiles.length >= C.MAX_NUMBER_PROFILES && !this.profiles.some(s => s.name === param)) return 'E: storage full';
+                let lines = (profile ? profile.lines : DEFAULT_SETTINGS).filter(l => !l.startsWith('AT TR') && !l.startsWith('AT BM') && !l.startsWith('AT NC')).concat(triggers);
+                let existing = this.profiles.findIndex(s => s.name === param);
+                if (existing >= 0) this.profiles[existing].lines = lines;
+                else this.profiles.push({ name: param, lines: lines });
                 return 'OK';
             }
             case 'AT DE': {
-                let index = this.slots.findIndex(s => s.name === param);
-                if (!param) this.slots = [];
+                let index = this.profiles.findIndex(s => s.name === param);
+                if (!param) this.profiles = [];
                 else if (index < 0) return 'E: not found';
-                else this.slots.splice(index, 1);
-                if (index < this.slotNr) this.slotNr = Math.max(this.slotNr - 1, 0);
-                else if (index === this.slotNr && this.slots.length > 0) this.load(Math.min(index, this.slots.length - 1));
+                else this.profiles.splice(index, 1);
+                if (index < this.profileNr) this.profileNr = Math.max(this.profileNr - 1, 0);
+                else if (index === this.profileNr && this.profiles.length > 0) this.load(Math.min(index, this.profiles.length - 1));
                 return 'OK';
             }
             case 'AT MV': {
                 let [from, to] = param.split(' ').map(n => parseInt(n));
-                if (!slot || !this.slots[from] || !this.slots[to]) return 'E: not found';
-                this.slots.splice(to, 0, this.slots.splice(from, 1)[0]);
-                this.slotNr = this.slots.indexOf(slot);
+                if (!profile || !this.profiles[from] || !this.profiles[to]) return 'E: not found';
+                this.profiles.splice(to, 0, this.profiles.splice(from, 1)[0]);
+                this.profileNr = this.profiles.indexOf(profile);
                 return 'OK';
             }
             case 'AT RN': {
                 let index = parseInt(param);
                 let name = param.substring(param.indexOf(' ') + 1);
-                if (!this.slots[index]) return 'E: not found';
-                if (this.slots.some((s, i) => i !== index && s.name === name)) return 'E: name already exists';
-                let adapt = action => action === 'LO ' + this.slots[index].name ? 'LO ' + name : action;
-                this.slots.forEach(s => s.lines = s.lines.map(line => line.startsWith('AT TR ') ? line.replace(/ : (.*)$/, (m, action) => ' : ' + adapt(action)) : line));
+                if (!this.profiles[index]) return 'E: not found';
+                if (this.profiles.some((s, i) => i !== index && s.name === name)) return 'E: name already exists';
+                let adapt = action => action === 'LO ' + this.profiles[index].name ? 'LO ' + name : action;
+                this.profiles.forEach(s => s.lines = s.lines.map(line => line.startsWith('AT TR ') ? line.replace(/ : (.*)$/, (m, action) => ' : ' + adapt(action)) : line));
                 Object.keys(this.triggers).forEach(conditions => this.triggers[conditions] = adapt(this.triggers[conditions]));
-                this.slots[index].name = name;
+                this.profiles[index].name = name;
                 return 'OK';
             }
             case 'AT RS':
-                this.slots = [{ name: 'mouse', lines: SLOT_MOUSE.slice() }];
+                this.profiles = [{ name: 'mouse', lines: PROFILE_MOUSE.slice() }];
                 this.load(0);
                 return 'OK';
             case 'AT IL': return 'IRCommand0:play\nIRCommand1:pause\nIRCommand2:stop';
             case 'AT CA': return;
         }
-        let index = slot ? slot.lines.findIndex(l => l.startsWith(cmd + ' ')) : -1;
-        if (index >= 0) slot.lines[index] = line;
+        let index = profile ? profile.lines.findIndex(l => l.startsWith(cmd + ' ')) : -1;
+        if (index >= 0) profile.lines[index] = line;
     }
 }
 

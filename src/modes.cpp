@@ -77,7 +77,7 @@ float getAccelFactor() {
     if (currentState.force > accelMaxForce) accelMaxForce = currentState.force;
     if (currentState.force > accelMaxForce * 0.8f) {
       if (accelFactor < 1.0f)
-        accelFactor += ((float)slotSettings.ac / 5000000.0f);
+        accelFactor += ((float)profileSettings.ac / 5000000.0f);
     }
     else if (accelMaxForce > 0) accelMaxForce *= 0.99f;
 
@@ -104,16 +104,16 @@ void acceleratedMouseMove(float accelFactor) {
 
   if (getForceSensorType() != FORCE_FABI_GENERIC)
   {
-    moveValX = currentState.x * (float)slotSettings.ax * accelFactor;
-    moveValY = currentState.y * (float)slotSettings.ay * accelFactor;
+    moveValX = currentState.x * (float)profileSettings.ax * accelFactor;
+    moveValY = currentState.y * (float)profileSettings.ay * accelFactor;
   }
   else {
-    moveValX = currentState.xRaw * (float)slotSettings.ax / 50;
-    moveValY = currentState.yRaw * (float)slotSettings.ay / 50;
+    moveValX = currentState.xRaw * (float)profileSettings.ax / 50;
+    moveValY = currentState.yRaw * (float)profileSettings.ay / 50;
   }
 
   float actSpeed =  sqrtf (moveValX * moveValX + moveValY * moveValY);
-  float max_speed = (float)slotSettings.ms / 3.0f;
+  float max_speed = (float)profileSettings.ms / 3.0f;
 
   if (actSpeed > max_speed) {
     moveValX *= (max_speed / actSpeed);
@@ -210,7 +210,7 @@ void handleMovement()
   float x = suspended ? 0 : currentState.x;
   float y = suspended ? 0 : currentState.y;
 
-  switch (slotSettings.stickMode) {  
+  switch (profileSettings.stickMode) {  
 
     case STICKMODE_MOUSE:   // handle mouse stick mode
       if (!suspended) acceleratedMouseMove(getAccelFactor());
@@ -221,22 +221,22 @@ void handleMovement()
       
     case STICKMODE_JOYSTICK_1:
       { NB_DELAY_START(gamepadAxis, GAMEPAD_MINIMUM_SEND_INTERVAL)
-        joystickAxis(0,scaleJoystickAxis(x * slotSettings.ax));
-        joystickAxis(1,scaleJoystickAxis(y * slotSettings.ay));
+        joystickAxis(0,scaleJoystickAxis(x * profileSettings.ax));
+        joystickAxis(1,scaleJoystickAxis(y * profileSettings.ay));
       NB_DELAY_END }
       break;
 
     case STICKMODE_JOYSTICK_2:
       { NB_DELAY_START(gamepadAxis, GAMEPAD_MINIMUM_SEND_INTERVAL)
-        joystickAxis(2,scaleJoystickAxis(x * slotSettings.ax));
-        joystickAxis(3,scaleJoystickAxis(y * slotSettings.ay));
+        joystickAxis(2,scaleJoystickAxis(x * profileSettings.ax));
+        joystickAxis(3,scaleJoystickAxis(y * profileSettings.ay));
       NB_DELAY_END }
       break;
 
     case STICKMODE_JOYSTICK_3:
       { NB_DELAY_START(gamepadAxis, GAMEPAD_MINIMUM_SEND_INTERVAL)
-        joystickAxis(4,scaleJoystickAxis(x * slotSettings.ax));
-        joystickAxis(5,scaleJoystickAxis(y * slotSettings.ay));
+        joystickAxis(4,scaleJoystickAxis(x * profileSettings.ax));
+        joystickAxis(5,scaleJoystickAxis(y * profileSettings.ay));
       NB_DELAY_END }
       break;
   }

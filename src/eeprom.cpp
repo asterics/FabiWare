@@ -23,22 +23,22 @@
 #include "input/triggers.h"
 #include "tone.h"
 
-#define SLOT_FOLDER     "/001"
+#define PROFILE_FOLDER     "/001"
 #define IR_FOLDER       "/ir"
-#define GLOBALS_FILE    SLOT_FOLDER "/globals"
-#define TEMP_FILE       SLOT_FOLDER "/new"      // new content of a file until it is complete
-#define LASTSLOT_FILE   "/lastslot"
+#define GLOBALS_FILE    PROFILE_FOLDER "/globals"
+#define TEMP_FILE       PROFILE_FOLDER "/new"      // new content of a file until it is complete
+#define LASTPROFILE_FILE   "/lastprofile"
 #define REVISION_FILE   "/revision.bin"
 
-#define SLOT_PARKED     99      // number of a slot file while the other ones are moved
-#define STORAGE_RESERVE 16384   // free bytes which are necessary for saving a slot
+#define PROFILE_PARKED     99      // number of a profile file while the other ones are moved
+#define STORAGE_RESERVE 16384   // free bytes which are necessary for saving a profile
 
 
 //
 //  Helper functions
 //
 
-static void slotPath(char *path, uint8_t nr) { snprintf(path, MAX_PATH_LEN, SLOT_FOLDER "/%02u", nr); }
+static void profilePath(char *path, uint8_t nr) { snprintf(path, MAX_PATH_LEN, PROFILE_FOLDER "/%02u", nr); }
 static void irPath(char *path, uint8_t nr) { snprintf(path, MAX_PATH_LEN, IR_FOLDER "/%02u", nr); }
 
 /** Number of files, which are always numbered from 0 without gaps */
@@ -69,24 +69,24 @@ static bool writeFile(const char *path, void (*printContent)(Stream *))
   return LittleFS.rename(TEMP_FILE, path);
 }
 
-/** Changes the number of a slot, including its voice message */
-static void renumberSlot(uint8_t from, uint8_t to)
+/** Changes the number of a profile, including its voice message */
+static void renumberProfile(uint8_t from, uint8_t to)
 {
   char path[MAX_PATH_LEN], pathTo[MAX_PATH_LEN];
-  slotPath(path, from);
-  slotPath(pathTo, to);
+  profilePath(path, from);
+  profilePath(pathTo, to);
   LittleFS.rename(path, pathTo);
 
-  prepSoundFilenameSlotnum(path, from);
-  prepSoundFilenameSlotnum(pathTo, to);
+  prepSoundFilenameProfilenum(path, from);
+  prepSoundFilenameProfilenum(pathTo, to);
   LittleFS.remove(pathTo);
   if (LittleFS.exists(path)) LittleFS.rename(path, pathTo);
 }
 
-static String readSlotName(uint8_t nr)
+static String readProfileName(uint8_t nr)
 {
   char path[MAX_PATH_LEN];
-  slotPath(path, nr);
+  profilePath(path, nr);
   File f = LittleFS.open(path, "r");
   if (!f) return String("");
   String name = f.readStringUntil('\n');   // the first line is the name
@@ -114,60 +114,60 @@ static void loadATCommands(File &f)
 
 
 //
-//  Slots
+//  Profiles
 //
 
-uint8_t slotCount() { return countFiles(slotPath, MAX_SLOTS); }
+uint8_t profileCount() { return countFiles(profilePath, MAX_PROFILES); }
 
-int8_t findSlot(const char *name)
+int8_t findProfile(const char *name)
 {
-  uint8_t count = slotCount();
+  uint8_t count = profileCount();
   for (uint8_t i = 0; i < count; i++)
-    if (readSlotName(i).equals(name)) return i;
+    if (readProfileName(i).equals(name)) return i;
   return -1;
 }
 
-bool validSlotName(const char *name)
+bool validProfileName(const char *name)
 {
   size_t len = strlen(name);
-  return (len > 0) && (len <= MAX_SLOTNAME_LEN) && (name[0] != ' ') && (name[len - 1] != ' ');
+  return (len > 0) && (len <= MAX_PROFILENAME_LEN) && (name[0] != ' ') && (name[len - 1] != ' ');
 }
 
-static enum StorageResult saveSlotNumber(uint8_t nr)
+static enum StorageResult saveProfileNumber(uint8_t nr)
 {
   char path[MAX_PATH_LEN];
-  slotPath(path, nr);
-  if (storageFull() || !writeFile(path, printCurrentSlot) || !writeFile(GLOBALS_FILE, printGlobalSettings)) return STORAGE_ERR_FULL;
+  profilePath(path, nr);
+  if (storageFull() || !writeFile(path, printCurrentProfile) || !writeFile(GLOBALS_FILE, printGlobalSettings)) return STORAGE_ERR_FULL;
   return STORAGE_OK;
 }
 
-enum StorageResult saveSlot(const char *name)
+enum StorageResult saveProfile(const char *name)
 {
-  if (!validSlotName(name)) return STORAGE_ERR_NAME;
-  int8_t nr = findSlot(name);
-  if (nr < 0) nr = slotCount();
-  if (nr >= MAX_SLOTS) return STORAGE_ERR_FULL;
-  strcpy(slotSettings.slotName, name);
-  return saveSlotNumber(nr);
+  if (!validProfileName(name)) return STORAGE_ERR_NAME;
+  int8_t nr = findProfile(name);
+  if (nr < 0) nr = profileCount();
+  if (nr >= MAX_PROFILES) return STORAGE_ERR_FULL;
+  strcpy(profileSettings.profileName, name);
+  return saveProfileNumber(nr);
 }
 
-bool loadSlot(uint8_t nr, bool playTone)
+bool loadProfile(uint8_t nr, bool playTone)
 {
   char path[MAX_PATH_LEN];
-  slotPath(path, nr);
+  profilePath(path, nr);
   File f = LittleFS.open(path, "r");
   if (!f) return false;
 
-  // settings which are missing in the file must not remain from the former slot
-  uint8_t sensorboard = slotSettings.sb;   // (changing the sensorboard starts a calibration)
-  slotSettings = defaultSlotSettings;
-  slotSettings.sb = sensorboard;
+  // settings which are missing in the file must not remain from the former profile
+  uint8_t sensorboard = profileSettings.sb;   // (changing the sensorboard starts a calibration)
+  profileSettings = defaultProfileSettings;
+  profileSettings.sb = sensorboard;
   set_IR_timeout(IR_EDGE_TIMEOUT_US);
   clearTriggers();
 
   String name = f.readStringUntil('\n');
   name.trim();
-  snprintf(slotSettings.slotName, sizeof(slotSettings.slotName), "%s", name.c_str());
+  snprintf(profileSettings.profileName, sizeof(profileSettings.profileName), "%s", name.c_str());
   loadATCommands(f);
   f.close();
 
@@ -177,61 +177,61 @@ bool loadSlot(uint8_t nr, bool playTone)
     f.close();
   }
 
-  currentState.actSlot = nr;
-  if (playTone) makeTone(TONE_CHANGESLOT, nr);
+  currentState.actProfile = nr;
+  if (playTone) makeTone(TONE_CHANGEPROFILE, nr);
   return true;
 }
 
-void saveLastActiveSlot()
+void saveLastActiveProfile()
 {
-  File f = LittleFS.open(LASTSLOT_FILE, "w");
+  File f = LittleFS.open(LASTPROFILE_FILE, "w");
   if (!f) return;
-  f.print(currentState.actSlot);
+  f.print(currentState.actProfile);
   f.close();
 }
 
-bool loadLastActiveSlot()
+bool loadLastActiveProfile()
 {
-  File f = LittleFS.open(LASTSLOT_FILE, "r");
+  File f = LittleFS.open(LASTPROFILE_FILE, "r");
   if (!f) return false;
   int nr = f.available() ? f.readStringUntil('\n').toInt() : 0;
   f.close();
-  return loadSlot(nr, true);
+  return loadProfile(nr, true);
 }
 
-/** To be called when the numbers of the slots have changed */
-static void activeSlotMoved(uint8_t nr)
+/** To be called when the numbers of the profiles have changed */
+static void activeProfileMoved(uint8_t nr)
 {
-  currentState.actSlot = nr;
-  if (LittleFS.exists(LASTSLOT_FILE)) saveLastActiveSlot();
+  currentState.actProfile = nr;
+  if (LittleFS.exists(LASTPROFILE_FILE)) saveLastActiveProfile();
 }
 
-enum StorageResult moveSlot(int from, int to)
+enum StorageResult moveProfile(int from, int to)
 {
-  int count = slotCount();
+  int count = profileCount();
   if ((from < 0) || (to < 0) || (from >= count) || (to >= count)) return STORAGE_ERR_NOT_FOUND;
   if (from == to) return STORAGE_OK;
 
-  // an interrupted move is completed by repairSlots()
+  // an interrupted move is completed by repairProfiles()
   int step = (to > from) ? 1 : -1;
-  renumberSlot(from, SLOT_PARKED);
-  for (int i = from; i != to; i += step) renumberSlot(i + step, i);
-  renumberSlot(SLOT_PARKED, to);
+  renumberProfile(from, PROFILE_PARKED);
+  for (int i = from; i != to; i += step) renumberProfile(i + step, i);
+  renumberProfile(PROFILE_PARKED, to);
 
-  int active = currentState.actSlot;
+  int active = currentState.actProfile;
   if (active == from) active = to;
   else if ((from < active) && (active <= to)) active--;
   else if ((to <= active) && (active < from)) active++;
-  activeSlotMoved(active);
+  activeProfileMoved(active);
   return STORAGE_OK;
 }
 
-/** Copies a slot file and replaces the name of a slot in all actions which load it.
-    newTitle: new name of the copied slot itself, or 0 */
-static bool rewriteSlot(uint8_t nr, const char *newTitle, const char *from, const char *to)
+/** Copies a profile file and replaces the name of a profile in all actions which load it.
+    newTitle: new name of the copied profile itself, or 0 */
+static bool rewriteProfile(uint8_t nr, const char *newTitle, const char *from, const char *to)
 {
   char path[MAX_PATH_LEN];
-  slotPath(path, nr);
+  profilePath(path, nr);
   File in = LittleFS.open(path, "r");
   File out = LittleFS.open(TEMP_FILE, "w");
   if (!in || !out) return false;
@@ -245,14 +245,14 @@ static bool rewriteSlot(uint8_t nr, const char *newTitle, const char *from, cons
   while (in.available()) {
     String line = in.readStringUntil('\n');
     while (line.endsWith("\r")) line = line.substring(0, line.length() - 1);
-    // "AT TR <conditions> : <action>", or "AT <action>" after "AT BM" in slots of former versions
+    // "AT TR <conditions> : <action>", or "AT <action>" after "AT BM" in profiles of former versions
     unsigned int start = 3;
     if (line.startsWith("AT TR ")) {
       while ((start < line.length()) && (line[start] != ':')) start++;
       do start++; while ((start < line.length()) && (line[start] == ' '));
     }
     String action = line.substring(start);
-    if (renameSlotInAction(action, from, to)) {
+    if (renameProfileInAction(action, from, to)) {
       line = line.substring(0, start) + action;
       changed = true;
     }
@@ -263,65 +263,65 @@ static bool rewriteSlot(uint8_t nr, const char *newTitle, const char *from, cons
   return changed ? LittleFS.rename(TEMP_FILE, path) : LittleFS.remove(TEMP_FILE);
 }
 
-enum StorageResult renameSlot(int nr, const char *name)
+enum StorageResult renameProfile(int nr, const char *name)
 {
-  int count = slotCount();
+  int count = profileCount();
   if ((nr < 0) || (nr >= count)) return STORAGE_ERR_NOT_FOUND;
-  if (!validSlotName(name)) return STORAGE_ERR_NAME;
-  String old = readSlotName(nr);
+  if (!validProfileName(name)) return STORAGE_ERR_NAME;
+  String old = readProfileName(nr);
   if (old.equals(name)) return STORAGE_OK;
-  if (findSlot(name) >= 0) return STORAGE_ERR_EXISTS;
+  if (findProfile(name) >= 0) return STORAGE_ERR_EXISTS;
   if (storageFull()) return STORAGE_ERR_FULL;
 
   for (int i = 0; i < count; i++)
-    if (!rewriteSlot(i, (i == nr) ? name : 0, old.c_str(), name)) return STORAGE_ERR_FULL;
+    if (!rewriteProfile(i, (i == nr) ? name : 0, old.c_str(), name)) return STORAGE_ERR_FULL;
 
-  // the active slot is also in RAM, maybe with changes which are not saved yet
-  if (nr == currentState.actSlot) strcpy(slotSettings.slotName, name);
-  renameSlotInTriggers(old.c_str(), name);
+  // the active profile is also in RAM, maybe with changes which are not saved yet
+  if (nr == currentState.actProfile) strcpy(profileSettings.profileName, name);
+  renameProfileInTriggers(old.c_str(), name);
   return STORAGE_OK;
 }
 
-enum StorageResult deleteSlot(const char *name)
+enum StorageResult deleteProfile(const char *name)
 {
   char path[MAX_PATH_LEN];
-  int8_t nr = findSlot(name);
+  int8_t nr = findProfile(name);
   if (nr < 0) return STORAGE_ERR_NOT_FOUND;
 
-  uint8_t count = slotCount();
-  slotPath(path, nr);
+  uint8_t count = profileCount();
+  profilePath(path, nr);
   LittleFS.remove(path);
-  prepSoundFilenameSlotnum(path, nr);
+  prepSoundFilenameProfilenum(path, nr);
   LittleFS.remove(path);
-  for (uint8_t i = nr + 1; i < count; i++) renumberSlot(i, i - 1);
+  for (uint8_t i = nr + 1; i < count; i++) renumberProfile(i, i - 1);
 
-  uint8_t active = currentState.actSlot;
+  uint8_t active = currentState.actProfile;
   if ((active > nr) || (active && (active == count - 1))) active--;
-  activeSlotMoved(active);
+  activeProfileMoved(active);
   return STORAGE_OK;
 }
 
-void deleteAllSlots()
+void deleteAllProfiles()
 {
   char path[MAX_PATH_LEN];
-  for (uint8_t i = 0; i < MAX_SLOTS; i++) {
-    slotPath(path, i);
+  for (uint8_t i = 0; i < MAX_PROFILES; i++) {
+    profilePath(path, i);
     LittleFS.remove(path);
   }
   LittleFS.remove(GLOBALS_FILE);
-  activeSlotMoved(0);
+  activeProfileMoved(0);
 }
 
-void listSlots()
+void listProfiles()
 {
-  uint8_t count = slotCount();
+  uint8_t count = profileCount();
   for (uint8_t i = 0; i < count; i++) {
-    Serial.print("Slot"); Serial.print(i); Serial.print(":");
-    Serial.println(readSlotName(i));
+    Serial.print("Profile"); Serial.print(i); Serial.print(":");
+    Serial.println(readProfileName(i));
   }
 }
 
-void printAllSlots()
+void printAllProfiles()
 {
   char path[MAX_PATH_LEN];
   String globals = "";
@@ -331,32 +331,44 @@ void printAllSlots()
     f.close();
   }
 
-  uint8_t count = slotCount();
+  uint8_t count = profileCount();
   for (uint8_t i = 0; i < count; i++) {
-    slotPath(path, i);
+    profilePath(path, i);
     f = LittleFS.open(path, "r");
     if (!f) break;
-    Serial.print("Slot:");
+    Serial.print("Profile:");
     Serial.print(f.readString());
-    Serial.print(globals);      // global settings are part of every slot for the GUI
+    Serial.print(globals);      // global settings are part of every profile for the GUI
     f.close();
   }
   Serial.println("END");
 }
 
-/** Closes gaps in the numbers, which remain if the power fails while slots are moved or deleted */
-static void repairSlots()
+/** Closes gaps in the numbers, which remain if the power fails while profiles are moved or deleted */
+static void repairProfiles()
 {
   char path[MAX_PATH_LEN];
   uint8_t next = 0;
-  for (uint8_t i = 0; i < MAX_SLOTS; i++) {
-    slotPath(path, i);
+  for (uint8_t i = 0; i < MAX_PROFILES; i++) {
+    profilePath(path, i);
     if (!LittleFS.exists(path)) continue;
-    if (i != next) renumberSlot(i, next);
+    if (i != next) renumberProfile(i, next);
     next++;
   }
-  slotPath(path, SLOT_PARKED);
-  if (LittleFS.exists(path) && (next < MAX_SLOTS)) renumberSlot(SLOT_PARKED, next);
+  profilePath(path, PROFILE_PARKED);
+  if (LittleFS.exists(path) && (next < MAX_PROFILES)) renumberProfile(PROFILE_PARKED, next);
+}
+
+/** Profiles were called "slots" in former versions */
+static void renameFormerFiles()
+{
+  if (LittleFS.exists("/lastslot")) LittleFS.rename("/lastslot", LASTPROFILE_FILE);
+  for (uint8_t i = 0; i < MAX_PROFILES; i++) {
+    char from[MAX_PATH_LEN], to[MAX_PATH_LEN];
+    sprintf(from, "%sslot%d", SOUND_FOLDER, i);
+    prepSoundFilenameProfilenum(to, i);
+    if (LittleFS.exists(from) && !LittleFS.exists(to)) LittleFS.rename(from, to);
+  }
 }
 
 void initStorage()
@@ -364,7 +376,7 @@ void initStorage()
   LittleFS.begin();
 
   if (!LittleFS.exists(REVISION_FILE)) {
-    makeTone(TONE_CHANGESLOT, 4);
+    makeTone(TONE_CHANGEPROFILE, 4);
     Serial.println("Initializing flash!");
     File f = LittleFS.open(REVISION_FILE, "w");
     if (f) {
@@ -374,8 +386,9 @@ void initStorage()
     LittleFS.mkdir(IR_FOLDER);
   }
 
-  repairSlots();
-  if (!slotCount()) saveSlotNumber(0);    // save the default settings as first slot
+  renameFormerFiles();
+  repairProfiles();
+  if (!profileCount()) saveProfileNumber(0);    // save the default settings as first profile
 }
 
 

@@ -96,7 +96,7 @@ triggerUtil.isPrefix = function (shorter, longer) {
 /**
  * Finds out why the action of a trigger can't be performed immediately
  * @param steps the trigger
- * @param others steps of all triggers of the slot
+ * @param others steps of all triggers of the profile
  * @return 'sequence' if a longer sequence starts the same way, 'multi' if the last input can also be pressed more often,
  *         'long' if there is also a long press, null if there is no delay
  */

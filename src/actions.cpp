@@ -59,7 +59,7 @@ bool triggerActionIsHold(uint8_t cmd)
 
 void triggerActionBegin(uint8_t index)
 {
-  static char param[WORKINGMEM_SIZE];   // copy, because the action might load another slot
+  static char param[WORKINGMEM_SIZE];   // copy, because the action might load another profile
   uint8_t cmd = triggers[index].action.cmd;
   int16_t value = triggers[index].action.value;
 
@@ -227,19 +227,19 @@ void triggerCommand(const char *text)
 
 
 //
-//  Names of slots in actions
+//  Names of profiles in actions
 //
 
-static bool loadsSlot(const String &command, const char *name)
+static bool loadsProfile(const String &command, const char *name)
 {
   const char *c = command.c_str();
   while (*c == ' ') c++;
   return !strncasecmp(c, "LO ", 3) && !strcmp(c + 3, name);
 }
 
-bool renameSlotInAction(String &action, const char *from, const char *to)
+bool renameProfileInAction(String &action, const char *from, const char *to)
 {
-  if (loadsSlot(action, from)) {
+  if (loadsProfile(action, from)) {
     action = String("LO ") + String(to);
     return true;
   }
@@ -257,7 +257,7 @@ bool renameSlotInAction(String &action, const char *from, const char *to)
       escaped = (*p == '\\') && !escaped;
       if (!escaped) command += *p;
     }
-    if (loadsSlot(command, from)) {
+    if (loadsProfile(command, from)) {
       original = "LO ";
       for (const char *t = to; *t; t++) {
         if ((*t == ';') || (*t == '\\')) original += '\\';
@@ -272,14 +272,14 @@ bool renameSlotInAction(String &action, const char *from, const char *to)
   return changed;
 }
 
-void renameSlotInTriggers(const char *from, const char *to)
+void renameProfileInTriggers(const char *from, const char *to)
 {
   char steps[TRIGGER_TEXT_LEN];
   for (uint8_t i = 0; i < triggerCount; i++) {
     uint8_t cmd = triggers[i].action.cmd;
     if ((cmd != CMD_LO) && (cmd != CMD_MA)) continue;
     String action = String(atCommands[cmd].atCmd) + String(" ") + String(triggerParam(i));
-    if (!renameSlotInAction(action, from, to)) continue;
+    if (!renameProfileInAction(action, from, to)) continue;
     printTriggerSteps(&triggers[i], steps, sizeof(steps));
     addTrigger(steps, cmd, 0, action.c_str() + 3);
   }
@@ -327,7 +327,7 @@ void loadDefaultTriggers()
 {
   clearTriggers();
   #ifdef FLIPMOUSE
-    addTrigger("press(b1)", CMD_NE, 0, "");           // button 1: switch to next slot
+    addTrigger("press(b1)", CMD_NE, 0, "");           // button 1: switch to next profile
     addTrigger("press(up)", CMD_KH, 0, "KEY_UP ");    // stick directions: only active if stick mode is "alternative actions"
     addTrigger("press(down)", CMD_KH, 0, "KEY_DOWN ");
     addTrigger("press(left)", CMD_KH, 0, "KEY_LEFT ");

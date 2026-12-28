@@ -7,7 +7,7 @@ import { SetupWizardButton } from "../modals/SetupWizard.js";
 
 const html = htm.bind(h);
 
-/** Times for the detection of triggers, valid for all slots */
+/** Times for the detection of triggers, valid for all profiles */
 class TabTimings extends Component {
     constructor() {
         super();
@@ -63,7 +63,7 @@ class TabTimings extends Component {
         let state = this.state;
         return html`
             <h2>${L.translate('Timings // Zeiteinstellungen')}</h2>
-            <p>${L.translate('These settings are valid for all slots. // Diese Einstellungen gelten für alle Slots.')}</p>
+            <p>${L.translate('These settings are valid for all profiles. // Diese Einstellungen gelten für alle Profile.')}</p>
             <${SetupWizardButton} parts="${['press']}"/>
             ${this.sliders.map(slider => html`
                 <div class="mb-5">
@@ -85,7 +85,7 @@ class TabTimings extends Component {
     }
 }
 
-TabTimings.slotChangeHandler = function () {
+TabTimings.profileChangeHandler = function () {
     if (TabTimings.instance) {
         TabTimings.instance.updateState();
     }

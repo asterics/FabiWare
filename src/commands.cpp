@@ -56,22 +56,22 @@ static void answer(enum StorageResult result)
 }
 
 /**
-   loads a slot and applies its settings, returns false if it does not exist
+   loads a profile and applies its settings, returns false if it does not exist
 */
-static bool activateSlot(int nr, bool playTone)
+static bool activateProfile(int nr, bool playTone)
 {
   release_all();
   pauseDisplayUpdates(true);
-  bool found = (nr >= 0) && loadSlot(nr, playTone);
-  setKeyboardLayout(slotSettings.kbdLayout);
+  bool found = (nr >= 0) && loadProfile(nr, playTone);
+  setKeyboardLayout(profileSettings.kbdLayout);
   pauseDisplayUpdates(false);
   displayUpdate();
   return found;
 }
 
-static int nextSlot()
+static int nextProfile()
 {
-  return (currentState.actSlot + 1 < slotCount()) ? currentState.actSlot + 1 : 0;
+  return (currentState.actProfile + 1 < profileCount()) ? currentState.actProfile + 1 : 0;
 }
 
 /**
@@ -161,13 +161,13 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       mouseRelease(MOUSE_MIDDLE);
       break;
     case CMD_WU:
-      mouseScroll(-slotSettings.ws);
+      mouseScroll(-profileSettings.ws);
       break;
     case CMD_WD:
-      mouseScroll(slotSettings.ws);
+      mouseScroll(profileSettings.ws);
       break;
     case CMD_WS:
-      slotSettings.ws = par1;
+      profileSettings.ws = par1;
       break;
     case CMD_MX:
       if (periodicMouseMovement) currentState.autoMoveX = par1;
@@ -242,7 +242,7 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       //change keyboard layout.
       if(strnlen(keystring,5) == 5) {
         if(setKeyboardLayout(keystring)) {
-          strncpy(slotSettings.kbdLayout, keystring, 5);
+          strncpy(profileSettings.kbdLayout, keystring, 5);
         } else Serial.println("NOK: supported layouts: de_DE, en_US, es_ES, fr_FR, it_IT, sv_SE, da_DK");
       } else { 
         printKeyboardLayout(); 
@@ -254,41 +254,41 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
 
     case CMD_SA:
       release_all();
-      answer(saveSlot(keystring));
+      answer(saveProfile(keystring));
       makeTone(TONE_INDICATE_PUFF, 0);
       break;
     case CMD_LO:
-      answer(activateSlot(*keystring ? findSlot(keystring) : nextSlot(), true) ? STORAGE_OK : STORAGE_ERR_NOT_FOUND);
+      answer(activateProfile(*keystring ? findProfile(keystring) : nextProfile(), true) ? STORAGE_OK : STORAGE_ERR_NOT_FOUND);
       break;
     case CMD_LA:
       release_all();
-      printAllSlots();
+      printAllProfiles();
       break;
     case CMD_LI:
       release_all();
-      listSlots();
+      listProfiles();
       Serial.println("OK");  // send AT command acknowledge
       break;
     case CMD_NE:
-      if (!activateSlot(nextSlot(), true)) answer(STORAGE_ERR_NOT_FOUND);
+      if (!activateProfile(nextProfile(), true)) answer(STORAGE_ERR_NOT_FOUND);
       audioPlayback(0);
       break;
     case CMD_DE:
       release_all();
       if (*keystring) {
-        bool wasActive = findSlot(keystring) == currentState.actSlot;
-        enum StorageResult result = deleteSlot(keystring);
-        if (wasActive) activateSlot(currentState.actSlot, false);
+        bool wasActive = findProfile(keystring) == currentState.actProfile;
+        enum StorageResult result = deleteProfile(keystring);
+        if (wasActive) activateProfile(currentState.actProfile, false);
         answer(result);
       } else {
-        deleteAllSlots();
+        deleteAllProfiles();
         answer(STORAGE_OK);
       }
       break;
     case CMD_MV:
       {
         int from, to;
-        if (sscanf(keystring, "%d %d", &from, &to) == 2) answer(moveSlot(from, to));
+        if (sscanf(keystring, "%d %d", &from, &to) == 2) answer(moveProfile(from, to));
         else answer(STORAGE_ERR_NOT_FOUND);
       }
       break;
@@ -297,16 +297,16 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
         char *name;
         int nr = strtol(keystring, &name, 10);
         if ((name == keystring) || (*name != ' ')) answer(STORAGE_ERR_NOT_FOUND);
-        else answer(renameSlot(nr, name + 1));
+        else answer(renameProfile(nr, name + 1));
         displayUpdate();
       }
       break;
     case CMD_RS:
-      deleteAllSlots();
-      slotSettings = defaultSlotSettings;
+      deleteAllProfiles();
+      profileSettings = defaultProfileSettings;
       loadDefaultTriggers();
-      saveSlot(defaultSlotSettings.slotName);
-      activateSlot(0, true);
+      saveProfile(defaultProfileSettings.profileName);
+      activateProfile(0, true);
       answer(STORAGE_OK);
       break;
     case CMD_RE:
@@ -317,13 +317,13 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       break;
 
     case CMD_MM:
-      slotSettings.stickMode = par1;
+      profileSettings.stickMode = par1;
       displayUpdate();
       
 #ifdef DEBUG_OUTPUT_FULL
-      if (slotSettings.stickMode == STICKMODE_MOUSE)
+      if (profileSettings.stickMode == STICKMODE_MOUSE)
         DEBUG_OUT.println("mouse function activated");
-      else if (slotSettings.stickMode >= STICKMODE_JOYSTICK_1)
+      else if (profileSettings.stickMode >= STICKMODE_JOYSTICK_1)
         DEBUG_OUT.println("joystick function activated");
       else DEBUG_OUT.println("alternative functions activated");
 #endif
@@ -333,8 +333,8 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       DEBUG_OUT.println("switch mouse / alternative function");
 #endif
       initBlink(6, 15);
-      if (slotSettings.stickMode == STICKMODE_ALTERNATIVE)  slotSettings.stickMode = STICKMODE_MOUSE;
-      else slotSettings.stickMode = STICKMODE_ALTERNATIVE;
+      if (profileSettings.stickMode == STICKMODE_ALTERNATIVE)  profileSettings.stickMode = STICKMODE_MOUSE;
+      else profileSettings.stickMode = STICKMODE_ALTERNATIVE;
       break;
     case CMD_SR:
       reportRawValues = 1;
@@ -351,22 +351,22 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       makeTone(TONE_CALIB, 0);
       break;
     case CMD_AX:
-      slotSettings.ax = par1;
+      profileSettings.ax = par1;
       break;
     case CMD_AY:
-      slotSettings.ay = par1;
+      profileSettings.ay = par1;
       break;
     case CMD_DX:
-      slotSettings.dx = par1;
+      profileSettings.dx = par1;
       break;
     case CMD_DY:
-      slotSettings.dy = par1;
+      profileSettings.dy = par1;
       break;
     case CMD_MS:
-      slotSettings.ms = par1;
+      profileSettings.ms = par1;
       break;
     case CMD_AC:
-      slotSettings.ac = par1;
+      profileSettings.ac = par1;
       break;
     case CMD_MA:
       {
@@ -404,21 +404,21 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       delay(par1);
       break;
     case CMD_TS:
-      slotSettings.ts = par1;
+      profileSettings.ts = par1;
       break;
     case CMD_TP:
-      slotSettings.tp = par1;
+      profileSettings.tp = par1;
       break;
     case CMD_SP:
-      slotSettings.sp = par1;
+      profileSettings.sp = par1;
       break;
     case CMD_SS:
-      slotSettings.ss = par1;
+      profileSettings.ss = par1;
       break;
     case CMD_SB:
       if ((par1 >= 0) && (par1 <= 7)) {
-        if (slotSettings.sb != par1) {
-          slotSettings.sb = par1;
+        if (profileSettings.sb != par1) {
+          profileSettings.sb = par1;
           startSensorCalibration();  // initiate calibration for new sensorboard profile!
           initBlink(10, 20);
           makeTone(TONE_CALIB, 0);
@@ -434,18 +434,18 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       break;
     case CMD_SC:
 #ifdef DEBUG_OUTPUT_FULL
-       DEBUG_OUT.print ("slot color: ");DEBUG_OUT.println (keystring);
+       DEBUG_OUT.print ("profile color: ");DEBUG_OUT.println (keystring);
        DEBUG_OUT.println((uint32_t)strtol(keystring, NULL, 0));
 #endif
-      slotSettings.sc = (uint32_t)strtol(keystring, NULL, 0);
+      profileSettings.sc = (uint32_t)strtol(keystring, NULL, 0);
       break;
 
     case CMD_RO:
-      slotSettings.ro = par1;
+      profileSettings.ro = par1;
       displayUpdate();
       break;
     case CMD_BT:
-      slotSettings.bt = par1;
+      profileSettings.bt = par1;
       displayUpdate();
       break;
 

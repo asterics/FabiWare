@@ -10,8 +10,8 @@ import { triggerUtil } from "../../util/triggerUtil.js";
 const html = htm.bind(h);
 
 const KEY_TAB_ACTIONS_VIEW_MODE = 'KEY_TAB_ACTIONS_VIEW_MODE';
-const VIEW_MODE_SINGLE_SLOT = 'VIEW_MODE_SINGLE_SLOT';
-const VIEW_MODE_ALL_SLOTS = 'VIEW_MODE_ALL_SLOTS';
+const VIEW_MODE_SINGLE_PROFILE = 'VIEW_MODE_SINGLE_PROFILE';
+const VIEW_MODE_ALL_PROFILES = 'VIEW_MODE_ALL_PROFILES';
 const HIGHLIGHT_TIME = 800; // ms
 
 const DELAY_TEXTS = {
@@ -20,7 +20,7 @@ const DELAY_TEXTS = {
     long: 'Performed when released, because there is also an action for a long press. // Wird beim Loslassen ausgeführt, weil es auch eine Aktion für langes Drücken gibt.'
 };
 
-/** List of all actions of a slot: "when ..." -> "do ..." */
+/** List of all actions of a profile: "when ..." -> "do ..." */
 class TabActions extends Component {
 
     constructor() {
@@ -28,7 +28,7 @@ class TabActions extends Component {
 
         TabActions.instance = this;
         this.state = {
-            viewMode: localStorageService.get(KEY_TAB_ACTIONS_VIEW_MODE) === VIEW_MODE_ALL_SLOTS ? VIEW_MODE_ALL_SLOTS : VIEW_MODE_SINGLE_SLOT,
+            viewMode: localStorageService.get(KEY_TAB_ACTIONS_VIEW_MODE) === VIEW_MODE_ALL_PROFILES ? VIEW_MODE_ALL_PROFILES : VIEW_MODE_SINGLE_PROFILE,
             modal: null, // properties for ActionEditModal
             highlighted: null
         };
@@ -57,57 +57,57 @@ class TabActions extends Component {
     }
 
     openModal(props) {
-        this.setState({ modal: Object.assign({ slot: ATDevice.getCurrentSlot() }, props) });
+        this.setState({ modal: Object.assign({ profile: ATDevice.getCurrentProfile() }, props) });
     }
 
-    async deleteTrigger(trigger, slot) {
-        await ATDevice.setSlot(slot);
+    async deleteTrigger(trigger, profile) {
+        await ATDevice.setProfile(profile);
         await ATDevice.deleteTrigger(trigger.conditions);
         this.setState({});
     }
 
-    renderTrigger(trigger, allSteps, slot) {
+    renderTrigger(trigger, allSteps, profile) {
         let inputs = ATDevice.getInputs();
         let firstInput = inputs.filter(input => input.id === trigger.steps[0].input)[0];
         let missing = trigger.steps.map(step => step.input).filter((id, i, list) => !inputs.some(input => input.id === id) && list.indexOf(id) === i);
-        let blockedByStick = firstInput && firstInput.source.type === 'stick' && ATDevice.getConfig(C.AT_CMD_STICK_MODE, slot) !== C.STICK_MODE_ALT.value;
+        let blockedByStick = firstInput && firstInput.source.type === 'stick' && ATDevice.getConfig(C.AT_CMD_STICK_MODE, profile) !== C.STICK_MODE_ALT.value;
         let delay = triggerUtil.getDelayReason(trigger.steps, allSteps);
         let title = triggerUtil.describe(trigger.steps, ATDevice.getInputLabel, L.translate);
         let action = L.getReadableATCMD(trigger.action);
         let param = trigger.action.substring(C.LENGTH_AT_CMD_PREFIX);
-        let isHighlighted = this.state.highlighted === trigger.conditions && slot === ATDevice.getCurrentSlot();
+        let isHighlighted = this.state.highlighted === trigger.conditions && profile === ATDevice.getCurrentProfile();
         let icon = missing.length > 0 ? 'fas unlink' : (C.SOURCE_TYPE_ICONS[firstInput.source.type] || 'fas microchip');
         return html`
             <li key="${trigger.key}" class="trigger-card ${isHighlighted ? 'highlighted' : ''} ${missing.length > 0 || blockedByStick ? 'inactive' : ''}" style="margin-left: ${trigger.depth * 1.5}em">
-                <button class="trigger-main" onclick="${() => this.openModal({ trigger: trigger, slot: slot })}" title="${L.translate('Edit // Bearbeiten')}">
+                <button class="trigger-main" onclick="${() => this.openModal({ trigger: trigger, profile: profile })}" title="${L.translate('Edit // Bearbeiten')}">
                     <span class="trigger-when"><${FaIcon} icon="${icon}"/><strong>${title}</strong></span>
                     <span class="trigger-then"><span aria-hidden="true">${'\u2192'} </span>${action}${param ? html` <span class="trigger-param">${param}</span>` : ''}</span>
                 </button>
-                <button class="trigger-delete" onclick="${() => this.deleteTrigger(trigger, slot)}" title="${L.translate('Delete "{?}" // "{?}" löschen', title)}"><${FaIcon} icon="far trash-alt"/></button>
+                <button class="trigger-delete" onclick="${() => this.deleteTrigger(trigger, profile)}" title="${L.translate('Delete "{?}" // "{?}" löschen', title)}"><${FaIcon} icon="far trash-alt"/></button>
                 ${missing.length > 0 ? html`<small><${FaIcon} icon="fas exclamation-triangle" height="1em"/>${L.translate('Not connected: // Nicht verbunden:')} ${missing.map(ATDevice.getInputLabel).join(', ')}</small>` : ''}
                 ${blockedByStick ? html`<small><${FaIcon} icon="fas exclamation-triangle" height="1em"/>${L.translate('Not active, because the stick is used for mouse or joystick movement (see tab "Stick-Config"). // Nicht aktiv, weil der Stick für Maus- oder Joystick-Bewegung verwendet wird (siehe Tab "Stick-Config").')}</small>` : ''}
                 ${delay && !blockedByStick && missing.length === 0 ? html`<small><${FaIcon} icon="far clock" height="1em"/>${L.translate(DELAY_TEXTS[delay])}</small>` : ''}
             </li>`;
     }
 
-    renderSlot(slot) {
-        let triggers = ATDevice.getTriggers(slot).filter(trigger => trigger.steps.length > 0);
+    renderProfile(profile) {
+        let triggers = ATDevice.getTriggers(profile).filter(trigger => trigger.steps.length > 0);
         let allSteps = triggers.map(trigger => trigger.steps);
         let tree = triggerUtil.toTree(triggers, ATDevice.getInputs().map(input => input.id));
-        let stickUsedForMovement = ATDevice.getConfig(C.AT_CMD_STICK_MODE, slot) !== C.STICK_MODE_ALT.value;
+        let stickUsedForMovement = ATDevice.getConfig(C.AT_CMD_STICK_MODE, profile) !== C.STICK_MODE_ALT.value;
         let unused = ATDevice.getInputs().filter(input => !triggers.some(trigger => trigger.steps[0].input === input.id))
             .filter(input => !(stickUsedForMovement && input.source.type === 'stick'));
         return html`
-            <section class="slot-actions" key="${slot}">
-                <h3 class="${this.state.viewMode === VIEW_MODE_ALL_SLOTS ? '' : 'sr-only'}">Slot "${slot}" ${slot === ATDevice.getCurrentSlot() ? L.translate('(active) // (aktiv)') : ''}</h3>
+            <section class="profile-actions" key="${profile}">
+                <h3 class="${this.state.viewMode === VIEW_MODE_ALL_PROFILES ? '' : 'sr-only'}">${L.translate('Profile "{?}" // Profil "{?}"', profile)} ${profile === ATDevice.getCurrentProfile() ? L.translate('(active) // (aktiv)') : ''}</h3>
                 ${tree.length === 0 ? html`<p>${L.translate('There are no actions yet. // Es gibt noch keine Aktionen.')}</p>` : ''}
-                <ul>${tree.map(trigger => this.renderTrigger(trigger, allSteps, slot))}</ul>
+                <ul>${tree.map(trigger => this.renderTrigger(trigger, allSteps, profile))}</ul>
                 ${unused.length === 0 ? '' : html`
                     <div class="unused-inputs">
                         <span>${L.translate('Not used yet: // Noch nicht verwendet:')}</span>
                         ${unused.map(input => html`
                             <button class="input-chip" title="${L.translate('Add action for "{?}" // Aktion für "{?}" hinzufügen', L.translate(input.label))}"
-                                onclick="${() => this.openModal({ steps: [{ gesture: 'press', input: input.id, count: 1, ms: 0 }], slot: slot })}">
+                                onclick="${() => this.openModal({ steps: [{ gesture: 'press', input: input.id, count: 1, ms: 0 }], profile: profile })}">
                                 + ${L.translate(input.label)}
                             </button>`)}
                     </div>`}
@@ -116,13 +116,13 @@ class TabActions extends Component {
 
     render() {
         let state = this.state;
-        let allSlots = state.viewMode === VIEW_MODE_ALL_SLOTS;
-        let slots = allSlots ? ATDevice.getSlots() : [ATDevice.getCurrentSlot()];
+        let allProfiles = state.viewMode === VIEW_MODE_ALL_PROFILES;
+        let profiles = allProfiles ? ATDevice.getProfiles() : [ATDevice.getCurrentProfile()];
         L[state.modal ? 'addClass' : 'removeClass']('body', 'modal-open');
 
-        let slotElements = [{ value: VIEW_MODE_SINGLE_SLOT, label: 'Current slot // Aktueller Slot' }, { value: VIEW_MODE_ALL_SLOTS, label: 'All slots // Alle Slots' }];
+        let profileElements = [{ value: VIEW_MODE_SINGLE_PROFILE, label: 'Current profile // Aktuelles Profil' }, { value: VIEW_MODE_ALL_PROFILES, label: 'All profiles // Alle Profile' }];
         return html`<div id="tabActions">
-            <h2>${allSlots ? L.translate('Actions // Aktionen') : L.translate('Actions (slot "{?}") // Aktionen (Slot "{?}")', ATDevice.getCurrentSlot())}</h2>
+            <h2>${allProfiles ? L.translate('Actions // Aktionen') : L.translate('Actions (profile "{?}") // Aktionen (Profil "{?}")', ATDevice.getCurrentProfile())}</h2>
             <div class="row mb-4">
                 <div class="col-12 col-md-6">
                     <button class="button-primary learn-button" onclick="${() => this.openModal({ learn: true })}">
@@ -135,11 +135,11 @@ class TabActions extends Component {
                     </button>
                 </div>
             </div>
-            ${ATDevice.getSlots().length < 2 ? '' : html`
+            ${ATDevice.getProfiles().length < 2 ? '' : html`
                 <div class="mb-3">
-                    <${RadioFieldset} legend="Show: // Anzeigen:" onchange="${(value) => this.setViewMode(value)}" elements="${slotElements}" value="${state.viewMode}"/>
+                    <${RadioFieldset} legend="Show: // Anzeigen:" onchange="${(value) => this.setViewMode(value)}" elements="${profileElements}" value="${state.viewMode}"/>
                 </div>`}
-            <div class="${allSlots ? 'all-slots' : ''}">${slots.map(slot => this.renderSlot(slot))}</div>
+            <div class="${allProfiles ? 'all-profiles' : ''}">${profiles.map(profile => this.renderProfile(profile))}</div>
             ${state.modal ? html`<${ActionEditModal} ...${state.modal} closeHandler="${() => this.setState({ modal: null })}"/>` : ''}
         </div>`;
     }

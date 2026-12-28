@@ -28,8 +28,8 @@
                             the names of all available inputs are reported by AT ID (e.g. b1, up, sip, strongpuff)
                             if a trigger is the beginning of a longer one, its action is delayed until it is clear
                             that the longer one does not occur (see AT TO)
-          AT TR list        prints all triggers of the current slot
-          AT TR clear       removes all triggers of the current slot
+          AT TR list        prints all triggers of the current profile
+          AT TR clear       removes all triggers of the current profile
           AT TR delete <conditions>      removes one trigger
 
           AT BM <uint>      former command for assigning actions to buttons (only for compatibility with settings of firmware versions < 4)
@@ -107,16 +107,16 @@
 
     Housekeeping and storage commands:
     
-          AT SA <string>  save current settings and triggers as slot of given name (up to 13 characters, e.g. "AT SA mouse1")
-          AT LO <string>  load the slot of given name (e.g. "AT LO mouse1"), without name: next slot
-          AT LA           load all slots (displays names and slotSettings of all stored slots)
-          AT LI           list numbers and names of all slots
-          AT NE           next slot will be loaded (wrap around after last slot)
-          AT DE <string>  delete slot of given name (deletes all stored slots if no string parameter is given)
-          AT MV <from> <to>        move a slot to another position, e.g. "AT MV 2 0" makes the third slot the first one
-          AT RN <number> <string>  rename a slot, e.g. "AT RN 0 mouse"; actions which load this slot (AT LO) are adapted
+          AT SA <string>  save current settings and triggers as profile of given name (up to 13 characters, e.g. "AT SA mouse1")
+          AT LO <string>  load the profile of given name (e.g. "AT LO mouse1"), without name: next profile
+          AT LA           load all profiles (displays names and profileSettings of all stored profiles)
+          AT LI           list numbers and names of all profiles
+          AT NE           next profile will be loaded (wrap around after last profile)
+          AT DE <string>  delete profile of given name (deletes all stored profiles if no string parameter is given)
+          AT MV <from> <to>        move a profile to another position, e.g. "AT MV 2 0" makes the third profile the first one
+          AT RN <number> <string>  rename a profile, e.g. "AT RN 0 mouse"; actions which load this profile (AT LO) are adapted
                           (numbers start with 0, see AT LI)
-          AT RS           resets FABI settings and restores default configuration (deletes EEPROM and restores the default slot)
+          AT RS           resets FABI settings and restores default configuration (deletes EEPROM and restores the default profile)
           AT RE           perform a reboot (SW-reset)
 
     Bluetooth Add-On specific commands (only supported by FlipMouse):
@@ -128,17 +128,17 @@
 
     Reporting and Audio feedback commands:
 
-          AT SC <string>  change slot color: given string 0xRRGGBB                           
+          AT SC <string>  change profile color: given string 0xRRGGBB                           
           AT SR           start live reports: JSON objects, starting with "LIVE" (current state) or "EVENT" (input or trigger activity)
           AT ER           end live reports
           AT LM <uint>    learn mode for the given number of seconds (0-60, 0=off): inputs are reported, but do not perform actions
-          AT AT <string>  audio transfer: start reception of a wav file of given name (if name is empty, current slot number is used)
+          AT AT <string>  audio transfer: start reception of a wav file of given name (if name is empty, current profile number is used)
                           (the file will be created in the local file system, existing files will be overwritten)
-          AT AP <string>  audio play: start playback a wav file of given name (if name is empty, current slot number is used)
-          AT AR <string>  audio remove: removes an audio file (if name is empty, current slot number is used)
+          AT AP <string>  audio play: start playback a wav file of given name (if name is empty, current profile number is used)
+          AT AR <string>  audio remove: removes an audio file (if name is empty, current profile number is used)
           AT AL           audio list: list all available audio files
           AT AV <uint>    audio volume: audio volume (0-200 %)
-          AT AB <uint>    audio buzzer mode: 0=off, 1=height, 2=height and count (of the slot number)
+          AT AB <uint>    audio buzzer mode: 0=off, 1=height, 2=height and count (of the profile number)
           AT AS <uint>    audio guide for trigger sequences: 0=muted, 1=tones for each step, completion and cancellation (needs AT AB 1 or 2)
 
     Time and threshold settings:
@@ -223,10 +223,10 @@
   /* keyboard */                                                                 \
   X(KW, STRING) X(KP, STRING) X(KH, STRING) X(KT, STRING)                        \
   X(KR, STRING) X(RA, NONE) X(KL, STRING)                                        \
-  /* slots */                                                                    \
+  /* profiles */                                                                    \
   X(SA, STRING) X(LO, STRING) X(LA, NONE) X(LI, NONE)                            \
   X(NE, NONE) X(DE, STRING) X(MV, STRING) X(RN, STRING) X(RS, NONE) X(RE, NONE)  \
-  /* slot settings & reporting */                                                \
+  /* profile settings & reporting */                                                \
   X(NC, NONE) X(BT, UINT) X(SC, STRING)                                          \
   X(SR, NONE) X(ER, NONE) X(CA, NONE)                                            \
   /* macros */                                                                   \

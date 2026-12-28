@@ -22,10 +22,10 @@ int16_t dragRecordingY=0;
 
 void mouseRelease(uint8_t button)
 {
-  if (slotSettings.bt & 1)
+  if (profileSettings.bt & 1)
     Mouse.release(button);
 
-  if (slotSettings.bt & 2)
+  if (profileSettings.bt & 2)
     #ifndef FLIPMOUSE 
       MouseBLE.release(button); 
     #else 
@@ -35,10 +35,10 @@ void mouseRelease(uint8_t button)
 
 void mousePress(uint8_t button)
 {
-  if (slotSettings.bt & 1)
+  if (profileSettings.bt & 1)
     Mouse.press(button);
 
-  if (slotSettings.bt & 2)
+  if (profileSettings.bt & 2)
     #ifndef FLIPMOUSE 
       MouseBLE.press(button);
     #else 
@@ -48,12 +48,12 @@ void mousePress(uint8_t button)
 
 void mouseToggle(uint8_t button)
 {
-  if (slotSettings.bt & 1) {
+  if (profileSettings.bt & 1) {
     if (Mouse.isPressed(button))
       Mouse.release(button); else Mouse.press(button);
   }
 
-  if (slotSettings.bt & 2) {
+  if (profileSettings.bt & 2) {
     #ifndef FLIPMOUSE 
       if (MouseBLE.isPressed(button))
         MouseBLE.release(button); else MouseBLE.press(button);
@@ -67,10 +67,10 @@ void mouseToggle(uint8_t button)
 
 void mouseScroll(int8_t steps)
 {
-  if (slotSettings.bt & 1)
+  if (profileSettings.bt & 1)
     Mouse.move(0,0,steps);
 
-  if (slotSettings.bt & 2)
+  if (profileSettings.bt & 2)
     #ifndef FLIPMOUSE 
       MouseBLE.move(0, 0, steps);
     #else 
@@ -97,8 +97,8 @@ void mouseMove(int x, int y)
     if(y < -128) { y_now = -128; y += 128; }
     if(y > 127) { y_now = 127; y -= 127; }
 
-    if (slotSettings.bt & 1) Mouse.move(x_now, y_now, 0);
-    if (slotSettings.bt & 2) {
+    if (profileSettings.bt & 1) Mouse.move(x_now, y_now, 0);
+    if (profileSettings.bt & 2) {
       #ifndef FLIPMOUSE 
         MouseBLE.move(x_now, y_now, 0);
         delay(1);
@@ -108,8 +108,8 @@ void mouseMove(int x, int y)
     }
   }
 
-  if (slotSettings.bt & 1) Mouse.move(x, y, 0);
-  if (slotSettings.bt & 2) {
+  if (profileSettings.bt & 1) Mouse.move(x, y, 0);
+  if (profileSettings.bt & 2) {
     #ifndef FLIPMOUSE 
       MouseBLE.move(x, y, 0);
     #else 
@@ -123,8 +123,8 @@ void keyboardPrint(char * keystring)
   //Keyboard.print(keystring);  // improved for ISO 8859 compatibility (but: slower ..)
   for (unsigned int i = 0; i < strlen(keystring); i++)
   {
-      if (slotSettings.bt & 1) Keyboard.write(keystring[i]);
-      if (slotSettings.bt & 2) 
+      if (profileSettings.bt & 1) Keyboard.write(keystring[i]);
+      if (profileSettings.bt & 2) 
       #ifndef FLIPMOUSE 
         KeyboardBLE.write(keystring[i]);
       #else 
@@ -135,9 +135,9 @@ void keyboardPrint(char * keystring)
 
 void keyboardPress(int key)
 {
-  if (slotSettings.bt & 1)
+  if (profileSettings.bt & 1)
     Keyboard.press(key);
-  if (slotSettings.bt & 2)
+  if (profileSettings.bt & 2)
   #ifndef FLIPMOUSE 
     KeyboardBLE.press(key);
   #else 
@@ -147,9 +147,9 @@ void keyboardPress(int key)
 
 void keyboardRelease(int key)
 {
-  if (slotSettings.bt & 1)
+  if (profileSettings.bt & 1)
     Keyboard.release(key);
-  if (slotSettings.bt & 2)
+  if (profileSettings.bt & 2)
   #ifndef FLIPMOUSE 
     KeyboardBLE.release(key);
   #else 
@@ -159,9 +159,9 @@ void keyboardRelease(int key)
 
 void keyboardReleaseAll()
 {
-  if (slotSettings.bt & 1)
+  if (profileSettings.bt & 1)
     Keyboard.releaseAll();
-  if (slotSettings.bt & 2)
+  if (profileSettings.bt & 2)
   #ifndef FLIPMOUSE 
     KeyboardBLE.releaseAll();
   #else 
@@ -175,7 +175,7 @@ void joystickAxis(int axis, int value)
   // currently, axis0 (X) and axis1 (Y) are correct, but axis for the second joystick and sliders are mixed up
   // proposal: use only the axis index, e.g. Joystick.axis0(value) 
 
-  if (slotSettings.bt & 1)
+  if (profileSettings.bt & 1)
   {
     switch(axis)
     {
@@ -187,7 +187,7 @@ void joystickAxis(int axis, int value)
       case 5:  Joystick.Zrotate(value); break;
     }
   }
-  if (slotSettings.bt & 2)
+  if (profileSettings.bt & 2)
   {
     #ifndef FLIPMOUSE
       #ifdef FABI_BLEJOYSTICK_ENABLED
@@ -209,9 +209,9 @@ void joystickAxis(int axis, int value)
 
 void joystickButton(uint8_t nr, int val)
 {
-  if (slotSettings.bt & 1) 
+  if (profileSettings.bt & 1) 
     Joystick.button(nr,val);
-  if (slotSettings.bt & 2)
+  if (profileSettings.bt & 2)
   #ifndef FLIPMOUSE 
     #ifdef FABI_BLEJOYSTICK_ENABLED
     JoystickBLE.button(nr,val);
@@ -224,9 +224,9 @@ void joystickButton(uint8_t nr, int val)
 
 void joystickHat(int val)
 {
-  if (slotSettings.bt & 1) 
+  if (profileSettings.bt & 1) 
     Joystick.hat(val);
-  if (slotSettings.bt & 2)
+  if (profileSettings.bt & 2)
   #ifndef FLIPMOUSE 
     #ifdef FABI_BLEJOYSTICK_ENABLED
     JoystickBLE.hat(val);

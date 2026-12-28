@@ -17,11 +17,11 @@
 /*
   Files in the flash memory:
 
-  /001/00, /001/01 ...   slots, numbered without gaps (= order of the slots). Text files: the first line is the name,
+  /001/00, /001/01 ...   profiles, numbered without gaps (= order of the profiles). Text files: the first line is the name,
                          the following lines are AT commands
-  /001/globals           settings which are valid for all slots (AT commands)
-  /sounds/slot0 ...      voice messages of the slots (wav), see tone.h
-  /lastslot              number of the slot which was active before sleep mode
+  /001/globals           settings which are valid for all profiles (AT commands)
+  /sounds/profile0 ...   voice messages of the profiles (wav), see tone.h
+  /lastprofile           number of the profile which was active before sleep mode
   /ir/00, /ir/01 ...     infrared commands: struct irCommandHeader and the times between the edges (16 bit each)
   /revision.bin          firmware version which has created the file system
 */
@@ -32,9 +32,9 @@
 #include <FS.h>
 #include <LittleFS.h>
 
-#define MAX_NAME_LEN      15              // buffer size for the name of a slot or an infrared command
-#define MAX_SLOTS         10
-#define MAX_SLOTNAME_LEN  (MAX_NAME_LEN - 2)
+#define MAX_NAME_LEN      15              // buffer size for the name of a profile or an infrared command
+#define MAX_PROFILES         10
+#define MAX_PROFILENAME_LEN  (MAX_NAME_LEN - 2)
 #define MAX_IRCOMMANDS    20
 
 /** data for one IR command */
@@ -45,43 +45,43 @@ struct irCommandHeader {
 
 enum StorageResult { STORAGE_OK, STORAGE_ERR_NOT_FOUND, STORAGE_ERR_EXISTS, STORAGE_ERR_NAME, STORAGE_ERR_FULL };
 
-/** Prepares the file system. Saves the current settings as first slot if there is none. */
+/** Prepares the file system. Saves the current settings as first profile if there is none. */
 void initStorage();
 
-/** Number of stored slots */
-uint8_t slotCount();
+/** Number of stored profiles */
+uint8_t profileCount();
 
-/** Number of the slot with this name, or -1 */
-int8_t findSlot(const char *name);
+/** Number of the profile with this name, or -1 */
+int8_t findProfile(const char *name);
 
-/** Names have up to MAX_SLOTNAME_LEN bytes and no spaces at the beginning or end */
-bool validSlotName(const char *name);
+/** Names have up to MAX_PROFILENAME_LEN bytes and no spaces at the beginning or end */
+bool validProfileName(const char *name);
 
-/** Saves the current settings. Overwrites the slot with this name, or adds a new one. */
-enum StorageResult saveSlot(const char *name);
+/** Saves the current settings. Overwrites the profile with this name, or adds a new one. */
+enum StorageResult saveProfile(const char *name);
 
-/** Activates a stored slot, optionally with the tone for its number */
-bool loadSlot(uint8_t nr, bool playTone);
+/** Activates a stored profile, optionally with the tone for its number */
+bool loadProfile(uint8_t nr, bool playTone);
 
-/** Remembers the active slot while the device sleeps */
-void saveLastActiveSlot();
-bool loadLastActiveSlot();
+/** Remembers the active profile while the device sleeps */
+void saveLastActiveProfile();
+bool loadLastActiveProfile();
 
-/** Changes the order: the slot gets the number "to", the slots in between move by one position */
-enum StorageResult moveSlot(int from, int to);
+/** Changes the order: the profile gets the number "to", the profiles in between move by one position */
+enum StorageResult moveProfile(int from, int to);
 
-/** Changes the name, also in the actions of all slots which load this slot (AT LO) */
-enum StorageResult renameSlot(int nr, const char *name);
+/** Changes the name, also in the actions of all profiles which load this profile (AT LO) */
+enum StorageResult renameProfile(int nr, const char *name);
 
-/** Deletes a slot. If it is active, its number then belongs to the next (or the last) slot, which has to be loaded. */
-enum StorageResult deleteSlot(const char *name);
-void deleteAllSlots();
+/** Deletes a profile. If it is active, its number then belongs to the next (or the last) profile, which has to be loaded. */
+enum StorageResult deleteProfile(const char *name);
+void deleteAllProfiles();
 
-/** Prints the names of all slots */
-void listSlots();
+/** Prints the names of all profiles */
+void listProfiles();
 
-/** Prints the content of all slots */
-void printAllSlots();
+/** Prints the content of all profiles */
+void printAllProfiles();
 
 /** Infrared commands: timings are the times between the edges */
 void saveIRCommand(const char *name, uint16_t *timings, uint16_t edges);

@@ -52,35 +52,35 @@ void makehex(uint32_t val, char* str) {
 
 
 /** 
- * @brief Print current slot settings to given stream
+ * @brief Print current profile settings to given stream
  * @param S Stream to send the AT commands to; in our case Serial or a File
  */
-void printCurrentSlot(Stream *S)
+void printCurrentProfile(Stream *S)
 {
   char tmp[10];
-  S->println(slotSettings.slotName);
+  S->println(profileSettings.profileName);
   
-  S->print("AT AX "); S->println(slotSettings.ax);
-  S->print("AT AY "); S->println(slotSettings.ay);
-  S->print("AT DX "); S->println(slotSettings.dx);
-  S->print("AT DY "); S->println(slotSettings.dy);
-  S->print("AT MS "); S->println(slotSettings.ms);
-  S->print("AT AC "); S->println(slotSettings.ac);
-  S->print("AT MM "); S->println(slotSettings.stickMode);
-  S->print("AT RO "); S->println(slotSettings.ro);
-  S->print("AT SB "); S->println(slotSettings.sb);
+  S->print("AT AX "); S->println(profileSettings.ax);
+  S->print("AT AY "); S->println(profileSettings.ay);
+  S->print("AT DX "); S->println(profileSettings.dx);
+  S->print("AT DY "); S->println(profileSettings.dy);
+  S->print("AT MS "); S->println(profileSettings.ms);
+  S->print("AT AC "); S->println(profileSettings.ac);
+  S->print("AT MM "); S->println(profileSettings.stickMode);
+  S->print("AT RO "); S->println(profileSettings.ro);
+  S->print("AT SB "); S->println(profileSettings.sb);
   //IR timeout only if not default value
   if(get_IR_timeout() != IR_EDGE_TIMEOUT_US) {
     S->print("AT IT "); S->println(get_IR_timeout());
   }
-  S->print("AT TS "); S->println(slotSettings.ts);
-  S->print("AT TP "); S->println(slotSettings.tp);
-  S->print("AT WS "); S->println(slotSettings.ws);
-  S->print("AT SP "); S->println(slotSettings.sp);
-  S->print("AT SS "); S->println(slotSettings.ss);
-  S->print("AT BT "); S->println(slotSettings.bt);
-  S->print("AT KL "); S->println(slotSettings.kbdLayout);
-  S->print("AT SC "); makehex(slotSettings.sc, tmp); S->println(tmp);
+  S->print("AT TS "); S->println(profileSettings.ts);
+  S->print("AT TP "); S->println(profileSettings.tp);
+  S->print("AT WS "); S->println(profileSettings.ws);
+  S->print("AT SP "); S->println(profileSettings.sp);
+  S->print("AT SS "); S->println(profileSettings.ss);
+  S->print("AT BT "); S->println(profileSettings.bt);
+  S->print("AT KL "); S->println(profileSettings.kbdLayout);
+  S->print("AT SC "); makehex(profileSettings.sc, tmp); S->println(tmp);
 
   printTriggers(S);
   S->flush();
@@ -138,7 +138,7 @@ void reportValues()
   if (now - lastReport < REPORT_MIN_INTERVAL) return;
 
   // did anything change?
-  uint32_t checksum = currentState.actSlot * 31 + currentState.currentBattPercent + (learnModeActive() ? 1000 : 0);
+  uint32_t checksum = currentState.actProfile * 31 + currentState.currentBattPercent + (learnModeActive() ? 1000 : 0);
   for (uint8_t i = 0; i < sourceCount(); i++) {
     for (uint8_t n = 0; n < source(i)->inputTotal(); n++)
       checksum = checksum * 31 + inputActive(source(i)->input(n));
@@ -150,7 +150,7 @@ void reportValues()
   lastReport = now;
 
   Serial.print("LIVE "); printTime(now);
-  Serial.print(",\"slot\":"); Serial.print(currentState.actSlot);
+  Serial.print(",\"profile\":"); Serial.print(currentState.actProfile);
   if (learnModeActive()) Serial.print(",\"learn\":1");
   if (currentState.currentBattPercent >= 0) { Serial.print(",\"bat\":"); Serial.print(currentState.currentBattPercent); }
 

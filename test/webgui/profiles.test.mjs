@@ -1,4 +1,4 @@
-// Tests how the firmware stores slots, using the firmware simulator (test/host/simulator.cpp), see test/run.sh
+// Tests how the firmware stores profiles, using the firmware simulator (test/host/simulator.cpp), see test/run.sh
 import test from 'node:test';
 import assert from 'node:assert';
 import {spawnSync} from 'node:child_process';
@@ -11,14 +11,14 @@ function run(...script) {
     assert.strictEqual(result.status, 0, result.stderr);
     return result.stdout.split('\r\n').filter(line => !!line);
 }
-const names = lines => lines.filter(line => /^Slot\d+:/.test(line)).map(line => line.replace(/^Slot\d+:/, ''));
+const names = lines => lines.filter(line => /^Profile\d+:/.test(line)).map(line => line.replace(/^Profile\d+:/, ''));
 const last = lines => lines[lines.length - 1];
 const save = (...list) => list.flatMap(name => ['AT TR clear', `AT TR press(b1) : KW ${name}`, `AT SA ${name}`]);
 const ABCD = ['AT DE', ...save('a', 'b', 'c', 'd')];
 const tap = ['!press b1', '!wait 100', '!release b1', '!wait 300'];
-const active = lines => JSON.parse(lines.filter(line => line.startsWith('LIVE ')).pop().substring(5)).slot;
+const active = lines => JSON.parse(lines.filter(line => line.startsWith('LIVE ')).pop().substring(5)).profile;
 
-test('slots can be moved', options, () => {
+test('profiles can be moved', options, () => {
     for (let [from, to, expected] of [[0, 3, 'bcda'], [3, 0, 'dabc'], [1, 2, 'acbd'], [2, 1, 'acbd'], [1, 1, 'abcd']]) {
         let lines = run(ABCD, `AT MV ${from} ${to}`, 'AT LI');
         assert.strictEqual(names(lines).join(''), expected, `${from} -> ${to}`);
@@ -33,7 +33,7 @@ test('slots can be moved', options, () => {
     }
 });
 
-test('the active slot remains active when slots are moved or deleted', options, () => {
+test('the active profile remains active when profiles are moved or deleted', options, () => {
     for (let name of 'abcd') {
         for (let cmd of ['AT MV 0 3', 'AT MV 3 0', 'AT MV 1 2', 'AT MV 2 1', 'AT DE b']) {
             if (cmd === 'AT DE b' && name === 'b') continue;
@@ -44,7 +44,7 @@ test('the active slot remains active when slots are moved or deleted', options, 
     }
 });
 
-test('deleting the active slot activates its successor', options, () => {
+test('deleting the active profile activates its successor', options, () => {
     for (let [name, successor] of [['a', 'b'], ['b', 'c'], ['d', 'c']]) {
         let lines = run(ABCD, `AT LO ${name}`, `AT DE ${name}`, 'AT LI', 'AT SR', '!wait 600', 'AT ER', tap);
         assert.strictEqual(names(lines)[active(lines)], successor);
@@ -53,7 +53,7 @@ test('deleting the active slot activates its successor', options, () => {
     assert.deepStrictEqual(names(run(ABCD, 'AT LO d', 'AT RS', 'AT LI')), ['default']);
 });
 
-test('slots can be renamed', options, () => {
+test('profiles can be renamed', options, () => {
     let lines = run(ABCD, 'AT RN 1 new name', 'AT LI', '!reboot', 'AT LO new name', tap);
     assert.deepStrictEqual(names(lines), ['a', 'new name', 'c', 'd']);
     assert.strictEqual(last(lines), 'HID write b');
@@ -62,24 +62,24 @@ test('slots can be renamed', options, () => {
     for (let param of Object.keys(errors)) assert.strictEqual(last(run(ABCD, 'AT RN ' + param)), errors[param], param);
 });
 
-test('actions which load a renamed slot are adapted', options, () => {
+test('actions which load a renamed profile are adapted', options, () => {
     let actions = ['LO b', 'LO bb', 'KW LO b', 'MA CL;LO b;WA 5', 'MA  LO b', 'MA KW x\\;LO b;LO b', 'MA LO bb;KW b\\\\;CR'];
     let expected = ['LO n;\\w', 'LO bb', 'KW LO b', 'MA CL;LO n\\;\\\\w;WA 5', 'MA LO n\\;\\\\w', 'MA KW x\\;LO b;LO n\\;\\\\w', 'MA LO bb;KW b\\\\;CR'];
     let define = actions.map((action, i) => `AT TR press(b1,${i % 5 + 1})${i > 4 ? ' > press(b2)' : ''} : ${action}`);
     let result = lines => lines.filter(line => line.startsWith('AT TR')).map(line => line.substring(line.indexOf(':') + 2));
-    // active slot (also in RAM), and another slot
+    // active profile (also in RAM), and another profile
     assert.deepStrictEqual(result(run(ABCD, 'AT TR clear', define, 'AT SA a', 'AT RN 1 n;\\w', 'AT TR list')), expected);
     assert.deepStrictEqual(result(run(ABCD, 'AT TR clear', define, 'AT SA a', 'AT LO d', 'AT RN 1 n;\\w', 'AT LO a', 'AT TR list')), expected);
     // changes which are not saved yet remain
     assert.deepStrictEqual(result(run(ABCD, 'AT TR clear', define, 'AT RN 3 z', 'AT TR list')), actions);
     let lines = run(ABCD, 'AT TR clear', 'AT TR press(b1) : MA CL;LO b', 'AT SA a', 'AT RN 1 n;\\w', tap, tap);
     assert.strictEqual(last(lines), 'HID write b');
-    // slot of a former version
+    // profile of a former version
     lines = run(ABCD, '!file /001/02 old|AT BM 01|AT LO b|AT BM 02|AT KW LO b', 'AT RN 1 new', 'AT LO old', 'AT TR list');
     assert.deepStrictEqual(result(lines), ['LO new', 'KW LO b']);
 });
 
-test('no slot is overwritten if the storage is full', options, () => {
+test('no profile is overwritten if the storage is full', options, () => {
     let list = [...'0123456789'];
     let lines = run('AT DE', save(...list), 'AT SA more', 'AT LI');
     assert.deepStrictEqual(names(lines), list);
@@ -96,7 +96,7 @@ test('invalid names are reported', options, () => {
     assert.strictEqual(last(lines), 'HID write c');
 });
 
-test('slots are complete again after an interrupted move or a power failure while saving', options, () => {
+test('profiles are complete again after an interrupted move or a power failure while saving', options, () => {
     let file = (nr, name) => `!file /001/${nr} ${name}|AT TR press(b1) : KW ${name}`;
     let lines = run('AT DE', file('00', 'a'), file('02', 'c'), file('99', 'b'), file('new', 'incompl'), '!reboot', 'AT LI', 'AT LO b', tap);
     assert.deepStrictEqual(names(lines), ['a', 'c', 'b']);
@@ -104,19 +104,25 @@ test('slots are complete again after an interrupted move or a power failure whil
     assert.deepStrictEqual(names(run('AT DE', file('01', 'x'), file('09', 'y'), '!reboot', 'AT LI')), ['x', 'y']);
 });
 
-test('settings do not remain from the former slot', options, () => {
+test('settings do not remain from the former profile', options, () => {
     let lines = run('AT AX 77', 'AT IT 5000', 'AT SA a', '!file /001/02 b|AT AY 33', 'AT LO a', 'AT LO b', 'AT SA b', 'AT LA');
-    let b = lines.slice(lines.indexOf('Slot:b'));
+    let b = lines.slice(lines.indexOf('Profile:b'));
     assert.ok(b.includes('AT AX 40') && b.includes('AT AY 33') && !b.some(line => line.startsWith('AT IT')));
     assert.ok(lines.includes('AT IT 5000'));
 });
 
-test('voice messages belong to their slot', options, () => {
-    let sounds = ['!file /sounds/slot0 A', '!file /sounds/slot2 C'];
-    let list = lines => lines.filter(line => /^slot\d/.test(line)).sort();
-    assert.deepStrictEqual(list(run(ABCD, sounds, 'AT MV 0 3', 'AT AL')), ['slot1', 'slot3']);
-    assert.deepStrictEqual(list(run(ABCD, sounds, 'AT DE a', 'AT AL')), ['slot1']);
-    assert.deepStrictEqual(list(run(ABCD, sounds, 'AT DE b', 'AT AL')), ['slot0', 'slot1']);
+test('voice messages belong to their profile', options, () => {
+    let sounds = ['!file /sounds/profile0 A', '!file /sounds/profile2 C'];
+    let list = lines => lines.filter(line => /^profile\d/.test(line)).sort();
+    assert.deepStrictEqual(list(run(ABCD, sounds, 'AT MV 0 3', 'AT AL')), ['profile1', 'profile3']);
+    assert.deepStrictEqual(list(run(ABCD, sounds, 'AT DE a', 'AT AL')), ['profile1']);
+    assert.deepStrictEqual(list(run(ABCD, sounds, 'AT DE b', 'AT AL')), ['profile0', 'profile1']);
+});
+
+test('files of versions which used the name "slot" are renamed', options, () => {
+    let lines = run(ABCD, '!file /sounds/slot2 C', '!file /lastslot 1', '!reboot', 'AT AL', 'AT SR', '!wait 600');
+    assert.ok(lines.includes('profile2') && !lines.includes('slot2'));
+    assert.strictEqual(active(lines), 1);
 });
 
 test('numeric parameters are checked', options, () => {

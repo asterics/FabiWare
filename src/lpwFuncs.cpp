@@ -262,7 +262,7 @@ void dormantUntilInterrupt(int8_t *wake_interrupt_gpios, int8_t amt_gpios) {
 void inactivityHandler() {
   inactivityTime=0;
   currentState.goingToSleep=1;   // inform core1 loop that we are going to sleep
-  saveLastActiveSlot();
+  saveLastActiveProfile();
   displayMessage((char*)"ByeBye");
   delay(2000);   // time for the user to read the message
 
