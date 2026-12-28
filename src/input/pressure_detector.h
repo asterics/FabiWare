@@ -22,6 +22,7 @@
 // all times are given as number of update() calls (every 5 ms)
 #define PRESSURE_SETTLE_COUNT    10   // pressure must not increase any more before a normal sip / puff is reported
 #define PRESSURE_MIN_HOLD_COUNT   8   // minimum duration of a sip / puff
+#define PRESSURE_END_COUNT        5   // end of a normal sip / puff: a trembling value must not cause a second one
 #define PRESSURE_RELEASE_COUNT   15   // end of a strong sip / puff: pressure must be low for this time
 #define PRESSURE_CALM_COUNT      40   // after a strong sip / puff: ignore the overshoot until pressure is calm ...
 #define PRESSURE_RECOVER_COUNT  120   // ... but at most for this time
@@ -39,8 +40,6 @@ public:
   /** processes a new pressure value, returns if a sip or puff has just started (for acoustic feedback) */
   enum PressureEvent update(int pressure, const struct PressureThresholds &t)
   {
-    bool rising = pressure > previous, falling = pressure < previous;
-    previous = pressure;
     enum PressureEvent event = PRESSURE_EVENT_NONE;
 
     switch (state) {
@@ -53,16 +52,20 @@ public:
           if (pressure < t.sip) { direction = -1; event = PRESSURE_EVENT_SIP; }
           else if (pressure > t.puff) { direction = 1; event = PRESSURE_EVENT_PUFF; }
           else break;
-          state = SETTLE; count = 0;
+          state = SETTLE; count = 0; peak = pressure;
         } else if (state == SETTLE) {
-          if (direction > 0 ? rising : falling) { if (count) count--; }   // maybe on the way to a strong sip / puff
+          if (direction > 0 ? pressure > peak : pressure < peak) {   // maybe on the way to a strong sip / puff
+            peak = pressure;    // compare with the peak, so that trembling does not delay the detection
+            if (count) count--;
+          }
           else if (count++ > PRESSURE_SETTLE_COUNT) {
-            state = HELD; count = PRESSURE_MIN_HOLD_COUNT;
+            state = HELD; count = PRESSURE_MIN_HOLD_COUNT; calm = 0;
             sip = direction < 0; puff = direction > 0;
           }
         } else {
           if (count) count--;
-          else if (direction > 0 ? pressure < t.puff : pressure > t.sip) { sip = puff = false; state = IDLE; }
+          else if (direction > 0 ? pressure >= t.puff : pressure <= t.sip) calm = 0;
+          else if (++calm >= PRESSURE_END_COUNT) { sip = puff = false; state = IDLE; }
         }
         break;
 
@@ -91,7 +94,7 @@ public:
 private:
   enum { IDLE, SETTLE, HELD, STRONG, RECOVER } state = IDLE;
   int direction = 0;      // -1: sip, 1: puff
-  int previous = 512;
+  int peak = 512;         // strongest value of the current sip / puff
   int count = 0, calm = 0;
 
   enum PressureEvent startStrong(int dir)
