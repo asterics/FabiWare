@@ -51,7 +51,16 @@ class MainView extends Component {
 
         window.addEventListener(C.EVENT_REFRESH_MAIN, () => {
             this.setState({});
+            this.refreshCurrentView();
         });
+    }
+
+    /** settings were changed: views with an own state have to read them again */
+    refreshCurrentView() {
+        let view = this.state.currentView;
+        if (view && view.object && view.object.slotChangeHandler) {
+            view.object.slotChangeHandler();
+        }
     }
 
     toConnectionScreen() {
@@ -86,9 +95,7 @@ class MainView extends Component {
                     currentSlot: ATDevice.getCurrentSlot(),
                     slots: ATDevice.getSlots()
                 });
-                if (thiz.state.currentView && thiz.state.currentView.object && thiz.state.currentView.object.slotChangeHandler) {
-                    thiz.state.currentView.object.slotChangeHandler();
-                }
+                thiz.refreshCurrentView();
             });
             ATDevice.addConnectionTestHandler((isConnected) => {
                 if (isConnected !== thiz.state.connected) {

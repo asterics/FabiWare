@@ -469,3 +469,67 @@ body.modal-open:not(:has(.learn-panel)) .virtual-device {
         transition: none;
     }
 }
+
+/* setup wizard */
+.wizard-button {
+    width: auto;
+    max-width: 100%;
+    height: auto;
+    margin-bottom: 2em;
+    padding: 0.5em 1em;
+    line-height: 1.6em;
+    text-transform: none;
+    white-space: normal;
+}
+
+.wizard-checkbox-label {
+    display: inline;
+    margin-left: 0.5em;
+}
+
+.wizard-level div {
+    background-color: orange;
+}
+
+.wizard-hint {
+    min-height: 3em;
+    margin-top: 1em;
+}
+
+.wizard-count span, .wizard-directions span {
+    display: inline-block;
+    width: 2.4em;
+    margin: 0.6em 0.3em 0 0.3em;
+    border: 2px solid gray;
+    border-radius: 50%;
+    line-height: 2.2em;
+}
+
+.wizard-count .half {
+    border-color: orange;
+}
+
+.wizard-count .done, .wizard-directions .done {
+    border-color: #1b7a2f;
+    background-color: #d7f5dc;
+}
+
+.wizard-directions .active {
+    background-color: orange;
+}
+
+.wizard-directions {
+    display: grid;
+    grid-template-columns: repeat(3, 3.2em);
+    justify-content: center;
+    font-size: 1.2em;
+}
+
+.wizard-directions .up { grid-area: 1 / 2; }
+.wizard-directions .left { grid-area: 2 / 1; }
+.wizard-directions .right { grid-area: 2 / 3; }
+.wizard-directions .down { grid-area: 3 / 2; }
+
+.wizard-result td, .wizard-result th {
+    padding: 0.3em 1em 0.3em 0;
+}

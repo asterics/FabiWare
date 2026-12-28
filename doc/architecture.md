@@ -60,9 +60,21 @@ creates a tab with live values and sliders. A setting additionally needs its AT 
 | `util/learnDetector.js` | finds the trigger that matches a recorded activity |
 | `ui/views/TabActions.js` | list of actions ("when ... then ...") |
 | `ui/components/LearnPanel.js`, `TriggerEditor.js` | two ways to define a trigger: do it on the device, or select from lists |
+| `ui/modals/SetupWizard.js`, `util/calibrationUtil.js` | setup wizard: procedure, and calculation of the settings |
 | `ui/views/TabSensor.js` | generic tab for sensors without a special view |
 
 `C.getViews()` in `constantsGeneric.js` decides which tabs are visible, using the answer of `AT ID`.
+
+### Setup wizard
+
+The wizard measures what the user is able to do and calculates thresholds for sip and puff, the deadzone and the press times.
+It can be opened in the tabs of the stick, sip/puff and timings. A new part consists of entries in `PARTS` and `STEPS`
+(`SetupWizard.js`) and a calculation in `calibrationUtil.js`.
+
+* While measuring, learn mode is active, so the device performs no actions.
+* Afterwards the new settings are active for trying them out, but not stored. Without confirmation, the former ones are restored
+  after 60 seconds, because unsuitable settings could make it impossible to use the device.
+* Steps without any input are skipped after 30 seconds, so that nobody has to click meanwhile.
 
 ### Working without a device
 
@@ -83,6 +95,8 @@ The panel "Simulated device" contains all inputs, so everything including the le
 * `test/host/simulator.cpp`: the firmware itself, only the hardware drivers are replaced (`test/host/stubs`). It can also be used
   manually, the commands are described at the top of the file. `KEEP_SIMULATOR=/tmp/simulator sh test/run.sh` keeps the program.
 * `test/webgui/device.test.mjs`, `serial.test.mjs`: the GUI modules communicating with the simulated firmware
+* `test/webgui/calibration.test.mjs`: simulated users (e.g. very weak, slow or trembling) do the setup wizard, afterwards the
+  simulated firmware has to detect all of their sips and puffs using the calculated settings
 * `test/conditions.txt`: notation of triggers, used for testing both firmware and GUI. Add new notations here first.
 
 These tests do not cover the hardware drivers, USB/Bluetooth output and real signal levels.
@@ -93,7 +107,6 @@ These tests do not cover the hardware drivers, USB/Bluetooth output and real sig
   source (name and value), a new sensor could bring its own settings without changing `commands.cpp` and `reporting.cpp`.
 * **Combinations**: inputs that are active at the same time, e.g. `press(b1+b2)`. The tree allows adding this as a new gesture.
 * **Zones for analog values**: `press(pressure>700)` would make thresholds per trigger possible.
-* **Wizard for thresholds**: the learn function could measure sip/puff strength and stick movement of the user and suggest thresholds and deadzones.
 * **Profiles for user groups** (e.g. tremor: longer debouncing, longer multi-press time) instead of single values.
 * **Continuous integration**: run `test/run.sh` and the build of all three targets for every commit.
 * **Library versions**: `lib_deps` uses version ranges and two libraries without a version; pinning them makes builds reproducible.

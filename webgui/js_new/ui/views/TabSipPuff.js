@@ -2,6 +2,7 @@ import { h, Component, render } from '../../../lib/preact.min.js';
 import htm from '../../../lib/htm.min.js';
 import { ATDevice } from "../../communication/ATDevice.js";
 import { ActionButton } from "../components/ActionButton.js";
+import { SetupWizardButton } from "../modals/SetupWizard.js";
 
 const html = htm.bind(h);
 class TabSipPuff extends Component {
@@ -113,6 +114,7 @@ class TabSipPuff extends Component {
 
     return html`
     <h2>${L.translate('Sip/Puff configuration (slot "{?}") // Saug- / Pustesteuerung (Slot "{?}")', ATDevice.getCurrentSlot())}</h2>
+    <${SetupWizardButton} parts="${['pressure']}"/>
     <span id="pressureLiveA11yLabel" class="sr-only">${L.translate('Current pressure value // Aktueller WertDruck')}</span>
     <span id="pressureLiveA11y" aria-describedby="pressureLiveA11yLabel" class="onlyscreenreader" role="status"
         aria-live="off" accesskey="w" tabindex="-1">${state.valueA11y}</span>

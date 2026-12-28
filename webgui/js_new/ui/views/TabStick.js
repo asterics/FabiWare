@@ -6,6 +6,7 @@ import { RadioFieldset } from "../components/RadioFieldset.js";
 import { Slider } from "../components/Slider.js";
 import { ATDevice } from "../../communication/ATDevice.js";
 import { ActionButton } from "../components/ActionButton.js";
+import { SetupWizardButton } from "../modals/SetupWizard.js";
 import { FaIcon } from "../components/FaIcon.js";
 import { localStorageService } from "../../localStorageService.js";
 
@@ -71,6 +72,7 @@ class TabStick extends Component {
 
         return html`
             <h2>${L.translate('Stick configuration (slot "{?}") // Stick-Konfiguration (Slot "{?}")', ATDevice.getCurrentSlot())}</h2>
+            <${SetupWizardButton} parts="${['stick']}"/>
             <span id="posLiveA11yLabel" class="sr-only">${L.translate('Current stick position // Aktuelle Position des Sticks')}</span>
             <span id="posLiveA11y" aria-describedby="posLiveA11yLabel" class="onlyscreenreader" role="status" aria-live="off" accesskey="q" tabindex="-1"></span>
 
@@ -187,13 +189,5 @@ TabStick.slotChangeHandler = function (data) {
         TabStick.instance.initValues();
     }
 };
-
-window.addEventListener(C.EVENT_REFRESH_MAIN, () => {
-
-    if (TabStick.instance) {
-        TabStick.instance.initValues();
-
-    }
-});
 
 export { TabStick };

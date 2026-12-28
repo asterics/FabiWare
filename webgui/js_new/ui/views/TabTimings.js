@@ -3,6 +3,7 @@ import htm from '../../../lib/htm.min.js';
 import { Slider } from "../components/Slider.js";
 import { ATDevice } from "../../communication/ATDevice.js";
 import { ActionButton } from "../components/ActionButton.js";
+import { SetupWizardButton } from "../modals/SetupWizard.js";
 
 const html = htm.bind(h);
 
@@ -63,6 +64,7 @@ class TabTimings extends Component {
         return html`
             <h2>${L.translate('Timings // Zeiteinstellungen')}</h2>
             <p>${L.translate('These settings are valid for all slots. // Diese Einstellungen gelten für alle Slots.')}</p>
+            <${SetupWizardButton} parts="${['press']}"/>
             ${this.sliders.map(slider => html`
                 <div class="mb-5">
                     <${Slider} label="${slider.label}" value="${state[slider.constant]}" min="${slider.min}" max="${slider.max}" step="${slider.step}"

@@ -6,6 +6,8 @@
     AT ...           is sent to the serial interface of the device
     !press b1        input becomes active: b1-b5, bl, br, sip, puff, strongsip, strongpuff, up, down, left, right
     !release b1
+    !pressure 450    raw value of the pressure sensor (512 = no pressure)
+    !stick -30 100   raw values of the stick (x y)
     !wait 500        time passes (in milliseconds)
     !reboot          restart, stored slots are kept
     !file /p/f a|b   writes a file with the lines a and b to the file system of the device
@@ -153,6 +155,8 @@ int main(int argc, char **argv) {
     line[strcspn(line, "\r\n")] = 0;
     if (!strncmp(line, "!press ", 7)) setInputState(line + 7, true);
     else if (!strncmp(line, "!release ", 9)) setInputState(line + 9, false);
+    else if (!strncmp(line, "!pressure ", 10)) currentSensorDataCore1.pressure = atoi(line + 10);
+    else if (!strncmp(line, "!stick ", 7)) sscanf(line + 7, "%d %d", &currentSensorDataCore1.xRaw, &currentSensorDataCore1.yRaw);
     else if (!strncmp(line, "!wait ", 6)) run(atoi(line + 6));
     else if (!strcmp(line, "!ready")) currentSensorDataCore1.initDone = true;
     else if (!strcmp(line, "!reboot")) boot();
