@@ -139,6 +139,7 @@ const uint8_t supported_devices[] = {0x3C /*OLED*/, DPS310_ADDR /*DPS310 pressur
 */
 struct GlobalSettings {
   uint8_t  buzzerMode;   // tone output mode via internal buzzer: 0=disable, 1=only height, 2=height and count
+  uint8_t  sequenceTones; // tones which guide through trigger sequences (needs an active buzzer): 0=muted, 1=enabled
   uint16_t audioVolume;  // gain for audio sample values (0-200%, 0=deactivate audio output)
   uint16_t thresholdAutoDwell;     // threshold time for automatic creation of a left mouse click after mouse movement
   uint16_t thresholdLongPress;     // threshold time for button long-press

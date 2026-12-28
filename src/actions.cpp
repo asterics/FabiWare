@@ -124,10 +124,26 @@ void triggerActionEnd(uint8_t index)
   }
 }
 
+// audio guide for trigger sequences, can be muted independently of other tones
+static void sequenceTone(uint8_t kind, uint8_t param)
+{
+  if (globalSettings.sequenceTones) makeTone(kind, param);
+}
+
 void triggerSequenceDone(uint8_t index)
 {
   const char *first = inputs[triggers[index].steps[0].input].id;
-  makeTone(strstr(first, "puff") ? TONE_EXIT_STRONGPUFF : TONE_EXIT_STRONGSIP, 0);
+  sequenceTone(strstr(first, "puff") ? TONE_EXIT_STRONGPUFF : TONE_EXIT_STRONGSIP, 0);
+}
+
+void triggerSequenceStep(uint8_t steps)
+{
+  sequenceTone(TONE_SEQUENCE_STEP, steps);
+}
+
+void triggerSequenceCancelled()
+{
+  sequenceTone(TONE_SEQUENCE_CANCEL, 0);
 }
 
 

@@ -89,6 +89,8 @@ extern void triggerActionBegin(uint8_t trigger);    // perform the action
 extern void triggerActionEnd(uint8_t trigger);      // the user action has ended: release held keys etc.
 extern bool triggerActionIsHold(uint8_t cmd);       // does this command hold something until the user action ends?
 extern void triggerSequenceDone(uint8_t trigger);   // a trigger with more than one step was completed
+extern void triggerSequenceStep(uint8_t steps);     // this number of steps was completed, further ones are possible
+extern void triggerSequenceCancelled();             // the sequence was not continued and no action is performed
 
 /**
    trigger table

@@ -8,6 +8,7 @@
     !release b1
     !pressure 450    raw value of the pressure sensor (512 = no pressure)
     !stick -30 100   raw values of the stick (x y)
+    !tones           report the tones of the buzzer
     !wait 500        time passes (in milliseconds)
     !reboot          restart, stored slots are kept
     !file /p/f a|b   writes a file with the lines a and b to the file system of the device
@@ -81,11 +82,6 @@ pressureSensor_type_t getPressureSensorType() { return sensors ? PRESSURE_DPS310
 bool buttonSensorAvailable() { return false; }
 void startSensorCalibration() { LOG("calibrate"); }
 void setSensorBoard(int) {}
-void makeTone(uint8_t, uint8_t) {}
-void audioList() {}
-void audioRemove(char *) {}
-void audioPlayback(char *) {}
-uint8_t audioTransfer(char *) { return 0; }
 void displayUpdate() {}
 void displayClear() {}
 void displayMessage(char *) {}
@@ -94,7 +90,30 @@ uint8_t isDisplayAvailable() { return 0; }
 void initBlink(uint8_t, uint8_t) {}
 void updateLeds() {}
 void setLeds(uint8_t) {}
-void prepSoundFilenameSlotnum(char *t, int n) { sprintf(t, "%d.wav", n); }
+
+// --- buzzer: the real src/tone.cpp is used, tones are reported after "!tones" ---
+static bool showTones = false;
+static struct { alarm_id_t id; uint32_t time; alarm_callback_t callback; void *data; } alarms[16];
+alarm_id_t alarm_pool_add_alarm_in_us(alarm_pool_t *, uint64_t us, alarm_callback_t callback, void *data, bool) {
+  static alarm_id_t id = 0;
+  for (auto &a : alarms) if (!a.id) { a = {++id, simulatedTime + (uint32_t)(us / 1000), callback, data}; return id; }
+  return -1;
+}
+bool alarm_pool_cancel_alarm(alarm_pool_t *, alarm_id_t id) {
+  for (auto &a : alarms) if (a.id == id) { a.id = 0; return true; }
+  return false;
+}
+static void runAlarms() {
+  for (auto &a : alarms) if (a.id && (int32_t)(simulatedTime - a.time) >= 0) { alarm_id_t id = a.id; a.id = 0; a.callback(id, a.data); }
+}
+static float pwmDivider = 1; static uint32_t pwmWrap, toneStart, toneFrequency;
+void pwm_set_clkdiv(uint32_t, float d) { pwmDivider = d; }
+void pwm_set_wrap(uint32_t, uint16_t w) { pwmWrap = w; }
+void pwm_set_enabled(uint32_t, bool on) {   // frequency, start time and duration of every tone
+  if (toneFrequency && showTones) printf("TONE %u Hz, %u ms at %u\r\n", toneFrequency, simulatedTime - toneStart, toneStart);
+  toneFrequency = on ? (uint32_t)lround(125000000.0 / pwmDivider / (pwmWrap + 1)) : 0;
+  toneStart = simulatedTime;
+}
 
 // --- main loop, see src/main.cpp ---
 static void boot() {
@@ -107,6 +126,7 @@ static void boot() {
 static int deadzone(int v, int dz) { return v > dz ? v - dz : (v < -dz ? v + dz : 0); }
 
 static void loop() {
+  runAlarms();
   if (!sourcesReady() && currentSensorDataCore1.initDone) {
     resolveLegacyButtons();
     initSensorSources();
@@ -121,6 +141,7 @@ static void loop() {
     currentState.angle = atan2(currentState.y, currentState.x);
     handleUserInteraction();
     reportValues();
+    updateTones();
   }
   simulatedTime++;
 }
@@ -160,6 +181,7 @@ int main(int argc, char **argv) {
     else if (!strncmp(line, "!wait ", 6)) run(atoi(line + 6));
     else if (!strcmp(line, "!ready")) currentSensorDataCore1.initDone = true;
     else if (!strcmp(line, "!reboot")) boot();
+    else if (!strcmp(line, "!tones")) showTones = true;
     else if (!strncmp(line, "!file ", 6)) {
       char *text = strchr(line + 6, ' ');
       *text++ = 0;

@@ -237,6 +237,13 @@ uint16_t toneHeight;
 uint16_t toneOnTime;
 uint16_t toneOffTime;
 uint16_t toneCount = 0;
+static uint16_t toneState = 0;      // see updateTones()
+static uint16_t toneTimer = 0;
+static bool sequenceTone = false;   // current pattern is the feedback for a trigger sequence: waits for the end of other tones
+#define SEQUENCE_TONE_GAP 40        // pause after another tone (ms)
+
+static volatile alarm_id_t toneAlarm = 0;   // stops the current tone, 0 = no tone
+static uint32_t toneStarted = 0, toneDuration = 0;
 
 /**
    @name setup_pwm
@@ -292,40 +299,51 @@ void stop_pwm(uint gpio) {
 */
 int64_t stop_pwm_callback(alarm_id_t id, void *user_data)
 {
-  stop_pwm(TONE_PIN);
+  if (id == toneAlarm) {
+    stop_pwm(TONE_PIN);
+    toneAlarm = 0;
+  }
   return (0);  // no further callbacks
 }
 
 void pwmTone(int tp, int f, int dur) {
-    // Initialize serial, BLE, etc.
-    setup_pwm(tp, f);  // Start tone pwm on given gpio pin
-    if(alarm_pool_add_alarm_in_us(app_alarm_pool, dur*1000, stop_pwm_callback, nullptr, true) <0)
-    { Serial.println("TONE: no alarm available!");}
+    // the end of the previous tone must not stop the new one
+    alarm_id_t previous = toneAlarm;
+    toneAlarm = 0;
+    if (previous > 0) alarm_pool_cancel_alarm(app_alarm_pool, previous);
 
+    setup_pwm(tp, f);  // Start tone pwm on given gpio pin
+    toneStarted = millis();
+    toneDuration = dur;
+    alarm_id_t alarm = alarm_pool_add_alarm_in_us(app_alarm_pool, dur*1000, stop_pwm_callback, nullptr, true);
+    if (alarm > 0) toneAlarm = alarm;
+    else {
+      stop_pwm(tp);
+      Serial.println("TONE: no alarm available!");
+    }
 }
 
 /**
    @name updateTones()
-   @brief must be called periodically to handle generation of multiple buzzer tones (for indicating active slot number)
+   @brief must be called periodically to handle generation of multiple buzzer tones (for indicating active slot number
+   and for the feedback of trigger sequences)
    @return none
 */
 void updateTones()
 {
   if ((!toneCount) || (!globalSettings.buzzerMode)) return;
 
-  static uint16_t toneState = 0;
-  static uint16_t cnt = 0;
-  
   switch (toneState) {
     case 0:
+      if (sequenceTone && (millis() - toneStarted < toneDuration + SEQUENCE_TONE_GAP)) return;
       pwmTone(TONE_PIN, toneHeight, toneOnTime);
       toneState++;
       break;
     case 1:
-      if (++cnt > (toneOnTime + toneOffTime) / UPDATE_INTERVAL )  {
+      if (++toneTimer > (toneOnTime + toneOffTime) / UPDATE_INTERVAL )  {
         toneCount--;
         toneState = 0;
-        cnt = 0;
+        toneTimer = 0;
         // noTone(TONE_PIN);
       }
       break;
@@ -333,9 +351,27 @@ void updateTones()
 }
 
 /**
+   @name startSequenceTone()
+   @param height: frequency
+   @param onTime: duration (ms)
+   @param count: number of tones
+   @brief plays the feedback for a trigger sequence as soon as other tones (e.g. for a strong sip) have ended
+   @return none
+*/
+static void startSequenceTone(uint16_t height, uint16_t onTime, uint16_t count)
+{
+  if (toneCount) return;    // slot number is currently indicated
+  toneHeight = height;
+  toneOnTime = toneOffTime = onTime;
+  toneCount = count;
+  toneState = toneTimer = 0;
+  sequenceTone = true;
+}
+
+/**
    @name makeTone()
    @param kind: id for tone type
-   @param slotNumber: the active slot (for indicating the number acoustically)
+   @param slotNumber: the active slot (for indicating the number acoustically), or number of steps (TONE_SEQUENCE_STEP)
    @brief creates different tone heights for specific events
    @return none
 */
@@ -343,6 +379,12 @@ void updateTones()
 void makeTone(uint8_t kind, uint8_t slotNumber)
 {
   if (!globalSettings.buzzerMode) return;
+
+  // the feedback for a trigger sequence is outdated as soon as something else happens
+  if (sequenceTone && (kind != TONE_INDICATE_SIP) && (kind != TONE_INDICATE_PUFF)) {
+    sequenceTone = false;
+    toneCount = toneState = toneTimer = 0;
+  }
 
   switch (kind) {
     case TONE_STARTUP:
@@ -389,6 +431,12 @@ void makeTone(uint8_t kind, uint8_t slotNumber)
       break;
     case TONE_BT_PAIRING:
       pwmTone(TONE_PIN, 230, 4000);
+      break;
+    case TONE_SEQUENCE_STEP:      // short, gets higher with every step
+      startSequenceTone(freqtable[min(slotNumber + 3, 7)], 40, 1);
+      break;
+    case TONE_SEQUENCE_CANCEL:    // two low tones
+      startSequenceTone(250, 60, 2);
       break;
     case TONE_WAKEUP:
       pwmTone(TONE_PIN, 440, 200); delay(200);

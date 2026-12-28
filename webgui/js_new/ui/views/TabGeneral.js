@@ -26,6 +26,7 @@ class TabGeneral extends Component {
             btVersion: unknown,
             keyboardLayout: ATDevice.getConfig(C.AT_CMD_KEYBOARD_LAYOUT),
             buzzerMode: ATDevice.getConfig(C.AT_CMD_BUZZER_MODE),
+            sequenceTones: ATDevice.getConfig(C.AT_CMD_SEQUENCE_TONES) !== 0, // enabled by default
             newBtVersion: unknown,
             newBtVersionUrl: '',
             mainUpgradeProgress: null,
@@ -175,7 +176,8 @@ class TabGeneral extends Component {
                 <label for="buzzer-mode-selection" style="margin-right: 2em;"><h3>${L.translate('Audio-Buzzer mode: // Funktion des Summers (Buzzer):')}</h3></label>    
                 <select 
                     id="buzzer-mode-selection" 
-                    value="${state.buzzerMode || ''}" 
+                    aria-describedby="buzzer-mode-help"
+                    value="${state.buzzerMode + ''}" 
                     onchange="${(event) => {
                         const newBuzzerMode = event.target.value;
                         this.setState({ buzzerMode: newBuzzerMode });
@@ -185,6 +187,18 @@ class TabGeneral extends Component {
                     <option value="1">${L.translate('Tone height // Tonhöhe')}</option>   
                     <option value="2">${L.translate('Tone height and count // Tonhöhe und Anzahl')}</option>
                 </select>
+            </div>
+            <div class="col-12">
+                <small id="buzzer-mode-help">${L.translate('The tone height (and count) indicates the current slot. // Die Tonhöhe (und Anzahl) zeigt den aktuellen Slot an.')}</small>
+            </div>
+            <div class="col-12 mt-3 mb-4">
+                <input id="sequenceTones" type="checkbox" class="mr-2" aria-describedby="sequence-tones-help" checked="${state.sequenceTones}" disabled="${state.buzzerMode + '' === '0'}"
+                    onchange="${(event) => {
+                        this.setState({ sequenceTones: event.target.checked });
+                        ATDevice.setConfig(C.AT_CMD_SEQUENCE_TONES, event.target.checked ? 1 : 0);
+                    }}"/>
+                <label for="sequenceTones" class="d-inline">${L.translate('Tones for combinations // Töne bei Kombinationen')}</label>
+                <div><small id="sequence-tones-help">${L.translate('Guides through combinations like "Button 1, then button 2": a short tone for each step, another one if the combination is complete, two low tones if it was not continued in time. // Führt durch Kombinationen wie "Taster 1, dann Taster 2": ein kurzer Ton für jeden Schritt, ein weiterer, wenn die Kombination vollständig ist, und zwei tiefe Töne, falls sie nicht rechtzeitig fortgesetzt wurde.')}</small></div>
             </div>
         </div>
 

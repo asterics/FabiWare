@@ -40,6 +40,8 @@
 #define TONE_IR_REC          11
 #define TONE_STARTUP         12
 #define TONE_WAKEUP          13
+#define TONE_SEQUENCE_STEP   14   // step of a trigger sequence recognised, waiting for the next one (param: number of steps)
+#define TONE_SEQUENCE_CANCEL 15   // sequence was not continued, no action is performed
 
 /**
    @name updateTones

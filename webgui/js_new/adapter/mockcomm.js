@@ -45,7 +45,7 @@ const VARIANTS = {
 };
 
 const DEFAULT_SETTINGS = ['AT SC 0x00ffff', 'AT SB 2', 'AT AX 60', 'AT AY 60', 'AT DX 20', 'AT DY 20', 'AT MS 50', 'AT AC 50', 'AT TS 500', 'AT TP 525', 'AT WS 3', 'AT SP 700', 'AT SS 300', 'AT MM 1',
-    'AT RO 0', 'AT BT 1', 'AT AV 50', 'AT AB 2', 'AT AD 0', 'AT LP 1000', 'AT MP 400', 'AT TO 750', 'AT KL en_US'];
+    'AT RO 0', 'AT BT 1', 'AT AV 50', 'AT AB 2', 'AT AS 1', 'AT AD 0', 'AT LP 1000', 'AT MP 400', 'AT TO 750', 'AT KL en_US'];
 const SLOT_MOUSE = DEFAULT_SETTINGS.concat(['AT TR press(b1) : NE', 'AT TR press(b2) : KP KEY_ESC', 'AT TR press(sip) : HL', 'AT TR press(puff) : CR',
     'AT TR press(strongsip) > press(up) : KP KEY_PAGE_UP', 'AT TR press(strongsip) > press(down) : KP KEY_PAGE_DOWN', 'AT TR press(strongpuff) : CA']);
 // slot of an old firmware version

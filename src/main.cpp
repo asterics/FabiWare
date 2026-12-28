@@ -93,6 +93,7 @@ const struct SlotSettings defaultSlotSettings = {      // default slotSettings v
 */
 struct GlobalSettings globalSettings {
   .buzzerMode=1,    // enable tone output via internal buzzer (1=tone height)
+  .sequenceTones=1, // enable tones for the steps of trigger sequences
   .audioVolume=100,  // audio volume (0-200%, only applicable if AUDIO_SIGNAL_PIN defined)
   .thresholdAutoDwell=0,     // threshold time for automatic dwell-click (0=disabled)
   .thresholdLongPress=DEFAULT_LONG_PRESS_TIME,     // threshold time for button long-press

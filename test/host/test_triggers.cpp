@@ -19,7 +19,10 @@ static int failures = 0, checks = 0;
 
 void onInputEdge(uint8_t i, bool active, uint32_t t) { triggerEdge(i, active, t); }
 bool triggerActionIsHold(uint8_t cmd) { return cmd == HOLD; }
-void triggerSequenceDone(uint8_t) {}
+static std::string sequence_;   // feedback for the user: number of completed steps, D = done, X = cancelled
+void triggerSequenceDone(uint8_t) { sequence_ += "D"; }
+void triggerSequenceStep(uint8_t steps) { sequence_ += std::to_string(steps); }
+void triggerSequenceCancelled() { sequence_ += "X"; }
 void triggerActionBegin(uint8_t t) {
   log_ += std::string(log_.empty() ? "" : " ") + "+" + triggerParam(t);
   if (triggers[t].action.cmd == LOAD_SLOT) { clearTriggers(); addTrigger("press(b1)", CLICK, 0, "NEW"); addTrigger("press(b2)", CLICK, 0, "NEW2"); }
@@ -40,7 +43,7 @@ static void tap(const char *id, int ms = 80, int pause = 100) { down(id, ms); up
 static void setup() {
   for (auto &r : raw) r.second = false;
   run(3000);
-  clearTriggers(); clearInputs(); raw.clear(); log_ = "";
+  clearTriggers(); clearInputs(); raw.clear(); log_ = sequence_ = "";
   for (const char *id : {"b1", "b2", "b3", "up", "down", "sip"}) registerInput(id, id, 0, 0);
   registerInput("strongsip", "", 0, 0, "sip");
   triggerTimings = {1000, 400, 750};
@@ -52,6 +55,11 @@ static void expect(const char *what, const char *expected) {
   checks++;
   if (log_ != expected) { printf("FAIL %s\n     expected: %s\n     got:      %s\n", what, expected, log_.c_str()); failures++; }
   log_ = "";
+}
+static void expectSequence(const char *what, const char *expected) {
+  checks++;
+  if (sequence_ != expected) { printf("FAIL feedback: %s\n     expected: %s\n     got:      %s\n", what, expected, sequence_.c_str()); failures++; }
+  sequence_ = log_ = "";
 }
 static void check(const char *what, bool ok) { checks++; if (!ok) { printf("FAIL %s\n", what); failures++; } }
 static std::string canonical(const char *text) {
@@ -193,6 +201,21 @@ int main() {
   expect("bouncing contact is one press", "+A -A");
   setup(); renameAbsentInput("sip", "x"); check("present input is not renamed", inputPresent("sip"));
   add("press(foo)", "F"); renameAbsentInput("foo", "bar"); check("rename", canonical("bar") == "press(bar)" && findInput("foo") == INPUT_NONE);
+
+  // --- feedback for sequences
+  setup(); add("b1 > b2 > b3", "S"); add("up", "U");
+  tap("b1"); tap("b2"); tap("b3"); run(1000); expectSequence("completed", "12D");
+  tap("b1"); run(2000); expectSequence("time is over", "1X");
+  tap("b1"); tap("up"); run(1000); expectSequence("other input", "1X");
+  tap("up"); tap("b3"); run(1000); expectSequence("no sequence", "");
+  tap("b1"); clearTriggers(); run(2000); expectSequence("slot was changed", "1");
+  setup(); add("strongsip", "A"); add("strongsip > up", "S");
+  tap("strongsip"); run(2000); expectSequence("action which was held back is performed", "1");
+  setup(); add("b1 > b2", "S");
+  down("b1", 300); tap("b2"); tap("b2"); up("b1", 2000); expectSequence("last step is repeated", "1DD");
+  down("b1", 3000); expectSequence("held: still waiting", "1"); up("b1", 2000); expectSequence("released", "X");
+  setup(); add("long(b1) > release(b1)", "S");
+  down("b1", 1500); expectSequence("long press is recognised while holding", "1"); up("b1", 1000); expectSequence("release", "D");
 
   // --- random input must never leave anything pressed
   setup(); srand(1);

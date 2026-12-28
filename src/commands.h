@@ -135,7 +135,8 @@
           AT AR <string>  audio remove: removes an audio file (if name is empty, current slot number is used)
           AT AL           audio list: list all available audio files
           AT AV <uint>    audio volume: audio volume (0-200 %)
-          AT AB <uint>    audio buzzer mode: 0=off, 1=height, 2=height and count
+          AT AB <uint>    audio buzzer mode: 0=off, 1=height, 2=height and count (of the slot number)
+          AT AS <uint>    audio guide for trigger sequences: 0=muted, 1=tones for each step, completion and cancellation (needs AT AB 1 or 2)
 
     Time and threshold settings:
           AT AD <int>     time threshold for automatic dwell-click (e.g. "AT DW 700" creates a left click 700 ms after mouse movement, 0=disable)
@@ -209,7 +210,7 @@ enum atCommands {
   CMD_SA, CMD_LO, CMD_LA, CMD_LI, CMD_NE, CMD_DE, CMD_RS, CMD_RE, CMD_NC, 
   CMD_BT, CMD_SC, CMD_SR, CMD_ER, CMD_CA, CMD_MA, CMD_WA, CMD_TS, CMD_TP, CMD_SP, CMD_SS, CMD_IR, 
   CMD_IP, CMD_IH, CMD_IS, CMD_IC, CMD_IW, CMD_IL, CMD_IT, CMD_MM, CMD_SW, CMD_AX, CMD_AY, 
-  CMD_DX, CMD_DY, CMD_MS, CMD_AC, CMD_RO, CMD_SB, CMD_AT, CMD_AP, CMD_AR, CMD_AL, CMD_AV, CMD_AB,
+  CMD_DX, CMD_DY, CMD_MS, CMD_AC, CMD_RO, CMD_SB, CMD_AT, CMD_AP, CMD_AR, CMD_AL, CMD_AV, CMD_AB, CMD_AS,
   CMD_AD, CMD_LP, CMD_MP, CMD_TO, CMD_LM,
 #ifdef FLIPMOUSE
   CMD_BC, CMD_BR, CMD_UG,

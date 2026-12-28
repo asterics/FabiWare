@@ -97,6 +97,7 @@ The panel "Simulated device" contains all inputs, so everything including the le
 * `test/webgui/device.test.mjs`, `serial.test.mjs`: the GUI modules communicating with the simulated firmware
 * `test/webgui/calibration.test.mjs`: simulated users (e.g. very weak, slow or trembling) do the setup wizard, afterwards the
   simulated firmware has to detect all of their sips and puffs using the calculated settings
+* `test/webgui/tones.test.mjs`: tones of the buzzer while a sequence is performed (the simulator reports them after `!tones`)
 * `test/conditions.txt`: notation of triggers, used for testing both firmware and GUI. Add new notations here first.
 
 These tests do not cover the hardware drivers, USB/Bluetooth output and real signal levels.

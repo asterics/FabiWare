@@ -73,6 +73,18 @@ press(strongsip)
 
 The value 0 selects the default. These settings are the same for all slots.
 
+**Tones:** while a trigger with several steps is performed, the buzzer tells the user what the device is doing. `AT AS 0` mutes
+these tones, `AT AS 1` (default) enables them, for all slots. They also need an active buzzer (`AT AB 1` or `AT AB 2`).
+
+| Tone | Meaning |
+|---|---|
+| short, higher with every step | step recognised, the device waits for the next one |
+| 300 or 400 Hz | the trigger is complete, its action is performed |
+| two low tones | not continued in time (or by another input), no action is performed |
+
+There are no low tones if the action of a shorter trigger is performed instead. The tones of strong sip and puff and
+of slot changes are independent of this setting.
+
 **Stick directions:** `up`, `down`, `left` and `right` are always available as the first step if the stick is in "alternative actions"
 mode (`AT MM 0`). In the other modes the stick moves the cursor (or joystick), and a direction is only detected as the continuation
 of a trigger that has already started, e.g. `press(strongsip) > press(up)`. The cursor does not move while the device waits for it.

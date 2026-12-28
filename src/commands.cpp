@@ -71,7 +71,7 @@ const struct atCommandType atCommands[] PROGMEM = {
   {"MS"  , PARTYPE_UINT }, {"AC"  , PARTYPE_UINT }, {"RO"  , PARTYPE_UINT }, {"SB"  , PARTYPE_UINT },
   /***** audio feedback *****/
   {"AT"  , PARTYPE_STRING}, {"AP"  , PARTYPE_STRING}, {"AR" , PARTYPE_STRING}, {"AL"  , PARTYPE_NONE},
-  {"AV"  , PARTYPE_UINT },  {"AB"  , PARTYPE_UINT },
+  {"AV"  , PARTYPE_UINT },  {"AB"  , PARTYPE_UINT }, {"AS"  , PARTYPE_UINT },
   /***** timing *****/
   {"AD"  , PARTYPE_UINT }, {"LP"  , PARTYPE_UINT }, {"MP"  , PARTYPE_UINT },  {"TO"  , PARTYPE_UINT },
   /***** learn mode *****/
@@ -558,6 +558,13 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       DEBUG_OUT.println("audio buzzer mode");
 #endif
       globalSettings.buzzerMode=par1;
+      break;
+
+    case CMD_AS:
+#ifdef DEBUG_OUTPUT_FULL
+      DEBUG_OUT.println("audio guide for trigger sequences");
+#endif
+      globalSettings.sequenceTones = par1 ? 1 : 0;
       break;
 
     #ifdef FLIPMOUSE

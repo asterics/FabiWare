@@ -382,10 +382,14 @@ static void fire(uint8_t trigger, uint8_t x, bool held)
 // no further step of the sequence will follow: perform the action which was held back (if any)
 static void commitNode()
 {
-  int trigger = nodeConsumed ? -1 : triggerAt(node);
+  bool consumed = nodeConsumed;
+  int trigger = consumed ? -1 : triggerAt(node);
   uint8_t depth = node.depth;
   leaveNode();
-  if (trigger < 0) return;
+  if (trigger < 0) {
+    if (depth && !consumed) triggerSequenceCancelled();
+    return;
+  }
   if (depth > 1) triggerSequenceDone(trigger);
   fire(trigger, nodeInput, inputDown[nodeInput]);
 }
@@ -399,6 +403,7 @@ static void advance(struct Node next, uint8_t x, uint8_t repeat, uint32_t now)
     nodeSince = now;
     nodeConsumed = false;
     nodeSerial++;
+    triggerSequenceStep(next.depth);
     return;
   }
 

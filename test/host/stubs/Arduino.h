@@ -16,7 +16,15 @@
 
 typedef uint8_t byte;
 typedef bool boolean;
+typedef unsigned int uint;
 typedef struct alarm_pool alarm_pool_t;
+typedef int32_t alarm_id_t;
+typedef int64_t (*alarm_callback_t)(alarm_id_t id, void *user_data);
+alarm_id_t alarm_pool_add_alarm_in_us(alarm_pool_t *, uint64_t us, alarm_callback_t callback, void *user_data, bool);   // see simulator.cpp
+bool alarm_pool_cancel_alarm(alarm_pool_t *, alarm_id_t id);
+struct repeating_timer { void *user_data; };     // audio playback is not simulated
+inline bool alarm_pool_add_repeating_timer_us(alarm_pool_t *, int64_t, bool (*)(struct repeating_timer *), void *, struct repeating_timer *) { return false; }
+inline bool cancel_repeating_timer(struct repeating_timer *) { return true; }
 typedef int mutex_t;
 inline void mutex_init(mutex_t *) {}
 inline void mutex_enter_blocking(mutex_t *) {}
@@ -47,6 +55,9 @@ inline void yield() {}
 inline int digitalRead(int pin) { return simulatedPins[pin & 63]; }
 inline void digitalWrite(int, int) {}
 inline void pinMode(int, int) {}
+inline void analogWrite(int, int) {}
+inline void analogWriteFreq(uint32_t) {}
+inline void analogWriteResolution(int) {}
 inline void watchdog_reboot(uint32_t, uint32_t, uint32_t) { exit(0); }
 
 class String {
@@ -118,6 +129,8 @@ public:
   using Print::write;
   void begin(long) {}
   void flush() override { fflush(stdout); }
+  int available() override { simulatedTime++; return 0; }   // time passes while waiting for data
+  size_t readBytes(uint8_t *, size_t) { return 0; }
 };
 extern SerialStub Serial;
 

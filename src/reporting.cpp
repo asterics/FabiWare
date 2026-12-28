@@ -95,6 +95,7 @@ void printGlobalSettings(Stream *S)
 {
   S->print("AT AV "); S->println(globalSettings.audioVolume);
   S->print("AT AB "); S->println(globalSettings.buzzerMode);
+  S->print("AT AS "); S->println(globalSettings.sequenceTones);
   S->print("AT AD "); S->println(globalSettings.thresholdAutoDwell);
   S->print("AT LP "); S->println(globalSettings.thresholdLongPress);
   S->print("AT MP "); S->println(globalSettings.thresholdMultiPress);
