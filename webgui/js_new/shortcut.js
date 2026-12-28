@@ -1,5 +1,6 @@
 import {ATDevice} from "./communication/ATDevice.js";
 import {MainView} from "./ui/views/MainView.js";
+import {TabStick} from "./ui/views/TabStick.js";
 import {helpUtil} from "./util/helpUtil.js";
 
 window.addEventListener('keydown', event => {
@@ -10,6 +11,9 @@ window.addEventListener('keydown', event => {
     }
     if (event.key === 'b' && event.ctrlKey) {
         event.preventDefault();
+        if (TabStick.instance) {
+            TabStick.instance.toggleShowBars();
+        }
     }
 });
 

@@ -72,6 +72,42 @@ test('WebGUI communicates with firmware', {skip: !process.env.SIMULATOR && 'no s
         assert.deepStrictEqual(ATDevice.getSlots(), ['first', 'second']);
         assert.strictEqual(ATDevice.getTriggerAction('long(b2) > press(up)', 'second'), 'AT KW hi');
 
+        // move and rename slots
+        assert.strictEqual(await ATDevice.setTrigger('press(b5)', 'AT LO second'), '');
+        assert.strictEqual(await ATDevice.moveSlot('second', -1), '');
+        assert.deepStrictEqual(ATDevice.getSlots(), ['second', 'first']);
+        assert.strictEqual(ATDevice.getCurrentSlot(), 'first');
+        assert.notStrictEqual(await ATDevice.renameSlot('second', 'first'), '');
+        assert.strictEqual(await ATDevice.renameSlot('second', 'Größe 2'), '');
+        assert.strictEqual(await ATDevice.renameSlot('first', '1st'), '');
+        assert.strictEqual(ATDevice.getCurrentSlot(), '1st');
+        assert.strictEqual(ATDevice.getTriggerAction('press(b5)'), 'AT LO Größe 2');
+        assert.deepStrictEqual(ATDevice.getSlots(), ['Größe 2', '1st']);
+        await ATDevice.save();
+        await ATDevice.refreshConfig();
+        assert.deepStrictEqual(ATDevice.getSlots(), ['Größe 2', '1st']);
+        await Promise.all([ATDevice.moveSlot('1st', -1), ATDevice.moveSlot('1st', -1), ATDevice.moveSlot('1st', 1)]);
+        await ATDevice.refreshConfig();
+        assert.deepStrictEqual(ATDevice.getSlots(), ['Größe 2', '1st']);
+
+        // names and limits
+        assert.strictEqual(ATDevice.getFreeSlotName('a very long name', ['a very long']), 'a very (1)');
+        assert.strictEqual(ATDevice.getFreeSlotName('ääääääääää', []), 'ääääää');
+        assert.strictEqual(ATDevice.getFreeSlotName('ääääääääää', ['ääääää']), 'ääää (1)');
+        let config = L.deepCopy(ATDevice.getSlotConfig('1st'));
+        assert.notStrictEqual(await ATDevice.uploadSlots(Array.from({length: 9}, () => ({name: 'x', config: config}))), '');
+        assert.strictEqual(ATDevice.getSlots().length, 10);
+        assert.strictEqual(new Set(ATDevice.getSlots()).size, 10);
+        assert.strictEqual(ATDevice.getCurrentSlot(), 'x');
+        assert.notStrictEqual(await ATDevice.createSlot('eleven'), '');
+        assert.strictEqual(await ATDevice.deleteSlot('x'), '');
+        assert.strictEqual(ATDevice.getCurrentSlot(), 'x (1)');
+        assert.strictEqual(await ATDevice.createSlot('new'), '');
+        assert.strictEqual(ATDevice.getCurrentSlot(), 'new');
+        await ATDevice.refreshConfig();
+        assert.deepStrictEqual(ATDevice.getSlots().slice(0, 3), ['Größe 2', '1st', 'x (1)']);
+        assert.strictEqual(ATDevice.getSlots()[9], 'new');
+
         // live data and learn mode
         let events = [];
         ATDevice.addEventListener(event => events.push(event.in || event.tr));

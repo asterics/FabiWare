@@ -67,12 +67,11 @@ void handleUserInteraction()
 float getAccelFactor() {
   static float accelFactor=0;
   static int xo = 0, yo = 0;
-  static float accelMaxForce = 0, lastAngle = 0;
+  static float accelMaxForce = 0;
 
   if (currentState.force == 0) {
     accelFactor = 0;
     accelMaxForce = 0;
-    lastAngle = 0;
   }
   else {
     if (currentState.force > accelMaxForce) accelMaxForce = currentState.force;
@@ -87,10 +86,8 @@ float getAccelFactor() {
 
     float dampingFactor = fabsf(currentState.x - xo) + fabsf(currentState.y - yo);
     accelFactor *= (1.0f - dampingFactor / 1000.0f);
-    lastAngle = currentState.angle;
     xo = currentState.x; yo = currentState.y;
   }
-  (void)lastAngle; //avoid compiler warnings on unused variable. TODO: necessary value?
   return(accelFactor);
 }
 

@@ -22,12 +22,6 @@ L.toggle = function () {
     toggleInternal(args);
 };
 
-L.toggleInline = function () {
-    var args = Array.prototype.slice.call(arguments);
-    args.unshift("inline");
-    toggleInternal(args);
-};
-
 function toggleInternal(args) {
     var displayModeShown = args[0];
     if (!args || args.length < 2) {
@@ -45,22 +39,6 @@ function toggleInternal(args) {
         });
     }
 }
-
-L.isVisible = function (selector) {
-    var x = L(selector);
-    return !(x.style && x.style.display === "none");
-};
-
-L.setVisible = function (selector, visible, visibleClass) {
-    var elems = L.selectAsList(selector);
-    elems.forEach(function (x) {
-        if (visible == false) {
-            x.style.display = "none";
-        } else {
-            x.style.display = visibleClass ? visibleClass : "block";
-        }
-    });
-};
 
 L.selectAsList = function (selector) {
     var result = L(selector);
@@ -94,48 +72,9 @@ L.toggleClass = function (selector, className, dontAdd, dontRemove) {
     });
 }
 
-L.setSelected = function (selector, selected) {
-    if (selected == undefined) selected = true;
-    var list = L.selectAsList(selector);
-    list.forEach(function (elem) {
-        if (selected) {
-            L.addClass(elem, 'selected');
-        } else {
-            L.removeClass(elem, 'selected');
-        }
-        elem.setAttribute('aria-selected', selected);
-    });
-};
-
-L.setValue = function (selector, value) {
-    var list = L.selectAsList(selector);
-    list.forEach(function (elem) {
-        if (elem.value) {
-            elem.value = value;
-        }
-    });
-};
-
-L.hasFocus = function (selector) {
-    return L(selector) == document.activeElement;
-};
-
-L.val2key = function (val, array) {
-    for (var key in array) {
-        if (array[key] == val) {
-            return key;
-        }
-    }
-    return false;
-};
-
 L.isFunction = function (functionToCheck) {
     var getType = {};
     return functionToCheck && getType.toString.call(functionToCheck) === '[object Function]';
-};
-
-L.getIDSelector = function (id) {
-    return '#' + id;
 };
 
 L.getPercentage = function (value, minRange, maxRange) {
@@ -146,22 +85,8 @@ L.limitValue = function (value, min, max) {
     return Math.max(Math.min(value, max), min);
 }
 
-L.getMs = function () {
-    return new Date().getTime();
-};
-
 L.deepCopy = function (object) {
     return JSON.parse(JSON.stringify(object));
-};
-
-L.removeAllChildren = function (selector) {
-    var elm = L(selector);
-    elm = elm instanceof NodeList ? elm : [elm];
-    elm.forEach(function (elem) {
-        while (elem.firstChild) {
-            elem.removeChild(elem.firstChild);
-        }
-    });
 };
 
 L.createElement = function (tagName, className, inner, style) {
@@ -180,41 +105,6 @@ L.createElement = function (tagName, className, inner, style) {
     }
 
     return e;
-};
-
-/**
- * creates a list of <option> elements as innerHTML for an <select> element.
- *
- * @param listValues the list of values for the <option> elements
- * @param listHtml a list of values for the innerHTML of the <option> elements, if a function it is used to translate a
- * value from the listValues, if not specified L.translate() is used to generate the innerHTML of the option elements.
- * @param defaultOption if specified a default option with the given innerHTML (or its translation) and value "-1" is added
- * @return {string}
- */
-L.createSelectItems = function (listValues, listHtml, defaultOption) {
-    var result = '';
-    var hasHtml = listHtml && listHtml.length == listValues.length;
-    var hasHtmlFn = L.isFunction(listHtml);
-
-    for (var i = 0; i < listValues.length; i++) {
-        var html = hasHtmlFn ? listHtml(listValues[i]) : (hasHtml ? listHtml[i] : L.translate(listValues[i]));
-        var elem = L.createElement('option', '', html);
-        elem.value = listValues[i];
-        result += elem.outerHTML + '\n';
-    }
-
-    if (defaultOption) {
-        result = '<option value="-1" disabled selected hidden>' + L.translate('SELECT_SPECIAL_KEY') + '</option>\n' + result;
-    }
-    return result;
-};
-
-/**
- * returns true if the current browser language contains the given localeString
- */
-L.isLang = function (localeString) {
-    var lang = window.navigator.userLanguage || window.navigator.language;
-    return lang.indexOf(localeString) > -1;
 };
 
 window.lang = '';
@@ -250,10 +140,6 @@ L.translate = function (translationKey) {
         translated = translated.replace('{?}', L.translate(arguments[i]));
     }
     return translated;
-};
-
-L.getLastElement = function (array) {
-    return array.slice(-1)[0];
 };
 
 L.replaceAll = function (string, search, replace) {
@@ -323,48 +209,6 @@ L.HTTPRequest = function (url, method, responseType) {
     });
 }
 
-/**
- * Starts a HTTP request or returns a cached version of the result if it was already executed before.
- * @param url
- * @param method HTTP method, e.g. GET
- * @param responseType e.g. 'text', 'json' or 'arraybuffer'
- * @param storeKey (optional) key to store/cache the result in local storage
- * @param timeToLive (optional) time in milliseconds the cached version is valid
- * @return {Promise<unknown>|Promise<ArrayBuffer>} promise resolving to the result of the request
- */
-L.CachedHTTPRequest = function (url, method, responseType, storeKey, timeToLive) {
-    let PREKEY = 'FMFABI_CACHEDREQ_';
-    let requestId = url + method + responseType;
-    storeKey = storeKey || requestId;
-    let key = PREKEY + storeKey;
-    timeToLive = timeToLive !== undefined ? timeToLive : 3600 * 1000; // 1 hour
-    let stored = localStorageService.get(key);
-    let storedObject = stored ? JSON.parse(stored) : null;
-    let storedRequestId = storedObject ? storedObject.requestId : null;
-    if (storedObject && new Date().getTime() - storedObject.time < timeToLive && requestId === storedRequestId) {
-        log.info('using cache for request...')
-        let data = storedObject.data;
-        if (responseType === 'arraybuffer') {
-            let byteArray = new Uint8Array(storedObject.data);
-            data = byteArray.buffer;
-        }
-        return Promise.resolve(data);
-    }
-    let promise = L.HTTPRequest(url, method, responseType);
-    promise.then(result => {
-        if (responseType === 'arraybuffer') {
-            window.result = result;
-            result = Array.from(new Uint8Array(result));
-        }
-        localStorageService.save(key, JSON.stringify({
-            data: result,
-            time: new Date().getTime(),
-            requestId: requestId
-        }))
-    });
-    return promise;
-}
-
 L.parseVersion = function (versionString) {
     versionString = versionString || '';
     let items = versionString.split(/[ \n:_]/g).map(e => e.replace(/[^0-9.]/g, '')).filter(e => !!e && e.includes('.')); //only parts with numbers and dots
@@ -392,12 +236,6 @@ L.isVersionNewer = function (oldVersion, newVersion) {
     if (vOld.minor !== vNew.minor) return vNew.minor > vOld.minor;
     if (vOld.patch !== vNew.patch) return vNew.patch > vOld.patch;
     return false;
-}
-
-L.isVersionEqual = function (oldVersion, newVersion) {
-    let vOld = L.parseVersion(oldVersion);
-    let vNew = L.parseVersion(newVersion);
-    return vOld.major === vNew.major && vOld.minor === vNew.minor && vOld.patch === vNew.patch;
 }
 
 /**

@@ -20,9 +20,14 @@ class SlotTestModeDialog extends Component {
             coutdownIntervalHandler: null
         }
         this.props = props;
-        window.addEventListener(C.EVENT_CONFIG_CHANGED, () => {
-            this.setState({});
-        });
+        this.onConfigChange = () => this.setState({});
+        window.addEventListener(C.EVENT_CONFIG_CHANGED, this.onConfigChange);
+    }
+
+    componentWillUnmount() {
+        clearInterval(this.intervalHandler);
+        clearInterval(this.state.coutdownIntervalHandler);
+        window.removeEventListener(C.EVENT_CONFIG_CHANGED, this.onConfigChange);
     }
 
     startTestCountdown() {

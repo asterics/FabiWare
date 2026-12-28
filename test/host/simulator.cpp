@@ -74,8 +74,9 @@ void hold_IR_command(char *n) { LOG("ir hold %s", n); }
 void stop_IR_command() {}
 void list_IR_commands() {}
 uint8_t delete_IR_command(char *) { return 1; }
-void set_IR_timeout(uint32_t) {}
-uint32_t get_IR_timeout() { return 10; }
+static uint32_t irTimeout = IR_EDGE_TIMEOUT_US;
+void set_IR_timeout(uint32_t t) { irTimeout = t; }
+uint32_t get_IR_timeout() { return irTimeout; }
 void wipe_IR_commands() {}
 forceSensor_type_t getForceSensorType() { return sensors ? FORCE_INTERNAL_ADC : FORCE_NONE; }
 pressureSensor_type_t getPressureSensorType() { return sensors ? PRESSURE_DPS310 : PRESSURE_NONE; }
@@ -86,10 +87,8 @@ void displayUpdate() {}
 void displayClear() {}
 void displayMessage(char *) {}
 void pauseDisplayUpdates(uint8_t) {}
-uint8_t isDisplayAvailable() { return 0; }
 void initBlink(uint8_t, uint8_t) {}
 void updateLeds() {}
-void setLeds(uint8_t) {}
 
 // --- buzzer: the real src/tone.cpp is used, tones are reported after "!tones" ---
 static bool showTones = false;
@@ -120,7 +119,7 @@ static void boot() {
   slotSettings = defaultSlotSettings;
   loadDefaultTriggers();
   initStorage();
-  if (!loadLastActiveSlotNumber()) readFromEEPROMSlotNumber(0, false);
+  if (!loadLastActiveSlot()) loadSlot(0, false);
 }
 
 static int deadzone(int v, int dz) { return v > dz ? v - dz : (v < -dz ? v + dz : 0); }

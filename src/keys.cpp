@@ -295,7 +295,7 @@ const keymap_struct keymap1 [] = {
   {"PRINTSCREEN", KEY_PRINT_SCREEN},
   {"SEMICOLON", ';'},
   {"COMMA", ','},
-  {"PERIOD", ','},
+  {"PERIOD", '.'},
   {"MINUS", '-'},
   {"EQUAL", '='},
   {"SLASH", '/'},

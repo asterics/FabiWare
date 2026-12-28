@@ -15,7 +15,8 @@ C.CURRENT_DEVICE = C.CURRENT_DEVICE || null;   // is set in index.html based on 
 C.UNIFIED_GUI_MIN_FIRMWARE_VERSION = '4.0.0'; // devices with older versions need a firmware update to be used with this GUI
 C.LEGACY_GUI_MAX_FIRMWARE_VERSION = '3.7.0'; // devices with a version below have their own (legacy) GUI
 C.MAX_NUMBER_SLOTS = 10;
-C.MAX_LENGTH_SLOTNAME = 11;
+C.MAX_LENGTH_SLOTNAME = 11; // characters
+C.MAX_BYTES_SLOTNAME = 13; // limit of the device (UTF-8)
 
 // Device VID / PID filters for connection via USB (defines visible devices in connection dialog)
 C.USB_DEVICE_FILTERS = [
@@ -67,7 +68,6 @@ C.GUI_IS_ON_DEVICE = !C.GUI_IS_HOSTED;
 C.GUI_IS_MOCKED_VERSION = window.location.href.indexOf('mock') > -1;
 C.IS_TOUCH_DEVICE = 'ontouchstart' in document.documentElement;
 
-C.ARE_WEBSOCKET_URL = 'ws://' + window.location.hostname + ':8092/ws/astericsData';
 C.FLIP_WEBSOCKET_URL = 'ws://' + window.location.hostname + ':1804/';
 
 // Additional links for the footer of the app
@@ -77,7 +77,6 @@ C.ADDITIONAL_LINKS = [{
 }, {
     label: 'User manual // Benutzerhandbuch',
     url: 'https://github.com/asterics/FABI/blob/master/Documentation/UserManual/Markdown/Fabi%20User%20Manual.md // https://github.com/asterics/FABI/blob/master/Documentation/UserManual/Markdown/Fabi%20Anwendungsanleitung.md',
-    // url: 'https://github.com/asterics/FLipMouse/blob/master/Documentation/UserManual/Markdown/FLipMouseUserManual.md // https://github.com/asterics/FLipMouse/blob/master/Documentation/UserManual/Markdown/FLipMouseAnwendungsanleitung.md';
 
 }, {
     label: 'Licensing // Lizenzbestimmungen',
@@ -88,7 +87,6 @@ C.ADDITIONAL_LINKS = [{
 }]
 
 
-C.MAX_LENGTH_ATCMD = 400;
 C.LENGTH_AT_CMD_PREFIX = 6; //with space (e.g. "AT KW ")
 C.MAX_LENGTH_VOICEMESSAGE = 100; // max length of voice message for slot change (in characters)
 
@@ -170,24 +168,6 @@ C.STICK_MODE_JOYSTICK_3 = {
     value: 4,
     label: 'Joystick 3 // Joystick 3'
 };
-C.STICK_MODE_PAD_JOYSTICK = {
-    value: 5,
-    label: 'Mouse (joystick mode) // Maus (Joystick-Modus)'
-};
-C.STICK_MODE_PAD_TOUCHPAD = {
-    value: 6,
-    label: 'Mouse (touchpad mode) // Maus (Touchpad-Modus)'
-};
-
-C.FLIPPAD_MODE_STICK_ALTERNATIVE = {
-    value: 0,
-    label: 'Alternative actions (stick mode) // Alternative Aktionen (Stick-Modus)'
-};
-C.FLIPPAD_MODE_PAD_ALTERNATIVE = {
-    value: 6,
-    label: 'Alternative actions (pad mode) // Alternative Aktionen (Pad-Modus)'
-};
-
 C.STICK_MODES = [C.STICK_MODE_MOUSE, C.STICK_MODE_ALT, C.STICK_MODE_JOYSTICK_1, C.STICK_MODE_JOYSTICK_2, C.STICK_MODE_JOYSTICK_3];
 
 
@@ -280,7 +260,6 @@ C.ERROR_CONNECTION_LOST = 'ERROR_CONNECTION_LOST';
 C.ERROR_SERIAL_CONNECT_FAILED = 'ERROR_SERIAL_CONNECT_FAILED';
 C.ERROR_SERIAL_NOT_SUPPORTED = 'ERROR_SERIAL_NOT_SUPPORTED';
 
-C.SUCCESS_FIRMWAREUPDATE = 'fwupdatesuccess';
 
 // constants for live value reporting
 C.LIVE_PRESSURE = 'LIVE_PRESSURE';

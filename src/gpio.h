@@ -102,13 +102,5 @@ void initBlink(uint8_t count, uint8_t startTime);
 */
 void updateLeds();
 
-/**
-   @name setLeds
-   @brief set the LEDs (or the Neopixel directly)
-   @return none
-   @param LEDs (bits 0-3; Neopixel equals bit 0 R; bit 1 G; bit 2 B)
-   @note Only used in CIM mode.
-*/
-void setLeds(uint8_t leds);
 
 #endif

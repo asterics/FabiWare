@@ -15,6 +15,10 @@ class TabSlots extends Component {
         TabSlots.instance = this;
         this.state = {
             newSlotName: '',
+            renamedSlot: null, // name of the slot which is currently renamed
+            renamedSlotName: '',
+            error: '',
+            message: '', // for screenreaders
             slots: ATDevice.getSlots(),
             uploadedSlots: [],
             uploadProgress: 0,
@@ -25,7 +29,6 @@ class TabSlots extends Component {
             demoSettings: [],
             showDemoDescription: false,
             selectedFileValid: undefined,
-            showColorInput: true,
             showWaitingPopup: false, 
             voiceMessage: '',
             voiceKey: undefined, // API key for text-to-speech, empty if there is none
@@ -45,28 +48,63 @@ class TabSlots extends Component {
         })
     }
 
-    createSlot() {
-        let thiz = this;
-        ATDevice.createSlot(this.state.newSlotName).then(function () {
-            thiz.setState({
-                newSlotName: '',
-                slots: ATDevice.getSlots()
-            });
-        });
+    /** shows the result of a function which changed the list of slots */
+    showResult(error, state) {
+        this.setState(Object.assign({
+            slots: ATDevice.getSlots(),
+            error: error,
+            message: ''
+        }, error ? {} : state));
     }
 
-    deleteSlot(slot) {
-        let thiz = this;
+    async createSlot() {
+        let error = await ATDevice.createSlot(this.state.newSlotName);
+        this.showResult(error, { newSlotName: '' });
+    }
+
+    async deleteSlot(slot) {
         let confirmMessage = L.translate('Do you really want to delete the slot "{?}"? // Möchten Sie den Slot "{?}" wirklich löschen?', slot);
         if (!window.confirm(confirmMessage)) {
             return;
         }
-        ATDevice.deleteSlot(slot).then(function () {
-            thiz.setState({
-                slots: ATDevice.getSlots()
-            })
-        });
+        this.showResult(await ATDevice.deleteSlot(slot));
     };
+
+    async moveSlot(slot, offset) {
+        let error = await ATDevice.moveSlot(slot, offset);
+        let position = ATDevice.getSlots().indexOf(slot) + 1;
+        this.showResult(error, { message: L.translate('Slot "{?}" is now at position {?}. // Slot "{?}" ist jetzt an Position {?}.', slot, position) });
+        setTimeout(() => { // keep the focus at the moved slot in order to be able to move it several times
+            let buttons = [offset < 0 ? 'moveUp' : 'moveDown', offset < 0 ? 'moveDown' : 'moveUp'].map(id => document.getElementById(id + slot));
+            let button = buttons.filter(b => b && !b.disabled)[0];
+            if (button) button.focus();
+        });
+    }
+
+    startRenaming(slot) {
+        this.setState({ renamedSlot: slot, renamedSlotName: slot, error: '', message: '' });
+        setTimeout(() => {
+            let input = document.getElementById('renameInput');
+            if (input) input.select();
+        });
+    }
+
+    async finishRenaming(event) {
+        event.preventDefault();
+        let slot = this.state.renamedSlot;
+        let name = this.state.renamedSlotName.trim();
+        let error = ATDevice.checkSlotName(name, slot) || await ATDevice.renameSlot(slot, name);
+        this.showResult(error);
+        if (!error) this.stopRenaming(name);
+    }
+
+    stopRenaming(slot) {
+        this.setState({ renamedSlot: null, error: '' });
+        setTimeout(() => {
+            let button = document.getElementById('rename' + slot);
+            if (button) button.focus();
+        });
+    }
 
     fileUploadChanged(target) {
         let thiz = this;
@@ -83,18 +121,10 @@ class TabSlots extends Component {
             let parsedSlots = ATDevice.parseConfig(e.target.result);
             let validConfig = parsedSlots.length > 0;
             validConfig = validConfig && Object.keys(parsedSlots[0].config).length > Object.keys(C.DEFAULT_TIMES).length;
+            let usedNames = ATDevice.getSlots();
             parsedSlots.forEach(slot => { //prevent duplicated names
-                slot.name = slot.name.substring(0, C.MAX_LENGTH_SLOTNAME);
-                let originalSlotname = slot.name;
-                let counter = 1;
-                let otherSlotNames = parsedSlots.filter(s => s !== slot).map(slot => slot.name);
-                slot.dedupedName = slot.name;
-                while (thiz.state.slots.includes(slot.dedupedName) || otherSlotNames.includes(slot.dedupedName)) {
-                    let postfix = ` (${counter})`;
-                    let originalTrimmed = originalSlotname.substring(0, C.MAX_LENGTH_SLOTNAME - postfix.length);
-                    slot.dedupedName = originalTrimmed + postfix;
-                    counter++;
-                }
+                slot.dedupedName = ATDevice.getFreeSlotName(slot.name, usedNames);
+                usedNames.push(slot.dedupedName);
             })
             thiz.setState({
                 uploadedSlots: parsedSlots,
@@ -104,34 +134,36 @@ class TabSlots extends Component {
         };
     }
 
-    uploadSlots() {
-        let thiz = this;
-        thiz.setState({
+    async uploadSlots() {
+        let slots = this.state.selectedUploadSlots.slice(0, C.MAX_NUMBER_SLOTS - this.state.slots.length);
+        this.setState({
             uploading: true
         })
-        while (this.state.selectedUploadSlots.length + this.state.slots.length > C.MAX_NUMBER_SLOTS) {
-            this.state.selectedUploadSlots.pop();
-        }
-        let uploadSlots = this.state.selectedUploadSlots.map(slot => {
-            slot.name = slot.dedupedName;
-            return slot;
+        let error = await ATDevice.uploadSlots(slots.map(slot => Object.assign({}, slot, { name: slot.dedupedName })), (progress) => {
+            this.setState({ uploadProgress: progress })
         });
-        ATDevice.uploadSlots(uploadSlots, (progress) => {
-            thiz.setState({ uploadProgress: progress })
-        }).then(() => {
-            thiz.resetUploadFile();
-        });
+        this.showResult(error);
+        this.resetUploadFile();
     };
+
+    /** deletes all slots of the device and uploads new ones */
+    async replaceAllSlots(slots) {
+        ATDevice.deleteAllSlots();
+        let error = await ATDevice.uploadSlots(slots.slice(0, C.MAX_NUMBER_SLOTS), (progress) => {
+            this.setState({ uploadProgress: progress })
+        });
+        if (slots.length > C.MAX_NUMBER_SLOTS && !error) {
+            error = L.translate('Only the first {?} slots were uploaded. // Es wurden nur die ersten {?} Slots hochgeladen.', C.MAX_NUMBER_SLOTS);
+        }
+        this.showResult(error);
+    }
 
     async uploadAllSlots() {
         let confirmMsg = L.translate('Do you want to upload and replace all slots from file "{?}"? This will delete all existing slots on the device. // Möchten Sie alle Slots aus der Datei "{?}" hochladen und ersetzen? Dadurch werden alle bestehenden Slots gelöscht.', this.state.selectedFile);
         if (!confirm(confirmMsg)) {
             return;
         }
-        ATDevice.deleteAllSlots();
-        await ATDevice.uploadSlots(this.state.uploadedSlots, (progress) => {
-            this.setState({ uploadProgress: progress })
-        });
+        await this.replaceAllSlots(this.state.uploadedSlots);
         this.resetUploadFile();
     }
 
@@ -222,12 +254,8 @@ class TabSlots extends Component {
         const gender = this.state.voiceGender;
         console.log(`Generate Voice Message: ${message}, Voice: ${lang},${gender}`);
 
-        // TBD: remove proxy when in production!
-        const proxyUrl = "https://proxy.asterics-foundation.org/proxy.php?csurl=";
         const apiUrl = `https://texttospeech.responsivevoice.org/v1/text:synthesize?lang=${lang}&engine=g1&name=&pitch=0.5&rate=0.5&volume=1&key=${encodeURIComponent(this.state.voiceKey)}&gender=${gender}&text=${message}`;
 
-        // const proxyUrl = "https://cors-anywhere.herokuapp.com/";
-        // const apiUrl = `https://texttospeech.responsivevoice.org/v1/text:synthesize?lang=${encodeURIComponent(lang)}&engine=g1&name=&pitch=0.5&rate=0.5&volume=1&key=kvfbSITh&gender=${encodeURIComponent(gender)}&text=${encodeURIComponent(message)}`;
 
         try {
             // Show the waiting popup  
@@ -312,13 +340,7 @@ class TabSlots extends Component {
         if (!confirm(confirmMsg)) {
             return;
         }
-        ATDevice.deleteAllSlots();
-        await ATDevice.uploadSlots(this.state.demoSettingSlots, (progress) => {
-            this.setState({ uploadProgress: progress })
-        });
-        this.setState({
-            slots: ATDevice.getSlots()
-        })
+        await this.replaceAllSlots(this.state.demoSettingSlots);
     }
 
     async toggleConnectionMode(slot) {
@@ -329,6 +351,27 @@ class TabSlots extends Component {
         window.dispatchEvent(new CustomEvent(C.EVENT_REFRESH_MAIN));
     }
 
+    renderEditButtons(slot, index, disabled) {
+        let button = (id, icon, title, fn, isDisabled) => html`
+            <button id="${id + slot}" onclick="${fn}" disabled="${disabled || isDisabled}" class="p-1 p-md-0 mx-2 mb-0" title="${disabled ? this.getDeactivatedText() : title}">
+                <${FaIcon} icon="${icon}"/>
+            </button>`;
+        return html`
+            ${button('moveUp', 'fas arrow-up', L.translate('Move slot "{?}" up // Slot "{?}" nach oben verschieben', slot), () => this.moveSlot(slot, -1), index === 0)}
+            ${button('moveDown', 'fas arrow-down', L.translate('Move slot "{?}" down // Slot "{?}" nach unten verschieben', slot), () => this.moveSlot(slot, 1), index === this.state.slots.length - 1)}
+            ${button('rename', 'fas pencil-alt', L.translate('Rename slot "{?}" // Slot "{?}" umbenennen', slot), () => this.startRenaming(slot))}`;
+    }
+
+    renderRenameForm(slot) {
+        return html`
+            <form class="d-flex align-items-center mb-0" style="flex: 1; min-width: 0" onsubmit="${(event) => this.finishRenaming(event)}" onkeydown="${(event) => { if (event.key === 'Escape') this.stopRenaming(slot); }}">
+                <input id="renameInput" class="mb-0 px-1" style="min-width: 0; width: 0; flex: 1; height: 2.4em" type="text" autocomplete="off" maxlength="${C.MAX_LENGTH_SLOTNAME}" value="${this.state.renamedSlotName}"
+                    aria-label="${L.translate('New name for slot "{?}" // Neuer Name für Slot "{?}"', slot)}" oninput="${(event) => this.setState({ renamedSlotName: event.target.value })}"/>
+                <button type="submit" class="p-1 p-md-0 ml-1 mb-0" title="${L.translate('Save name // Namen speichern')}"><${FaIcon} icon="fas check"/></button>
+                <button type="button" class="p-1 p-md-0 ml-1 mb-0" onclick="${() => this.stopRenaming(slot)}" title="${L.translate('Cancel // Abbrechen')}"><${FaIcon} icon="fas times"/></button>
+            </form>`;
+    }
+
     getDeactivatedText() {
         return L.translate('Deactivated in Slot-Test-Modus // Deaktiviert im Slot-Test-Modus');
     }
@@ -336,7 +379,7 @@ class TabSlots extends Component {
     render() {
         let state = this.state;
         let slots = state.slots;
-        let maxSlotsReached = this.state.slots.length === C.MAX_NUMBER_SLOTS;
+        let maxSlotsReached = this.state.slots.length >= C.MAX_NUMBER_SLOTS;
         let isSlotTestMode = ATDevice.isSlotTestMode();
         let audioAvailable = C.CURRENT_DEVICE === 'FABI' ? true : false;  // TBD: dynamically read this property from device!
 
@@ -359,13 +402,13 @@ class TabSlots extends Component {
                             <div class="col-3">
                                 Name
                             </div>
-                            <div class="col-2 ${state.showColorInput ? '' : 'd-none'}">
+                            <div class="col-2">
                                 ${L.translate('Color // Farbe')}
                             </div>
                             <div class="col-2">
                                 ${L.translate('Connection // Verbindung')}
                             </div>
-                            <div class="col-2">
+                            <div class="col-5">
                                 ${L.translate('Actions // Aktionen')}
                             </div>
                         </div>
@@ -374,19 +417,20 @@ class TabSlots extends Component {
                 <div class="row mb-2 table">
                     <ol class="col-md-12 col-lg-10">
                         ${slots.map((slot, index) => html`
-                            <li class="p-2" style="${ATDevice.getCurrentSlot() === slot ? 'background-color: #cdf8d0' : index % 2 === 0 ? 'background-color: whitesmoke' : ''}; border: 1px solid lightgray;">
-                            <!--li class="p-2" style="${index % 2 === 0 ? 'background-color: whitesmoke' : ''}; border: ${ATDevice.getCurrentSlot() === slot ? '1px solid green' : '1px solid lightgray'};"-->
+                            <li key="${slot}" class="p-2" style="${ATDevice.getCurrentSlot() === slot ? 'background-color: #cdf8d0' : index % 2 === 0 ? 'background-color: whitesmoke' : ''}; border: 1px solid lightgray;">
                                 <div class="row d-flex align-items-center">
                                     <div class="col-12 col-md-3 d-flex mb-4 mb-md-0">
                                         <span class="d-md-none col-5 col-sm-4 font-weight-bold">${L.translate('Slot: // Slot:')}</span>
                                         <span class="sr-only">${L.translate('Slot: // Slot:')}</span>
+                                        ${state.renamedSlot === slot ? this.renderRenameForm(slot) : html`
                                         <span style="${slot === ATDevice.getCurrentSlot() ? 'font-weight: bold' : ''}">
+                                            <span style="font-weight: normal">${index + 1}. </span>
                                             <a class="${slot !== ATDevice.getCurrentSlot() ? '' : 'd-none'}" href="javascript:" onclick="${() => { ATDevice.setSlot(slot) }}" title="${L.translate('Activate slot "{?}" // Slot "{?}" aktivieren', slot)}">${slot}</a>
                                             <span class="${slot === ATDevice.getCurrentSlot() ? '' : 'd-none'}">${slot}</span><span> </span>
                                             <em style="font-weight: normal" class="${slot === ATDevice.getCurrentSlot() ? '' : 'd-none'}">${L.translate('(active) // (aktiv)')}</em>
-                                        </span>
+                                        </span>`}
                                     </div>
-                                    <div class="col-12 col-md-2 mb-2 mb-md-0 ${state.showColorInput ? 'd-flex' : 'd-none'}">
+                                    <div class="col-12 col-md-2 mb-2 mb-md-0 d-flex">
                                         <span class="d-md-none col-5 col-sm-4">${L.translate('Color: // Farbe:')}</span>
                                         <input id="colorinput${slot}" class="p-0 mb-0" type="color" oninput="${(event) => this.colorChanged(slot, event)}" value="${ATDevice.getConfig(C.AT_CMD_SET_COLOR, slot).replace('0x', '#')}"/>
                                     </div>
@@ -403,9 +447,10 @@ class TabSlots extends Component {
                                             </span>
                                         </div>
                                     </div>
-                                    <div class="col-12 col-md-4 d-flex mb-2 mb-md-0">
+                                    <div class="col-12 col-md-5 d-flex mb-2 mb-md-0">
                                         <span class="d-md-none col-5 col-sm-4">${L.translate('Actions: // Aktionen:')}</span>
                                         <div>
+                                            ${ATDevice.canEditSlotList() ? this.renderEditButtons(slot, index, isSlotTestMode) : ''}
                                             <button onclick="${() => this.deleteSlot(slot)}" disabled="${isSlotTestMode}" class="p-1 p-md-0 mx-2 mb-0" title="${isSlotTestMode ? this.getDeactivatedText() : L.translate('Delete slot // Slot löschen')}">
                                                 ${html`<${FaIcon} icon="fas trash-alt"/>`}
                                             </button>
@@ -418,6 +463,8 @@ class TabSlots extends Component {
                             </li>`)}
                     </ol>
                 </div>
+                <div role="alert">${state.error ? html`<${FaIcon} icon="fas exclamation-triangle"/>${state.error}` : ''}</div>
+                <div role="status" class="sr-only">${state.message}</div>
             
                 <div class="row mt-4">
                     <div class="col-12">
@@ -431,7 +478,7 @@ class TabSlots extends Component {
                                placeholder="${!maxSlotsReached ? L.translate('insert name for new slot // Namen für neuen Slot eingeben') : L.translate('Storage full, no space for more slots. // Speicher voll, kein Platz für weitere Slots.')}" maxlength="${C.MAX_LENGTH_SLOTNAME}"/>
                     </div>
                     <div class="col-sm-6 col-lg-5">
-                        <button disabled="${!state.newSlotName || this.state.slots.includes(this.state.newSlotName) || maxSlotsReached}" onclick="${() => this.createSlot()}">
+                        <button disabled="${!!ATDevice.checkSlotName(state.newSlotName) || maxSlotsReached}" onclick="${() => this.createSlot()}">
                             ${html`<${FaIcon} icon="fas plus-circle"/>`}
                             <span>${L.translate('Create Slot // Slot anlegen')}</span>
                         </button>

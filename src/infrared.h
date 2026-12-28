@@ -34,9 +34,6 @@
 // Maximum count of uint16_t edges for one IR-command
 #define IR_EDGE_REC_MAX 250
 
-// minimum count of signal edges which are necessary to accept a command
-#define IR_EDGE_REC_MIN 5
-
 // name of the idle code command (played after other ir commands if it exists)
 #define IDLESEQUENCE_NAME "idle"
 #define IDLESEQUENCE_REPEAT 0

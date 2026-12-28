@@ -28,14 +28,6 @@
 uint8_t initDisplay();
 
 /**
-   @name isDisplayAvailable
-   @brief returns true if LC Display is available at interface Wire0 or Wire1
-   @return true if LCD was initialized, false if not
-*/
-uint8_t isDisplayAvailable();
-
-
-/**
    @name displayClear
    @brief clears content of SSD1306 LCD
    @return none

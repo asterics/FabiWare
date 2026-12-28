@@ -178,43 +178,6 @@ void reportValues()
   Serial.println("}}");
 }
 
-void deleteUnusedFiles() {
-    Dir dir = LittleFS.openDir("/"); // Open directory
-    while (dir.next()) { // Iterate over files & subdirectories
-        if ((!dir.isDirectory()) && (dir.fileName() != "rev.bin"))
-        LittleFS.remove(dir.fileName());
-    }
-}
-
-void listFilesRecursive(String dirName, int level) {
-    Dir dir = LittleFS.openDir(dirName); // Open directory
-    while (dir.next()) { // Iterate over files & subdirectories
-        for (int i = 0; i < level; i++) Serial.print("  "); // Indentation
-
-        Serial.print(dir.isDirectory() ? "[DIR] " : "File: ");
-        Serial.print(dir.fileName());
-        Serial.print(" - Size: ");
-        Serial.print(dir.fileSize());
-        Serial.println(" bytes");
-
-        // If it's a directory, call this function recursively
-        if (dir.isDirectory()) {
-            listFilesRecursive(dir.fileName(), level + 1);
-        }
-    }
-}
-
-/**
-   @name reportFiles
-   @brief prints all files and directories present in the LitteFS flash file system
-   @return none
-*/
-void reportFiles() {
-  // deleteUnusedFiles();
-  listFilesRecursive("/", 0);
-}
-
-
 static void printText(const char *name, const char *value)
 {
   Serial.print("\""); Serial.print(name); Serial.print("\":\""); Serial.print(value); Serial.print("\"");

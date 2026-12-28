@@ -227,6 +227,66 @@ void triggerCommand(const char *text)
 
 
 //
+//  Names of slots in actions
+//
+
+static bool loadsSlot(const String &command, const char *name)
+{
+  const char *c = command.c_str();
+  while (*c == ' ') c++;
+  return !strncasecmp(c, "LO ", 3) && !strcmp(c + 3, name);
+}
+
+bool renameSlotInAction(String &action, const char *from, const char *to)
+{
+  if (loadsSlot(action, from)) {
+    action = String("LO ") + String(to);
+    return true;
+  }
+  if (strncasecmp(action.c_str(), "MA ", 3)) return false;
+
+  // macro: commands are separated by semicolons, backslash is the escape character (see CMD_MA)
+  String result = "MA ";
+  bool changed = false;
+  const char *p = action.c_str() + 3;
+  while (*p) {
+    String original = "", command = "";    // with and without escape characters
+    bool escaped = false;
+    for (; *p && ((*p != ';') || escaped); p++) {
+      original += *p;
+      escaped = (*p == '\\') && !escaped;
+      if (!escaped) command += *p;
+    }
+    if (loadsSlot(command, from)) {
+      original = "LO ";
+      for (const char *t = to; *t; t++) {
+        if ((*t == ';') || (*t == '\\')) original += '\\';
+        original += *t;
+      }
+      changed = true;
+    }
+    result += original;
+    if (*p) result += *p++;
+  }
+  if (changed) action = result;
+  return changed;
+}
+
+void renameSlotInTriggers(const char *from, const char *to)
+{
+  char steps[TRIGGER_TEXT_LEN];
+  for (uint8_t i = 0; i < triggerCount; i++) {
+    uint8_t cmd = triggers[i].action.cmd;
+    if ((cmd != CMD_LO) && (cmd != CMD_MA)) continue;
+    String action = String(atCommands[cmd].atCmd) + String(" ") + String(triggerParam(i));
+    if (!renameSlotInAction(action, from, to)) continue;
+    printTriggerSteps(&triggers[i], steps, sizeof(steps));
+    addTrigger(steps, cmd, 0, action.c_str() + 3);
+  }
+}
+
+
+//
 //  Former "AT BM" command
 //
 

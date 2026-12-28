@@ -58,6 +58,8 @@ C.AT_CMD_LOAD_SLOT = 'AT LO';
 C.AT_CMD_LOAD_ALL = 'AT LA';
 C.AT_CMD_NEXT_SLOT = 'AT NE';
 C.AT_CMD_DELETE_SLOT = 'AT DE';
+C.AT_CMD_MOVE_SLOT = 'AT MV';
+C.AT_CMD_RENAME_SLOT = 'AT RN';
 C.AT_CMD_RESET_DEVICE = 'AT RS';
 C.AT_CMD_NO_CMD = 'AT NC';
 C.AT_CMD_DEVICE_MODE = 'AT BT';
@@ -104,8 +106,6 @@ C.AT_CMD_WAIT = 'AT WA';
 // AT commands - Audio specific
 C.AT_CMD_AUDIO_TRANSMISSION = 'AT AT';
 C.AT_CMD_AUDIO_VOLUME = 'AT AV';
-C.AT_CMD_AUDIO_REMOVE = 'AT AR';
-C.AT_CMD_AUDIO_PLAY   = 'AT AP';
 
 // AT commands - Timing specific
 C.AT_CMD_THRESHOLD_AUTODWELL = 'AT AD';
@@ -113,10 +113,6 @@ C.AT_CMD_THRESHOLD_LONGPRESS = 'AT LP';
 C.AT_CMD_THRESHOLD_MULTIPRESS = 'AT MP';
 C.AT_CMD_THRESHOLD_SEQUENCE = 'AT TO';
 C.DEFAULT_TIMES = {'AT LP': 1000, 'AT MP': 400, 'AT TO': 750}; // identical to the defaults in src/actions.h
-// TBD: handle long press / multi press  etc, decide if/how to integrate anti-tremor timings ...
-// C.AT_CMD_ANTITREMOR_PRESS = 'AT AP';
-// C.AT_CMD_ANTITREMOR_RELEASE = 'AT AR';
-// C.AT_CMD_ANTITREMOR_IDLE = 'AT AI';
 
 
 // AT commands ESP32 BT-Addon specific (only supported by FlipMouse)

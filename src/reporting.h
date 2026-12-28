@@ -19,7 +19,7 @@
 
 #include <Arduino.h>
 
-#define PROTOCOL_VERSION       2      // increase if the AT command protocol changes in an incompatible way
+#define PROTOCOL_VERSION       3      // increase if the AT command protocol changes in an incompatible way
 #define REPORT_MIN_INTERVAL   50      // minimum time between two live reports (ms)
 #define REPORT_MAX_INTERVAL  500      // maximum time between two live reports, also if nothing changes (ms)
 

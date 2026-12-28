@@ -44,7 +44,6 @@ let _liveValueHandler = null;
 let _autoSaveTimeout = 750;
 let _dontGetLiveValues = false;
 
-let _lastVersionResult = null
 
 
 const TEST_MODE_OPTIONS = "TEST_MODE_OPTIONS";
@@ -142,7 +141,6 @@ async function requestDeviceInfo() {
         if ((received && _deviceInfo.ready !== false) || (!received && tries >= 2)) break;
         await new Promise(resolve => setTimeout(resolve, 300));
     }
-    _lastVersionResult = L.parseVersion(_deviceInfo.version);
     return _deviceInfo;
 }
 
@@ -200,15 +198,6 @@ ATDevice.getVersionSuffix = function () {
     return parts.join(', ');
 }
 
-ATDevice.isMajorVersion = function (numValue) {
-    let currentVersion = _lastVersionResult || {};
-    return currentVersion.major === numValue;
-}
-
-ATDevice.getMajorVersion = function () {
-    let currentVersion = _lastVersionResult || {};
-    return currentVersion.major;
-}
 ATDevice.getSensorInfo = function () {
     let info = {};
     info[C.FORCE_SENSOR] = ATDevice.getSources('stick').length > 0;
@@ -406,13 +395,15 @@ ATDevice.setConfig = async function (atCmd, value, debounceTimeout, slot) {
                 return;
             }
             _busyMethods['setConfig'] = true;
-            if (slot !== _currentSlot) {
+            if (slot && slot !== _currentSlot) {
                 await ATDevice.setSlot(slot);
             }
-            ATDevice.sendATCmd(atCmd, value);
             _busyMethods['setConfig'] = false;
+            if (!slot || slot === _currentSlot) { // otherwise the slot doesn't exist any more
+                ATDevice.sendATCmd(atCmd, value);
+                ATDevice.planSaving();
+            }
             resolve();
-            ATDevice.planSaving();
         }, debounceTimeout, atCmd);
     });
 };
@@ -467,7 +458,9 @@ ATDevice.refreshConfig = function () {
         ATDevice.sendAtCmdWithResultForce(C.AT_CMD_LOAD_ALL).then(function (response) {
             _slots = ATDevice.parseConfig(response);
             _slotsBackup = JSON.parse(JSON.stringify(_slots));
-            _currentSlot = _currentSlot || _slots[0].name;
+            if (!ATDevice.getSlots().includes(_currentSlot)) {
+                _currentSlot = ATDevice.getSlotName(0);
+            }
             _currentDeviceSlot = _currentSlot;
             emitConfigChange();
             resolve();
@@ -620,14 +613,6 @@ ATDevice.getSlots = function () {
     return _slots.map(slotObject => slotObject.name);
 };
 
-ATDevice.getAllSlotObjects = function () {
-    return JSON.parse(JSON.stringify(_slots));
-}
-
-ATDevice.getAllSlotBackupObjects = function () {
-    return JSON.parse(JSON.stringify(_slotsBackup));
-}
-
 ATDevice.getSlotConfig = function (slotName) {
     let object = _slots.filter(slot => slot.name === slotName)[0];
     return object && object.config ? object.config : {};
@@ -695,37 +680,151 @@ ATDevice.setSlot = async function (slot, dontSendToDevice) {
     return promise;
 };
 
-ATDevice.createSlot = function (slotName) {
-    if (!slotName || ATDevice.getSlots().includes(slotName)) {
-        console.warn('slot not saved because no slot name or slot already existing!');
+/** @return the beginning of the text which can be stored on the device as name of a slot */
+function limitSlotName(text, maxLength) {
+    let chars = Array.from(text.trim()).slice(0, maxLength || C.MAX_LENGTH_SLOTNAME);
+    while (new TextEncoder().encode(chars.join('')).length > C.MAX_BYTES_SLOTNAME) {
+        chars.pop();
     }
-    ATDevice.save();
-    let slotConfig = ATDevice.getSlotConfig(_currentSlot);
-    _slots.push({
-        name: slotName,
-        config: L.deepCopy(slotConfig)
+    return chars.join('').trim();
+}
+
+/** @return {string} the given name, or a similar one if it is already used or too long */
+ATDevice.getFreeSlotName = function (name, usedNames) {
+    let result = limitSlotName(name) || 'slot';
+    for (let i = 1; usedNames.includes(result); i++) {
+        let postfix = ` (${i})`;
+        result = limitSlotName(name || 'slot', C.MAX_LENGTH_SLOTNAME - postfix.length) + postfix;
+        while (new TextEncoder().encode(result).length > C.MAX_BYTES_SLOTNAME) {
+            result = Array.from(result.slice(0, -postfix.length)).slice(0, -1).join('') + postfix;
+        }
+    }
+    return result;
+}
+
+/**
+ * @param name new name for a slot
+ * @param currentName (optional) current name of the slot, if it is renamed
+ * @return {string} the reason why this name can't be used, or an empty string
+ */
+ATDevice.checkSlotName = function (name, currentName) {
+    name = (name || '').trim();
+    if (!name) return L.translate('Please enter a name. // Bitte einen Namen eingeben.');
+    if (name !== limitSlotName(name)) return L.translate('This name is too long. // Dieser Name ist zu lang.');
+    if (name !== currentName && ATDevice.getSlots().includes(name)) return L.translate('This name is already used by another slot. // Dieser Name wird bereits von einem anderen Slot verwendet.');
+    return '';
+}
+
+/** @return {string} error message for the user if the device refused a command, otherwise an empty string */
+function getErrorText(answer) {
+    answer = (answer || '').trim();
+    if (!answer.startsWith('E:')) return '';
+    log.warn('not accepted by device:', answer);
+    return answer.includes('full')
+        ? L.translate('The memory of the device is full. // Der Speicher des Geräts ist voll.')
+        : L.translate('The device did not accept this change. // Das Gerät hat diese Änderung nicht akzeptiert.') + ` (${answer})`;
+}
+
+/**
+ * Performs a change of the list of slots. Live reports are ignored meanwhile, because they contain the number of the current slot.
+ * Several changes are done one after the other.
+ */
+let _lastListChange = Promise.resolve();
+function changeSlotList(fn) {
+    let change = async () => {
+        ATDevice.parseLiveData = false;
+        try {
+            return await fn();
+        } finally {
+            ATDevice.parseLiveData = true;
+        }
+    };
+    let result = _lastListChange.then(change);
+    _lastListChange = result.catch(() => {});
+    return result;
+}
+
+/**
+ * creates a new slot with the settings of the current one
+ * @return {Promise<string>} error message, or an empty string if successful. This also applies to the following functions.
+ */
+ATDevice.createSlot = function (slotName) {
+    return changeSlotList(async () => {
+        slotName = (slotName || '').trim();
+        let error = ATDevice.checkSlotName(slotName);
+        if (error) return error;
+        let slotConfig = L.deepCopy(ATDevice.getSlotConfig(_currentSlot));
+        ATDevice.save();
+        error = getErrorText(await ATDevice.save(slotName, true)); //create new slot also in test mode
+        if (error) return error;
+        _slots.push({
+            name: slotName,
+            config: slotConfig
+        });
+        await ATDevice.sendAtCmdWithResult(C.AT_CMD_LOAD_SLOT, slotName);
+        if (!ATDevice.isSlotTestMode()) {
+            _currentSlot = slotName;
+            _currentDeviceSlot = slotName;
+        }
+        emitSlotChange();
+        return '';
     });
-    ATDevice.save(slotName, true); //create new slot also in save mode
-    ATDevice.sendAtCmdWithResult(C.AT_CMD_LOAD_SLOT, slotName);
-    emitSlotChange();
-    return Promise.resolve();
 };
 
 ATDevice.deleteSlot = function (slotName) {
-    if (!slotName || !ATDevice.getSlots().includes(slotName)) {
-        console.warn('slot not deleted because no slot name or slot not existing!');
-    }
-    _slots = _slots.filter(slotObject => slotObject.name !== slotName);
-    ATDevice.sendAtCmdWithResult(C.AT_CMD_DELETE_SLOT, slotName);
-    if (slotName === _currentSlot) {
-        _currentSlot = ATDevice.getSlots()[0];
-        if (_currentSlot) {
-            ATDevice.sendAtCmdWithResult(C.AT_CMD_LOAD_SLOT, _currentSlot);
+    return changeSlotList(async () => {
+        let index = ATDevice.getSlots().indexOf(slotName);
+        if (index < 0) return '';
+        let isCurrent = slotName === _currentSlot;
+        if (isCurrent) ATDevice.abortAutoSaving();
+        _slots.splice(index, 1);
+        if (isCurrent) { // the next slot becomes active
+            _currentSlot = ATDevice.getSlotName(Math.min(index, _slots.length - 1));
         }
-    }
-    emitSlotChange();
-    return Promise.resolve();
+        let error = getErrorText(await ATDevice.sendAtCmdWithResult(C.AT_CMD_DELETE_SLOT, slotName));
+        if (isCurrent && _currentSlot) {
+            await ATDevice.sendAtCmdWithResult(C.AT_CMD_LOAD_SLOT, _currentSlot);
+        }
+        emitSlotChange();
+        return error;
+    });
 };
+
+/** @return true if the firmware supports moveSlot() and renameSlot() */
+ATDevice.canEditSlotList = function () {
+    return (ATDevice.getDeviceInfo().protocol || 0) >= 3;
+}
+
+/** @param offset e.g. -1 for moving the slot one position to the front */
+ATDevice.moveSlot = function (slotName, offset) {
+    return changeSlotList(async () => {
+        let from = ATDevice.getSlots().indexOf(slotName);
+        let to = Math.max(0, Math.min(from + offset, _slots.length - 1));
+        if (from < 0 || from === to) return '';
+        let error = getErrorText(await ATDevice.sendAtCmdWithResult(C.AT_CMD_MOVE_SLOT, `${from} ${to}`));
+        if (error) return error;
+        _slots.splice(to, 0, _slots.splice(from, 1)[0]);
+        emitSlotChange();
+        return '';
+    });
+}
+
+ATDevice.renameSlot = function (slotName, newName) {
+    return changeSlotList(async () => {
+        newName = (newName || '').trim();
+        let index = ATDevice.getSlots().indexOf(slotName);
+        if (index < 0 || newName === slotName) return '';
+        let error = ATDevice.checkSlotName(newName, slotName);
+        if (error) return error;
+        await ATDevice.save(); // uses the current name
+        error = getErrorText(await ATDevice.sendAtCmdWithResult(C.AT_CMD_RENAME_SLOT, `${index} ${newName}`));
+        if (error) return error;
+        if (_currentSlot === slotName) _currentSlot = newName;
+        await ATDevice.refreshConfig(); // the device also adapted actions which load the renamed slot
+        emitSlotChange();
+        return '';
+    });
+}
 
 ATDevice.deleteAllSlots = function () {
     ATDevice.sendAtCmdWithResult(C.AT_CMD_DELETE_SLOT);
@@ -746,7 +845,6 @@ ATDevice.sendAudio =  async function(wavBuffer) {
     try {
         console.log("Sending Wav File to FABI");
         await serialCommunicator.sendAudioData(wavBuffer);
-        // console.log("Sent to serial:", wavBuffer);
         console.log("Done");
     } catch (error) {
         console.error("Error sending data to serial device:", error);
@@ -755,34 +853,46 @@ ATDevice.sendAudio =  async function(wavBuffer) {
 
 
 
-ATDevice.uploadSlots = async function (slotObjects, progressHandler) {
-    ATDevice.abortAutoSaving();
-    if (ATDevice.getSlots().includes(_currentSlot)) { // otherwise a slot which was just deleted would be created again
-        await ATDevice.save();
-    }
-    let slotObject = null;
-    progressHandler = progressHandler || (() => {});
-    progressHandler(1);
-    for (let i = 0; i < slotObjects.length; i++) {
-        slotObject = slotObjects[i];
-        await ATDevice.sendAtCmdWithResult(C.AT_CMD_TRIGGER, 'clear'); // otherwise triggers of the current slot would remain
-        for (let key of Object.keys(slotObject.config)) {
-            let answer = await sendConfig(key, slotObject.config[key]);
-            if (answer && answer.trim().startsWith('E:')) {
-                log.warn('not accepted by device:', key, slotObject.config[key], answer);
-                delete slotObject.config[key];
-            }
+/**
+ * adds slots and activates the first of them
+ * @param slotObjects see parseConfig(). Names which are already used are changed.
+ * @param progressHandler (optional) is called with the progress in percent
+ * @return {Promise<string>} error message, or an empty string if successful
+ */
+ATDevice.uploadSlots = function (slotObjects, progressHandler) {
+    return changeSlotList(async () => {
+        if (_currentSlot) { // otherwise all slots were just deleted
+            await ATDevice.save();
         }
-        await ATDevice.save(slotObject.name, true);
-        progressHandler(Math.round((i+1) / slotObjects.length * 100));
-        _slots.push(slotObject);
-    }
-    progressHandler(100);
-    if (slotObjects[0]) {
-        await ATDevice.sendAtCmdWithResult(C.AT_CMD_LOAD_SLOT, slotObjects[0].name);
-        _currentSlot = slotObjects[0].name;
-        emitSlotChange();
-    }
+        ATDevice.abortAutoSaving();
+        progressHandler = progressHandler || (() => {});
+        progressHandler(1);
+        let error = '';
+        let uploaded = [];
+        for (let slotObject of slotObjects) {
+            slotObject = {name: ATDevice.getFreeSlotName(slotObject.name, ATDevice.getSlots()), config: Object.assign({}, slotObject.config)};
+            await ATDevice.sendAtCmdWithResult(C.AT_CMD_TRIGGER, 'clear'); // otherwise triggers of the current slot would remain
+            for (let key of Object.keys(slotObject.config)) {
+                let answer = await sendConfig(key, slotObject.config[key]);
+                if (answer && answer.trim().startsWith('E:')) {
+                    log.warn('not accepted by device:', key, slotObject.config[key], answer);
+                    delete slotObject.config[key];
+                }
+            }
+            error = getErrorText(await ATDevice.save(slotObject.name, true));
+            if (error) break;
+            uploaded.push(slotObject);
+            _slots.push(slotObject);
+            progressHandler(Math.round(uploaded.length / slotObjects.length * 100));
+        }
+        progressHandler(100);
+        if (_slots.length > 0) {
+            _currentSlot = (uploaded[0] || _slots[0]).name;
+            await ATDevice.sendAtCmdWithResult(C.AT_CMD_LOAD_SLOT, _currentSlot);
+            emitSlotChange();
+        }
+        return error;
+    });
 }
 
 ATDevice.restoreDefaultConfiguration = function () {
@@ -955,10 +1065,12 @@ function applySlotChangesToDevice() {
 
 function emitSlotChange() {
     emitConfigChange();
-    if (_slotChangeHandler && new Date().getTime() - _lastSlotChangeTime > 200) {
+    if (!_slotChangeHandler) return;
+    let wait = _lastSlotChangeTime + 200 - new Date().getTime(); // not more often than every 200ms
+    L.debounce(() => {
         _lastSlotChangeTime = new Date().getTime();
         _slotChangeHandler();
-    }
+    }, Math.max(wait, 0), 'ATDEVICE_SLOT_CHANGE');
 }
 
 function emitConfigChange() {
@@ -1014,7 +1126,6 @@ ATDevice.setStickMode = function (index) {
 
 ATDevice.setAudioVolume = function (volume) {
     let vol = parseInt(volume);
-    // console.log("setAudioVolume", volume);
     ATDevice.planSaving();
     return ATDevice.setConfig(C.AT_CMD_AUDIO_VOLUME, vol, 0);
 };
@@ -1043,53 +1154,15 @@ ATDevice.resetMinMaxLiveValues = function () {
     _liveData[C.LIVE_MOV_Y_MAX] = -1;
 };
 
-ATDevice.updateFirmware = async function (url, progressHandler, dontReset) {
-    localStorageService.setFirmwareDownloadUrl(url);
-    let serialCommunicator = ATDevice.getCommunicator();
-    let failed = false;
-
-    /*
-    if (!dontReset) {
-        await serialCommunicator.close();
-        await TeensyFirmwareUpdater.resetDevice(serialCommunicator.getSerialPort());
-    }
-    await TeensyFirmwareUpdater.uploadFirmware(url, progressHandler).catch(() => {
-        failed = true;
-        window.location.reload();
-    });
-    if (!failed) {
-        localStorageService.setFirmwareDownloadUrl('');
-        
-        if (!window.location.href.includes(C.SUCCESS_FIRMWAREUPDATE)) {
-            window.location.replace(window.location.href = window.location.href + '?' + C.SUCCESS_FIRMWAREUPDATE);
-        }
-        setTimeout(() => {
-            window.location.reload();
-        }, 100);
-    }
-        */
-}
 
 
-ATDevice.resetDevice = async function (existingPort, filters) {
-    //open & close
-    // Wait for the serial port to open.
-    let port = existingPort;
-    filters = filters || [];
-    if (!port) {
-        port = await navigator.serial.requestPort({filters});
-    }
-    await port.open({baudRate: 1200});
-    await firmwareUtil.wait(500);
-    await port.close();
-    log.info('reset done!');
-}
-
-
+/** restarts the device in download mode for a firmware update: this happens when the port is opened with 1200 baud and closed again */
 ATDevice.enterFwDownloadMode = async function () {
-    let serialCommunicator = ATDevice.getCommunicator();
-    await serialCommunicator.close();
-    await ATDevice.resetDevice(serialCommunicator.getSerialPort());
+    let port = _communicator.getSerialPort();
+    await _communicator.close();
+    await port.open({baudRate: 1200});
+    await new Promise(resolve => setTimeout(resolve, 500));
+    await port.close();
 }
 
 /**

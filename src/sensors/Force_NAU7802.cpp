@@ -70,7 +70,6 @@ ForceSample ForceNAU7802::readForce() {
       #ifdef DEBUG_NAU_SENSORVALUES
          XS.printValues(0x07, 40000);  // debug output loadcell values y axis
       #endif
-      // Serial.print(rawX); Serial.print(" "); 
       actX += xChange;
       actY += yChange;
       channel_ = 1;
@@ -85,7 +84,6 @@ ForceSample ForceNAU7802::readForce() {
       #ifdef DEBUG_NAU_SENSORVALUES
          YS.printValues(0x07, 40000);  // debug output loadcell values y axis
       #endif
-      // Serial.print(rawY); Serial.println(""); 
       actX += xChange;
       actY += yChange;
       channel_ = 0;

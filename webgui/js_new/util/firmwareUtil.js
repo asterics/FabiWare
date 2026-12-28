@@ -4,15 +4,6 @@ import { ATDevice } from "../communication/ATDevice.js";
 
 let firmwareUtil = {};
 
-//credits: https://www.geeksforgeeks.org/how-to-delay-a-loop-in-javascript-using-async-await-with-promise/
-firmwareUtil.wait = function (milliseconds) {
-    return new Promise(resolve => {
-        setTimeout(() => {
-            resolve('')
-        }, milliseconds);
-    })
-}
-
 firmwareUtil.extractBoardValue = function (versionSuffix) {
     const match = versionSuffix.match(/Board=([^\s,]+)/);
     return match ? match[1].trim() : null;
@@ -23,7 +14,7 @@ firmwareUtil.getBTFWInfo = function () {
     return getFWInfo('https://api.github.com/repos/asterics/esp32_mouse_keyboard/releases/latest', '.bin');  // TBD: use .fm3 for new firmware versions?
 }
 
-firmwareUtil.getDeviceFWInfo = function (device, majorVersion) {
+firmwareUtil.getDeviceFWInfo = function () {
 
     let assetPostfix = C.CURRENT_DEVICE;
     let fwURL = 'https://api.github.com/repos/asterics/FabiWare/releases/latest';
@@ -38,29 +29,7 @@ firmwareUtil.getDeviceFWInfo = function (device, majorVersion) {
     console.log('Microcontroller board=', boardValue );
     console.log('Release asset API URL='+ fwURL + ', Asset filter=' + assetPostfix);
  
-     let fwInfo = getFWInfo(fwURL, assetPostfix);  
-    return fwInfo;  
-}
-
-firmwareUtil.updateDeviceFirmware = function (progressHandler) {
-    progressHandler = progressHandler || (() => { });
-    firmwareUtil.getDeviceFWInfo().then(result => {
-
-        let message, deviceName;
-
-        message = 'Do you want to update the firmware to version {?}? After confirming this message, put the downloaded .UF2 file to the ("{?}") drive. // Möchten Sie die Firmware auf Version {?} aktualisieren? Nach Bestätigung dieser Meldung bitte die heruntergeladene .UF2 Datei im ("{?}") Laufwerk ablegen.';
-        if (C.DEVICE_IS_FM) {
-            deviceName = 'Arduino Nano RP2040 Connect';
-        } else {
-            deviceName = 'Raspberry Pi Pico';
-        }
-
-        if (!confirm(L.translate(message, result.version, deviceName))) {
-            return;
-        }
-        progressHandler(1);
-        ATDevice.updateFirmware(result.downloadUrl, progressHandler);
-    });
+    return getFWInfo(fwURL, assetPostfix);
 }
 
 function getFWInfo(apiUrl, binaryStringFilter) {

@@ -14,44 +14,28 @@
 
 */
 
-/**
- * In v3, all config is stored in individual files.
- * 
- * Filename structure:
- * /xxx/yy
- * Where:
- * xxx is a 3 digit number, reserved for example for config revisions
- * (useful for rollback); currently unused and fixed to "001"
- * yy slot number, starting with slot 0.
- * 
- * Example: /001/00 for the first created slot
- * 
- * Each slot file is an ASCII text file, which contains
- * all "AT" commands for this slot.
- * The first line is always the slot name
- * 
- * IR command filenames:
- * /ir/xx
- * xx is a 2 digit IR command number, starting with 0
- * 
- * Each IR command file contains is a binary file, which
- * consists of:
- * 1.) the irCommandHeader (containing name and count of edges)
- * 2.) the edge values (16bit values -> 2xedgecount bytes)
- */
+/*
+  Files in the flash memory:
+
+  /001/00, /001/01 ...   slots, numbered without gaps (= order of the slots). Text files: the first line is the name,
+                         the following lines are AT commands
+  /001/globals           settings which are valid for all slots (AT commands)
+  /sounds/slot0 ...      voice messages of the slots (wav), see tone.h
+  /lastslot              number of the slot which was active before sleep mode
+  /ir/00, /ir/01 ...     infrared commands: struct irCommandHeader and the times between the edges (16 bit each)
+  /revision.bin          firmware version which has created the file system
+*/
 #ifndef _EEPROM_H_
 #define _EEPROM_H_
 
-#include "FabiWare.h"
-#include "parser.h"
+#include <Arduino.h>
 #include <FS.h>
 #include <LittleFS.h>
 
-
-#define MAX_SLOTS_IN_EERPOM 10
-#define MAX_IRCOMMANDS_IN_EERPOM 20
-
-#define MAX_NAME_LEN  15
+#define MAX_NAME_LEN      15              // buffer size for the name of a slot or an infrared command
+#define MAX_SLOTS         10
+#define MAX_SLOTNAME_LEN  (MAX_NAME_LEN - 2)
+#define MAX_IRCOMMANDS    20
 
 /** data for one IR command */
 struct irCommandHeader {
@@ -59,144 +43,51 @@ struct irCommandHeader {
   uint16_t edges;
 };
 
-/**
-   Check if storage is valid, initialize if not.
- * */
+enum StorageResult { STORAGE_OK, STORAGE_ERR_NOT_FOUND, STORAGE_ERR_EXISTS, STORAGE_ERR_NAME, STORAGE_ERR_FULL };
+
+/** Prepares the file system. Saves the current settings as first slot if there is none. */
 void initStorage();
 
+/** Number of stored slots */
+uint8_t slotCount();
 
-/**
-   This function deletes one IR command by deleting the magic number (reset to 0xFF)
-   If the "name" parameter is set to \0, all IR commands will be deleted
-   returns 1 if successful, 0 otherwise
- * */
-uint8_t deleteIRCommand(char const * name);
+/** Number of the slot with this name, or -1 */
+int8_t findSlot(const char *name);
 
-/**
-   Save one IR command to the EEPROM. If the name is already assigned,
-   it will be overwritten, otherwise a new slot will be used.
-   There is an array of timings between the edges, the length
-   is provided by cntEdges.
-   The name is also provided as parameter
- * */
-void saveIRToEEPROM(char * name, uint16_t *timings, uint16_t cntEdges);
+/** Names have up to MAX_SLOTNAME_LEN bytes and no spaces at the beginning or end */
+bool validSlotName(const char *name);
 
+/** Saves the current settings. Overwrites the slot with this name, or adds a new one. */
+enum StorageResult saveSlot(const char *name);
 
-/**
-   Save one IR command to the EEPROM. The slot is determined by the slot number.
-   There is an array of timings between the edges, the length
-   is provided by cntEdges.
-   The name is also provided as parameter
- * */
-void saveIRToEEPROMSlotNumber(uint8_t nr, char * name, uint16_t *timings, uint16_t cntEdges);
+/** Activates a stored slot, optionally with the tone for its number */
+bool loadSlot(uint8_t nr, bool playTone);
 
-/**
-   Print out all slotnames to the serial interface
-   Used by the PC-GUI to load all available slot names
- * */
-void listIRCommands();
+/** Remembers the active slot while the device sleeps */
+void saveLastActiveSlot();
+bool loadLastActiveSlot();
 
-/**
-   Replay one IR command from the EEPROM.
-   The slot is identified by the slot name
- * */
-uint16_t readIRFromEEPROM(char * name, uint16_t *timings, uint16_t maxEdges);
+/** Changes the order: the slot gets the number "to", the slots in between move by one position */
+enum StorageResult moveSlot(int from, int to);
 
-/**
-   This function deletes the slot from EEPROM.
-   if an empty string is given as parameter, all slots are deleted!
-   returns 1 if successful, 0 otherwise
- * */
-uint8_t deleteSlot(char const * name);
+/** Changes the name, also in the actions of all slots which load this slot (AT LO) */
+enum StorageResult renameSlot(int nr, const char *name);
 
-/**
-   get the first free address for slot data  
- * */
-uint16_t getFreeSlotAddress(void);
+/** Deletes a slot. If it is active, its number then belongs to the next (or the last) slot, which has to be loaded. */
+enum StorageResult deleteSlot(const char *name);
+void deleteAllSlots();
 
-/**
-   get the index of the last slot which holds data  
- * */
-int8_t getLastSlotIndex(void);
-
-/**
-   get the index of the last available IR command
- * */
-int8_t getLastIRIndex(void);
-
-/**
-   Print out all slot data  to the serial interface
- * */
-void printAllSlots(void);
-
-/**
-   Print out all slotnames to the serial interface
-   Used by the PC-GUI to load all available slot names
- * */
+/** Prints the names of all slots */
 void listSlots();
 
-/**
-   Read one slot data from the EEPROM to the global variables
-   The slot is identified by the slot number.
-   if the playTone flag is set, a tone according to the current slot number will be played
-   returns 1 if successful, 0 otherwise
- * */
-uint8_t readFromEEPROMSlotNumber(uint8_t nr,  bool playTone);
+/** Prints the content of all slots */
+void printAllSlots();
 
-/**
-   Read one slot data from the EEPROM to the global variables
-   The slot is identified by the slot name
-   returns 1 if successful, 0 otherwise
- * */
-uint8_t readFromEEPROM(char const * slotname);
-
-
-/**
-   Determines the slot number for a given slot name.
- * */
-int8_t slotnameToNumber(char const * slotname);
-
-/**
-   Save the current slot by the given slotname.
-   If there is no slot existing with this name,
-   it will be saved to a new slot.
-   returns 1 if successful, 0 if max slot count is reached
-
- * */
-uint8_t saveToEEPROM(char const * slotname);
-
-/**
-   Store current slot data to the EEPROM.
-   The slot is identified by the slot number. If the nr parameter is -1,
-   a new slot will be created (at the first possible position)
- * */
-void saveToEEPROMSlotNumber(int8_t nr, char const * slotname);
-
-/**
-   Save last active slot from EEPROM
-   returns 1 is successful, 0 otherwise
- * */
-uint8_t loadLastActiveSlotNumber();
-
-
-/**
-   Loads last active slot from EEPROM
-   returns 1 if successful, 0 otherwise
- * */
-uint8_t saveLastActiveSlotNumber();
-
-
-/**
-   load all AT commands from a file
-   The file is expected to be an ASCII text file, with the first line being the slot name.
-   Each line after the first line is an AT command, which is sent to the AT command parser.
- * */
-void loadATCommands(File &f);
-
-/**
- * If settings are under version control (TBD!), this function returns the current
- * revision (-> foldername in FS) to read from / write to.
- */
-uint8_t getSettingsRevision(void);
+/** Infrared commands: timings are the times between the edges */
+void saveIRCommand(const char *name, uint16_t *timings, uint16_t edges);
+uint16_t readIRCommand(const char *name, uint16_t *timings, uint16_t maxEdges);   // returns the number of edges, 0 = not found
+bool deleteIRCommand(const char *name);
+void deleteAllIRCommands();
+void listIRCommands();
 
 #endif

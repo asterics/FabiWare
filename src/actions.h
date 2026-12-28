@@ -41,6 +41,12 @@ void resolveLegacyButtons();
 /** Prints all triggers of the current slot as AT commands */
 void printTriggers(Print *S);
 
+/** If an action loads the slot "from" (AT LO, also as part of a macro), the name is replaced. Returns true if changed. */
+bool renameSlotInAction(String &action, const char *from, const char *to);
+
+/** The same for all triggers of the current slot */
+void renameSlotInTriggers(const char *from, const char *to);
+
 /** Applies the time settings (AT LP, AT MP, AT TO) */
 void updateTriggerTimings();
 

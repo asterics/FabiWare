@@ -31,10 +31,7 @@
 struct sampledata_t {
   File file;
   struct repeating_timer audioTimer; // the timer for audio sample callbacks
-  const int16_t *start;
-  const int16_t *p;
   uint32_t count;
-  uint32_t len;
   uint8_t isPlaying;
 };
 struct sampledata_t sampleData;
@@ -50,9 +47,6 @@ bool audio_timer_callback(struct repeating_timer *t) {
   #ifdef AUDIO_SIGNAL_PIN
 
   struct sampledata_t *sd = (struct sampledata_t *)(t->user_data);
-  //int16_t pwmValue = *(sd->p)++;
-  //uint16_t pv = 32767 + pwmValue;
-  //uint16_t pv =  pwmValue;
   int16_t pwmValue;
 
   if (sd->file.available()) {
@@ -211,7 +205,6 @@ uint8_t audioTransfer(char * fn) {
       if (gotBytes > 0) {
         f.write(buf, gotBytes);
         cnt+=gotBytes;
-        // Serial.print("*");
       }
     } while (gotBytes == READBUF_LEN);
 
@@ -220,7 +213,6 @@ uint8_t audioTransfer(char * fn) {
     #ifdef DEBUG_OUTPUT_FULL
       DEBUG_OUT.println("\nSound File "+String(soundFilename)+" received, " + String(cnt) + " bytes read!");
     #endif
-    sampleData.len=cnt;
     cnt = 0;
   }
   return(1);
@@ -344,7 +336,6 @@ void updateTones()
         toneCount--;
         toneState = 0;
         toneTimer = 0;
-        // noTone(TONE_PIN);
       }
       break;
   }

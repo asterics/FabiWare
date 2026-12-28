@@ -122,10 +122,9 @@ class TabGeneral extends Component {
     */
 
     updateFirmware() {
-        let thiz = this;
-            this.setState({
-                showFirmwareModal: true
-            });
+        this.setState({
+            showFirmwareModal: true
+        });
     }
 
     resetConfig() {

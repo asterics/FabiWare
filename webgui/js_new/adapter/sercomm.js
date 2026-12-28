@@ -212,10 +212,7 @@ function SerialCommunicator() {
         //send data via serial port
         var output = value + "\r\n";
         await _portWriter.write(_textEncoder.encode(output));
-        //add NL/CR (not needed on websockets)
-        //await _portWriter.write('\r\n');
 
-        //_portWriter.releaseLock();
         //wait for a response to this command
         //(there might be a timeout for commands with no response)
 
@@ -253,7 +250,7 @@ function SerialCommunicator() {
     function isLastLine(command, line) {
         line = line.trim();
         if (command.includes('\n')) return false;
-        if (command.startsWith(C.AT_CMD_TRIGGER)) return line === 'OK' || line.startsWith('E:');
+        if ([C.AT_CMD_TRIGGER, C.AT_CMD_MOVE_SLOT, C.AT_CMD_RENAME_SLOT].some(cmd => command.startsWith(cmd))) return line === 'OK' || line.startsWith('E:');
         if (command === C.AT_CMD_LOAD_ALL) return line === 'END';
         if (command === C.AT_CMD_VERSION) return line.startsWith('{"device"');
         return false;

@@ -54,7 +54,6 @@
 #include <Keyboard.h>
 #include <Joystick.h>
 
-#include <EEPROM.h>
 #include <string.h>
 #include <stdint.h>
 #include "commands.h"
@@ -108,19 +107,6 @@
 
 // RAM buffers and memory constraints
 #define WORKINGMEM_SIZE         512    // reserved RAM for working memory (command parser, IR-rec/play)
-#define MAX_KEYSTRING_LEN (WORKINGMEM_SIZE-3)   // maximum length for AT command parameters
-#define MAX_NAME_LEN  15               // maximum length for a slotname or ir name
-
-// direction identifiers
-#define DIR_E   1   // east
-#define DIR_NE  2   // north-east
-#define DIR_N   3   // north
-#define DIR_NW  4   // north-west
-#define DIR_W   5   // west
-#define DIR_SW  6   // sout-west
-#define DIR_S   7   // south
-#define DIR_SE  8   // south-east
-
 
 /**** I2C devices and sensor addresses */
 #define MPRLS_ADDR 0x18           // I2C address of the MPRLS pressure sensor 
@@ -145,17 +131,6 @@ struct GlobalSettings {
   uint16_t thresholdLongPress;     // threshold time for button long-press
   uint16_t thresholdMultiPress;    // threshold time for button multi-press
   uint16_t thresholdSequence;      // maximum time between the steps of a sequence
-
-  /*  TBD: include those here ??
-  uint16_t ts;     // threshold sip
-  uint16_t tp;     // threshold puff
-  uint16_t sp;     // threshold strong puff
-  uint16_t ss;     // threshold strong sip
-  uint16_t ro;     // orientation (0,90,180,270)
-  uint16_t ap;     // antitremor press time 
-  uint16_t ar;     // antitremor release time 
-  uint16_t ai;     // antitremor idle time
-  */
 };
 
 /**
@@ -164,7 +139,7 @@ struct GlobalSettings {
 */
 struct SlotSettings {
 
-  char slotName[MAX_NAME_LEN];   // slotname (@warning: must be always the first element, storing relies on that!)
+  char slotName[MAX_NAME_LEN];   // name of the slot
   uint8_t  stickMode;  // alternative(0), mouse(1), joystick (2,3,4)
   uint8_t  ax;     // acceleration x
   uint8_t  ay;     // acceleration y
@@ -221,13 +196,6 @@ extern struct CurrentState currentState;
 extern struct CurrentSensorDataCore1 currentSensorDataCore1;
 extern const struct SlotSettings defaultSlotSettings;
 extern uint8_t workingmem[WORKINGMEM_SIZE];            // working memory  (command parser, IR-rec/play)
-
-/**
-   set the correct strcpy/strcmp functions for TeensyLC / ARM)
-*/
-#define strcpy_FM   strcpy
-#define strcmp_FM   strcmp
-typedef char* uint_farptr_t_FM;
 
 /**
  * Non-blocking delay helper using millis(), but in a single line

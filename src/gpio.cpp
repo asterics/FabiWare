@@ -111,13 +111,3 @@ void updateLeds()
     pixels.show();
   }  
 }
-
-void setLeds(uint8_t leds)
-{
-  uint8_t r,g,b = 0;
-  if(leds & (1<<0)) r = 255;
-  if(leds & (1<<1)) g = 255;
-  if(leds & (1<<2)) b = 255;
-  pixels.setPixelColor(0,r,g,b);
-  pixels.show();
-}

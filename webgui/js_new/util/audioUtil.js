@@ -43,13 +43,6 @@ audioUtil.beepHigh = function () {
     audioUtil.beep(1600);
 }
 
-audioUtil.beepHighDouble = function () {
-    audioUtil.beep(1600);
-    setTimeout(() => {
-        audioUtil.beep(1600);
-    }, 100);
-}
-
 window.audioUtil = audioUtil;
 
 export {audioUtil};

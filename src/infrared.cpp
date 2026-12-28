@@ -130,7 +130,7 @@ void record_IR_command(char * name)
   Serial.println(" edge times.");
 
   //save the recorded command to the EEPROM storage
-  saveIRToEEPROM(name, (uint16_t *)timings, (uint16_t)edges);
+  saveIRCommand(name, (uint16_t *)timings, (uint16_t)edges);
 }
 
 /**
@@ -221,7 +221,7 @@ void start_IR_command_playback(char * name)
   }
     
   //fetch the IR command from the eeprom
-  edges = readIRFromEEPROM(name, (uint16_t*)timings, IR_EDGE_REC_MAX);
+  edges = readIRCommand(name, (uint16_t*)timings, IR_EDGE_REC_MAX);
 
   //no edges, no command -> cancel
   if (edges == 0)
@@ -282,7 +282,7 @@ void stop_IR_command()
 
 void wipe_IR_commands()
 {
-  deleteIRCommand(0);
+  deleteAllIRCommands();
 }
 
 void set_IR_timeout(uint32_t tout_us)

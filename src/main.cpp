@@ -181,8 +181,8 @@ void setup() {
   initAudio();
 
   // read last configuration slot from storage if possible, else try to loat first slot
-  if (!loadLastActiveSlotNumber())
-    readFromEEPROMSlotNumber(0, false);
+  if (!loadLastActiveSlot())
+    loadSlot(0, false);
 
   #ifndef FLIPMOUSE
     MouseBLE.begin(moduleName);
@@ -356,7 +356,6 @@ void loop1() {
 
   // reset if sensors don't deliver data for several seconds (interface hangs?)
   if (!checkSensorWatchdog()) {
-    //Serial.println("WATCHDOG !!");
     watchdog_reboot(0, 0, 10);
     while(1);
   }

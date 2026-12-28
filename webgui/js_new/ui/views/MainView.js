@@ -1,7 +1,6 @@
 import { h, Component, render } from '../../../lib/preact.min.js';
 import htm from '../../../lib/htm.min.js';
 import { ATDevice } from "../../communication/ATDevice.js";
-import { localStorageService } from "../../localStorageService.js";
 import { FaIcon } from "../components/FaIcon.js";
 import { firmwareUtil } from "../../util/firmwareUtil.js";
 import { helpUtil } from "../../util/helpUtil.js";
@@ -14,8 +13,7 @@ const html = htm.bind(h);
 const SCREENS = {
     CONNECTION: 'CONNECTION',
     MAIN: 'MAIN',
-    FIRMWARE_UPDATE: 'FIRMWARE_UPDATE',
-    FIRMWARE_CONTINUE: 'FIRMWARE_CONTINUE'
+    FIRMWARE_UPDATE: 'FIRMWARE_UPDATE'
 }
 
 class MainView extends Component {
@@ -31,18 +29,12 @@ class MainView extends Component {
             slots: [],
             connected: true,
             menuOpen: false,
-            errorCode: null,
-            showSuccessMsg: window.location.href.indexOf(C.SUCCESS_FIRMWAREUPDATE) > -1,
-            updateProgress: null
+            errorCode: null
         }
 
         L('html')[0].lang = L.getLang();
         if (C.GUI_IS_MOCKED_VERSION || C.GUI_IS_ON_DEVICE) {
             this.initATDevice();
-        } else if (localStorageService.getFirmwareDownloadUrl()) {
-            this.setState({
-                showScreen: SCREENS.FIRMWARE_CONTINUE,
-            });
         } else {
             this.setState({
                 showScreen: SCREENS.CONNECTION,
@@ -67,7 +59,6 @@ class MainView extends Component {
         this.setState({
             showScreen: SCREENS.CONNECTION,
             errorCode: C.ERROR_CONNECTION_LOST,
-            showSuccessMsg: false,
             currentView: {}
         });
     }
@@ -80,8 +71,7 @@ class MainView extends Component {
     initATDevice() {
         let thiz = this;
         this.setState({
-            errorCode: null,
-            showSuccessMsg: false
+            errorCode: null
         });
         ATDevice.init().then(function () {
             thiz.toView();
@@ -150,13 +140,6 @@ class MainView extends Component {
         }
     }
 
-    continueFirmwareUpdate() {
-        let thiz = this;
-        ATDevice.updateFirmware(localStorageService.getFirmwareDownloadUrl(), (progress) => {
-            thiz.setState({ updateProgress: progress || 1 });
-        }, true);
-    }
-
     startFirmwareUpdate() {
         firmwareUtil.getDeviceFWInfo().then(info => {
             this.setState({ fwInfo: info });
@@ -184,39 +167,14 @@ class MainView extends Component {
                 </div>
                 <div class="row">
                     <div class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3">
-                        <button onclick="${() => this.startFirmwareUpdate()}" disabled="${this.state.updateProgress}">
-                            <span class="${state.updateProgress ? 'd-none' : ''}"><span class="sr-only">${C.CURRENT_DEVICE}: </span>${L.translate('Update firmware // Firmware aktualisieren')}</span>
-                            <span class="${state.updateProgress ? '' : 'd-none'}"><span class="sr-only">${C.CURRENT_DEVICE}: </span>${L.translate('Updating... {?}% // Aktualisiere... {?}%', state.updateProgress)}</span>
+                        <button onclick="${() => this.startFirmwareUpdate()}">
+                            <span><span class="sr-only">${C.CURRENT_DEVICE}: </span>${L.translate('Update firmware // Firmware aktualisieren')}</span>
                         </button>
                     </div>
                 </div>
                 <div class="row">
                     <a class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3 mt-3" href="javascript:;" onclick="${() => this.disconnect()}">
                         ${L.translate('Cancel // Abbrechen')}
-                    </a>
-                </div>
-            </div>
-        </div>
-        <div class="top-layer-center ${state.showScreen === SCREENS.FIRMWARE_CONTINUE ? '' : 'd-none'}">
-            <div class="container-fluid top-layer-content">
-                <h1>${L.translate('{?} Configuration // {?} Konfiguration', C.CURRENT_DEVICE)}</h1>
-                <div class="row mb-5">
-                    <div class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3">
-                        ${html`<${FaIcon} icon="fas exclamation-triangle"/>`}
-                        <span>${L.translate('Firmware update was not completed yet. Continue in order to be able to use your device. // Das Firmware-Update wurde noch nicht abgeschlossen. Setzen Sie das Update fort um das Gerät weiter verwenden zu können.')}</span>
-                    </div>
-                </div>
-                <div class="row">
-                    <div class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3">
-                        <button onclick="${() => this.continueFirmwareUpdate()}" disabled="${this.state.updateProgress}">
-                            <span class="${state.updateProgress ? 'd-none' : ''}"><span class="sr-only">${C.CURRENT_DEVICE}: </span>${L.translate('Continue firmware update // Firmware-Update fortsetzen')}</span>
-                            <span class="${state.updateProgress ? '' : 'd-none'}"><span class="sr-only">${C.CURRENT_DEVICE}: </span>${L.translate('Updating... {?}% // Aktualisiere... {?}%', state.updateProgress)}</span>
-                        </button>
-                    </div>
-                </div>
-                <div class="row">
-                    <a class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3 mt-3" href="javascript:;" onclick="${() => { localStorageService.setFirmwareDownloadUrl(''); this.setState({ showScreen: SCREENS.CONNECTION }) }}">
-                        ${L.translate('Cancel firmware update // Firmware-Update abbrechen')}
                     </a>
                 </div>
             </div>
@@ -274,10 +232,6 @@ class MainView extends Component {
                         return html`<span>${C.CURRENT_DEVICE} ${L.translate('Unknown Error! // Unbekannter Fehler!')} ${state.errorCode} </span>`;
                 }
             })()}
-                </div>
-                <div class="row" class="${!state.errorCode && state.showSuccessMsg ? '' : 'd-none'}" style="color: darkgreen">
-                    <strong>${L.translate('Success: // Erfolg:')}</strong><span> </span>
-                    <span>${L.translate('Firmware update was successful! Please reconnect. // Firmwareupdate erfolgreich abgeschlossen! Bitte erneut verbinden.')}</span>
                 </div>
                 <div style="margin-top: 6em">
                     ${(C.ADDITIONAL_LINKS || []).map(link => html`

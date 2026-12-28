@@ -57,7 +57,7 @@ class MockCommunicator {
         let match = window.location.href.match(/mock=(\w+)/);
         let variant = VARIANTS[match ? match[1] : ''] || (C.CURRENT_DEVICE === C.AT_DEVICE_FLIPMOUSE ? VARIANTS.flipmouse : VARIANTS.fabi);
         this.info = {
-            device: variant.device, version: 'v4.0.0', protocol: 2, board: variant.board, vid: '0x2E8A', pid: '0xF10F', ready: true,
+            device: variant.device, version: 'v4.0.0', protocol: 3, board: variant.board, vid: '0x2E8A', pid: '0xF10F', ready: true,
             storage: { total: 1048576, used: 24576 }, features: variant.features,
             trigger: { maxSteps: 5, maxTriggers: 48, maxCount: 5, bmButtons: variant.buttons, gestures: ['press', 'long', 'release'] },
             sources: variant.sources
@@ -132,6 +132,7 @@ class MockCommunicator {
             stick: [(is('right') ? 300 : is('left') ? -300 : 0) + noise, (is('down') ? 300 : is('up') ? -300 : 0) - noise],
             proximity: [is('near') ? 20 : 150 + noise]
         };
+        if (!this.slots[this.slotNr]) return;
         let report = { t: Math.round(now), slot: this.slotNr, in: this.active, v: {} };
         this.info.sources.filter(source => source.channels.length > 0).forEach(source => report.v[source.id] = values[source.id]);
         this.valueHandler('LIVE ' + JSON.stringify(report));
@@ -201,17 +202,40 @@ class MockCommunicator {
             }
             case 'AT SA': {
                 let triggers = Object.keys(this.triggers).map(conditions => `AT TR ${conditions} : ${this.triggers[conditions]}`);
-                let lines = slot.lines.filter(l => !l.startsWith('AT TR') && !l.startsWith('AT BM') && !l.startsWith('AT NC')).concat(triggers);
+                if (this.slots.length >= C.MAX_NUMBER_SLOTS && !this.slots.some(s => s.name === param)) return 'E: storage full';
+                let lines = (slot ? slot.lines : DEFAULT_SETTINGS).filter(l => !l.startsWith('AT TR') && !l.startsWith('AT BM') && !l.startsWith('AT NC')).concat(triggers);
                 let existing = this.slots.findIndex(s => s.name === param);
                 if (existing >= 0) this.slots[existing].lines = lines;
                 else this.slots.push({ name: param, lines: lines });
                 return 'OK';
             }
-            case 'AT DE':
-                if (!param) this.slots = [{ name: 'mouse', lines: DEFAULT_SETTINGS.slice() }];
-                else this.slots = this.slots.filter(s => s.name !== param);
-                this.load(0);
+            case 'AT DE': {
+                let index = this.slots.findIndex(s => s.name === param);
+                if (!param) this.slots = [];
+                else if (index < 0) return 'E: not found';
+                else this.slots.splice(index, 1);
+                if (index < this.slotNr) this.slotNr = Math.max(this.slotNr - 1, 0);
+                else if (index === this.slotNr && this.slots.length > 0) this.load(Math.min(index, this.slots.length - 1));
                 return 'OK';
+            }
+            case 'AT MV': {
+                let [from, to] = param.split(' ').map(n => parseInt(n));
+                if (!slot || !this.slots[from] || !this.slots[to]) return 'E: not found';
+                this.slots.splice(to, 0, this.slots.splice(from, 1)[0]);
+                this.slotNr = this.slots.indexOf(slot);
+                return 'OK';
+            }
+            case 'AT RN': {
+                let index = parseInt(param);
+                let name = param.substring(param.indexOf(' ') + 1);
+                if (!this.slots[index]) return 'E: not found';
+                if (this.slots.some((s, i) => i !== index && s.name === name)) return 'E: name already exists';
+                let adapt = action => action === 'LO ' + this.slots[index].name ? 'LO ' + name : action;
+                this.slots.forEach(s => s.lines = s.lines.map(line => line.startsWith('AT TR ') ? line.replace(/ : (.*)$/, (m, action) => ' : ' + adapt(action)) : line));
+                Object.keys(this.triggers).forEach(conditions => this.triggers[conditions] = adapt(this.triggers[conditions]));
+                this.slots[index].name = name;
+                return 'OK';
+            }
             case 'AT RS':
                 this.slots = [{ name: 'mouse', lines: SLOT_MOUSE.slice() }];
                 this.load(0);

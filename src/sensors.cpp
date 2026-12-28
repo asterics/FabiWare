@@ -113,7 +113,6 @@ void initSensors()
         // if no I2C devices are detected on Wire1, we can use the SDA/SCL pins as GPIOs for the analog sensors!
         if(testI2Cdevices(&Wire1) == 0) {
           currentState.useI2CasGPIO = true;
-          //Serial.println("I2C->GPIO");
           Wire1.end();
           pinMode(PIN_WIRE1_SDA_,INPUT_PULLUP);
           pinMode(PIN_WIRE1_SCL_,INPUT_PULLUP);

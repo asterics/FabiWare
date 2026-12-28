@@ -18,49 +18,27 @@
 #include "FabiWare.h"
 #include "parser.h"
 
-uint8_t readstate = 0;
-
 /**
-   @name get_uint
-   @brief converts a string into an unsigned integer (max 16 bit!)
-   @param str pointer to string
-   @param result pointer to 16 bit integer where result shall be stored
-   @return true if conversion valid, false if wrong characters detected
+   @name parseNumber
+   @brief converts a string into a 16 bit integer
+   @param str string which only contains the number
+   @param allowNegative true if the number may have a leading minus
+   @param result here the number is stored
+   @return true if the number is valid, false for other characters or numbers which exceed the range
 */
-uint8_t get_uint(char * str, int16_t * result)
+static bool parseNumber (const char * str, bool allowNegative, int16_t * result)
 {
-  int num = 0;
-  if ((str == 0) || (*str == 0)) return (0);
-  while (*str)
-  {
-    if ((*str >= '0') && (*str <= '9'))
-      num = num * 10 + (*str - '0');
-    else return (0);
-    str ++;
+  bool negative = allowNegative && (*str == '-');
+  int32_t num = 0;
+  if (negative) str++;
+  if (!*str) return (false);
+  for (; *str; str++) {
+    if ((*str < '0') || (*str > '9')) return (false);
+    num = num * 10 + (*str - '0');
+    if (num > INT16_MAX) return (false);
   }
-  *result = num;
-  return (1);
-}
-
-/**
-   @name get_int
-   @brief converts a string into an signed integer (max 16 bit!)
-   @param str pointer to string
-   @param result pointer to 16 bit integer where result shall be stored
-   @return true if conversion valid, false if wrong characters detected
-*/
-uint8_t get_int(char * str, int16_t * result)
-{
-  int16_t num, fact;
-  if (str == 0) return (0);
-  if (*str == '-') {
-    fact = -1;
-    str++;
-  } else fact = 1;
-  if (!get_uint(str, &num)) return (0);
-  *result = num * fact;
-  // Serial.println(*result);
-  return (1);
+  *result = negative ? -num : num;
+  return (true);
 }
 
 bool commandsFromFile = false;
@@ -89,8 +67,7 @@ bool splitCommand (char * cmdstr, struct ParsedCommand * result)
     while (*param == ' ') param++;
     while (*param && (*param != ' ') && (len < (int)sizeof(number) - 1)) number[len++] = *param++;
     number[len] = 0;
-    if (atCommands[i].partype == PARTYPE_UINT) return (get_uint(number, &result->num));
-    return (get_int(number, &result->num));
+    return (parseNumber(number, atCommands[i].partype == PARTYPE_INT, &result->num));
   }
   return (false);
 }
@@ -106,43 +83,50 @@ void parseCommand (char * cmdstr)
 }
 
 
+// the states of the parser for incoming bytes
+enum ParserState { WAIT_FOR_A, WAIT_FOR_T, WAIT_FOR_SPACE, READ_COMMAND, SKIP_COMMAND };
+
 void parseByte (int newByte)  // parse an incoming commandbyte from serial interface, perform command if valid
 {
+  static enum ParserState state = WAIT_FOR_A;
   static uint16_t cmdlen = 0;
-  
-switch (readstate) {
-  case 0:
-	if ((newByte == 'A') || (newByte == 'a')) readstate++;
-	break;
-  case 1:
-	if ((newByte == 'T') || (newByte == 't')) readstate++; else readstate = 0;
-	break;
-  case 2:
-	if ((newByte == '\r') || (newByte == '\n')) // AT reply: "OK"
-	{
-	  Serial.println("OK");
-	  readstate = 0;
-	}
-	else if (newByte == ' ') {
-	  cmdlen = 0;
-	  readstate++;
-	}
-	else goto err;
-	break;
-  case 3:
-	if ((newByte == '\r') || (newByte == '\n'))
-	{ workingmem[cmdlen] = 0;  parseCommand((char *)workingmem);
-	  readstate = 0;
-	}
-	else if (cmdlen >= WORKINGMEM_SIZE - 1) {   // do not execute incomplete commands
-	  Serial.println("E: command too long");
-	  readstate = 4;
-	}
-	else workingmem[cmdlen++] = newByte;
-	break;
-  case 4:   // skip the rest of a command which is too long
-	if ((newByte == '\r') || (newByte == '\n')) readstate = 0;
-	break;
-	default: err: Serial.println("?"); readstate = 0;
-	}
+  bool endOfLine = (newByte == '\r') || (newByte == '\n');
+
+  switch (state) {
+    case WAIT_FOR_A:
+      if (toupper(newByte) == 'A') state = WAIT_FOR_T;
+      break;
+
+    case WAIT_FOR_T:
+      if (toupper(newByte) == 'T') state = WAIT_FOR_SPACE;
+      else if (toupper(newByte) != 'A') state = WAIT_FOR_A;
+      break;
+
+    case WAIT_FOR_SPACE:
+      state = WAIT_FOR_A;
+      if (endOfLine) Serial.println("OK");    // reply to "AT"
+      else if (newByte == ' ') {
+        cmdlen = 0;
+        state = READ_COMMAND;
+      }
+      else Serial.println("?");
+      break;
+
+    case READ_COMMAND:
+      if (endOfLine) {
+        workingmem[cmdlen] = 0;
+        state = WAIT_FOR_A;
+        parseCommand((char *)workingmem);
+      }
+      else if (cmdlen >= WORKINGMEM_SIZE - 1) {   // do not execute incomplete commands
+        Serial.println("E: command too long");
+        state = SKIP_COMMAND;
+      }
+      else workingmem[cmdlen++] = newByte;
+      break;
+
+    case SKIP_COMMAND:
+      if (endOfLine) state = WAIT_FOR_A;
+      break;
+  }
 }

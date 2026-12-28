@@ -107,13 +107,16 @@
 
     Housekeeping and storage commands:
     
-          AT SA <string>  save slotSettings and current button modes to next free eeprom slot under given name (e.g. "AT SA mouse1")
-          AT LO <string>  load button modes from eeprom slot (e.g. AT LOAD mouse1 -> loads profile named "mouse1")
+          AT SA <string>  save current settings and triggers as slot of given name (up to 13 characters, e.g. "AT SA mouse1")
+          AT LO <string>  load the slot of given name (e.g. "AT LO mouse1"), without name: next slot
           AT LA           load all slots (displays names and slotSettings of all stored slots)
-          AT LI           list all saved mode names
-          AT NE           next mode will be loaded (wrap around after last slot)
+          AT LI           list numbers and names of all slots
+          AT NE           next slot will be loaded (wrap around after last slot)
           AT DE <string>  delete slot of given name (deletes all stored slots if no string parameter is given)
-          AT RS           resets FABI settings and restores default configuration (deletes EEPROM and restores default Slot "keys")
+          AT MV <from> <to>        move a slot to another position, e.g. "AT MV 2 0" makes the third slot the first one
+          AT RN <number> <string>  rename a slot, e.g. "AT RN 0 mouse"; actions which load this slot (AT LO) are adapted
+                          (numbers start with 0, see AT LI)
+          AT RS           resets FABI settings and restores default configuration (deletes EEPROM and restores the default slot)
           AT RE           perform a reboot (SW-reset)
 
     Bluetooth Add-On specific commands (only supported by FlipMouse):
@@ -163,7 +166,7 @@
           AT IC <string>  clear infrared code with given name (e.g. "AT IC vol_up")
           AT IW           wipe infrared memory (clear all codes)
           AT IL           lists all stored infrared command names
-          AT IT <uint>    set code timeout value for IR Recording (e.g. "AT IT 10" sets 10 milliseconds timeout)
+          AT IT <uint>    set code timeout value for IR Recording, in microseconds (default: 15000)
 
    supported key identifiers for key commands (AT KP/KH/KR/KT):
 
@@ -199,22 +202,65 @@
 
 
 /**
-   atCommands
-   enumeration of AT command identifiers
+   list of all AT commands: identifier and type of the parameter (see parser.h).
+   The enumeration CMD_xx and the table atCommands[] are created from this list.
 */
-enum atCommands {
-  CMD_ID, CMD_BM, CMD_CL, CMD_CR, CMD_CM, CMD_CD, CMD_PL, CMD_PR, CMD_PM, CMD_HL, CMD_HR, CMD_HM,
-  CMD_RL, CMD_RR, CMD_RM, CMD_TL, CMD_TR, CMD_TM, CMD_WU, CMD_WD, CMD_WS, CMD_MX, CMD_MY, 
-  CMD_J0, CMD_J1, CMD_J2, CMD_J3, CMD_J4, CMD_J5, CMD_JP, CMD_JR, CMD_JH,  
-  CMD_KW, CMD_KP, CMD_KH, CMD_KT, CMD_KR, CMD_RA, CMD_KL, 
-  CMD_SA, CMD_LO, CMD_LA, CMD_LI, CMD_NE, CMD_DE, CMD_RS, CMD_RE, CMD_NC, 
-  CMD_BT, CMD_SC, CMD_SR, CMD_ER, CMD_CA, CMD_MA, CMD_WA, CMD_TS, CMD_TP, CMD_SP, CMD_SS, CMD_IR, 
-  CMD_IP, CMD_IH, CMD_IS, CMD_IC, CMD_IW, CMD_IL, CMD_IT, CMD_MM, CMD_SW, CMD_AX, CMD_AY, 
-  CMD_DX, CMD_DY, CMD_MS, CMD_AC, CMD_RO, CMD_SB, CMD_AT, CMD_AP, CMD_AR, CMD_AL, CMD_AV, CMD_AB, CMD_AS,
-  CMD_AD, CMD_LP, CMD_MP, CMD_TO, CMD_LM,
+#define AT_COMMANDS(X) \
+  /* ID and ButtonMode */                                                        \
+  X(ID, NONE) X(BM, UINT)                                                        \
+  /* mouse */                                                                    \
+  X(CL, NONE) X(CR, NONE) X(CM, NONE) X(CD, NONE)                                \
+  X(PL, NONE) X(PR, NONE) X(PM, NONE)                                            \
+  X(HL, NONE) X(HR, NONE) X(HM, NONE)                                            \
+  X(RL, NONE) X(RR, NONE) X(RM, NONE)                                            \
+  X(TL, NONE) X(TR, STRING) X(TM, NONE)                                          \
+  X(WU, NONE) X(WD, NONE) X(WS, UINT)                                            \
+  X(MX, INT) X(MY, INT)                                                          \
+  /* joystick */                                                                 \
+  X(J0, INT) X(J1, INT) X(J2, INT) X(J3, INT)                                    \
+  X(J4, INT) X(J5, INT)                                                          \
+  X(JP, INT) X(JR, INT) X(JH, INT)                                               \
+  /* keyboard */                                                                 \
+  X(KW, STRING) X(KP, STRING) X(KH, STRING) X(KT, STRING)                        \
+  X(KR, STRING) X(RA, NONE) X(KL, STRING)                                        \
+  /* slots */                                                                    \
+  X(SA, STRING) X(LO, STRING) X(LA, NONE) X(LI, NONE)                            \
+  X(NE, NONE) X(DE, STRING) X(MV, STRING) X(RN, STRING) X(RS, NONE) X(RE, NONE)  \
+  /* slot settings & reporting */                                                \
+  X(NC, NONE) X(BT, UINT) X(SC, STRING)                                          \
+  X(SR, NONE) X(ER, NONE) X(CA, NONE)                                            \
+  /* macros */                                                                   \
+  X(MA, STRING) X(WA, UINT)                                                      \
+  /* sip&puff */                                                                 \
+  X(TS, UINT) X(TP, UINT) X(SP, UINT) X(SS, UINT)                                \
+  /* infrared */                                                                 \
+  X(IR, STRING) X(IP, STRING) X(IH, STRING) X(IS, NONE)                          \
+  X(IC, STRING) X(IW, NONE) X(IL, NONE) X(IT, UINT)                              \
+  /* 2D mouse cursor control */                                                  \
+  X(MM, UINT) X(SW, NONE)                                                        \
+  X(AX, UINT) X(AY, UINT) X(DX, UINT) X(DY, UINT)                                \
+  X(MS, UINT) X(AC, UINT) X(RO, UINT) X(SB, UINT)                                \
+  /* audio feedback */                                                           \
+  X(AT, STRING) X(AP, STRING) X(AR, STRING) X(AL, NONE)                          \
+  X(AV, UINT) X(AB, UINT) X(AS, UINT)                                            \
+  /* timing */                                                                   \
+  X(AD, UINT) X(LP, UINT) X(MP, UINT) X(TO, UINT)                                \
+  /* learn mode */                                                               \
+  X(LM, UINT)
+
 #ifdef FLIPMOUSE
-  CMD_BC, CMD_BR, CMD_UG,
+#define AT_COMMANDS_BT_ADDON(X) \
+  /* BT-Housekeeping / FM-Only */        \
+  X(BC, STRING) X(BR, UINT) X(UG, NONE)
+#else
+#define AT_COMMANDS_BT_ADDON(X)
 #endif
+
+enum atCommands {
+  #define COMMAND_ID(name, type) CMD_##name,
+  AT_COMMANDS(COMMAND_ID)
+  AT_COMMANDS_BT_ADDON(COMMAND_ID)
+  #undef COMMAND_ID
   NUM_COMMANDS
 };
 

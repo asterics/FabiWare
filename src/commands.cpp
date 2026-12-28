@@ -35,59 +35,44 @@
    and the identifier for the parameter data type of this command (e.g. PARTYPE_STRING)
 */
 const struct atCommandType atCommands[] PROGMEM = {
-  /***** ID and ButtonMode *****/
-  {"ID"  , PARTYPE_NONE }, {"BM"  , PARTYPE_UINT }, 
-  /***** mouse *****/
-  {"CL"  , PARTYPE_NONE }, {"CR"  , PARTYPE_NONE }, {"CM"  , PARTYPE_NONE },  {"CD"  , PARTYPE_NONE }, 
-  {"PL"  , PARTYPE_NONE }, {"PR"  , PARTYPE_NONE }, {"PM"  , PARTYPE_NONE },  
-  {"HL"  , PARTYPE_NONE }, {"HR"  , PARTYPE_NONE }, {"HM"  , PARTYPE_NONE },
-  {"RL"  , PARTYPE_NONE }, {"RR"  , PARTYPE_NONE }, {"RM"  , PARTYPE_NONE },
-  {"TL"  , PARTYPE_NONE }, {"TR"  , PARTYPE_STRING }, {"TM"  , PARTYPE_NONE },
-  {"WU"  , PARTYPE_NONE }, {"WD"  , PARTYPE_NONE }, {"WS"  , PARTYPE_UINT }, 
-  {"MX"  , PARTYPE_INT  }, {"MY"  , PARTYPE_INT  }, 
-  /***** joystick *****/
-  {"J0"  , PARTYPE_INT  }, {"J1"  , PARTYPE_INT  }, {"J2"  , PARTYPE_INT  }, {"J3"  , PARTYPE_INT  },  
-  {"J4"  , PARTYPE_INT  }, {"J5"  , PARTYPE_INT  }, 
-  {"JP"  , PARTYPE_INT  }, {"JR"  , PARTYPE_INT  }, {"JH"  , PARTYPE_INT  },
-  /***** keyboard *****/
-  {"KW"  , PARTYPE_STRING}, {"KP"  , PARTYPE_STRING}, {"KH"  , PARTYPE_STRING}, {"KT"  , PARTYPE_STRING },
-  {"KR"  , PARTYPE_STRING}, {"RA"  , PARTYPE_NONE },  {"KL"  , PARTYPE_STRING },
-  /***** slots *****/
-  {"SA"  , PARTYPE_STRING}, {"LO"  , PARTYPE_STRING}, {"LA"  , PARTYPE_NONE }, {"LI"  , PARTYPE_NONE },
-  {"NE"  , PARTYPE_NONE },  {"DE"  , PARTYPE_STRING }, {"RS"  , PARTYPE_NONE }, {"RE"  , PARTYPE_NONE },
-  /***** slot settings & reporting *****/
-  {"NC"  , PARTYPE_NONE }, {"BT"  , PARTYPE_UINT }, {"SC"  , PARTYPE_STRING },
-  {"SR"  , PARTYPE_NONE }, {"ER"  , PARTYPE_NONE }, {"CA"  , PARTYPE_NONE },
-  /***** macros *****/
-  {"MA"  , PARTYPE_STRING}, {"WA"  , PARTYPE_UINT  }, 
-  /***** sip&puff *****/
-  {"TS"  , PARTYPE_UINT },  {"TP"  , PARTYPE_UINT }, {"SP"  , PARTYPE_UINT }, {"SS"  , PARTYPE_UINT },
-  /***** infrared *****/
-  {"IR"  , PARTYPE_STRING}, {"IP"  , PARTYPE_STRING}, {"IH"  , PARTYPE_STRING }, {"IS"  , PARTYPE_NONE },
-  {"IC"  , PARTYPE_STRING}, {"IW"  , PARTYPE_NONE }, {"IL"  , PARTYPE_NONE }, {"IT"  , PARTYPE_UINT  },
-  /***** 2D mouse cursor control *****/
-  {"MM"  , PARTYPE_UINT }, {"SW"  , PARTYPE_NONE },
-  {"AX"  , PARTYPE_UINT }, {"AY"  , PARTYPE_UINT }, {"DX"  , PARTYPE_UINT }, {"DY"  , PARTYPE_UINT },
-  {"MS"  , PARTYPE_UINT }, {"AC"  , PARTYPE_UINT }, {"RO"  , PARTYPE_UINT }, {"SB"  , PARTYPE_UINT },
-  /***** audio feedback *****/
-  {"AT"  , PARTYPE_STRING}, {"AP"  , PARTYPE_STRING}, {"AR" , PARTYPE_STRING}, {"AL"  , PARTYPE_NONE},
-  {"AV"  , PARTYPE_UINT },  {"AB"  , PARTYPE_UINT }, {"AS"  , PARTYPE_UINT },
-  /***** timing *****/
-  {"AD"  , PARTYPE_UINT }, {"LP"  , PARTYPE_UINT }, {"MP"  , PARTYPE_UINT },  {"TO"  , PARTYPE_UINT },
-  /***** learn mode *****/
-  {"LM"  , PARTYPE_UINT },
-  #ifdef FLIPMOUSE
-    /***** BT-Housekeeping / FM-Only *****/
-    {"BC"  , PARTYPE_STRING}, {"BR"  , PARTYPE_UINT }, {"UG", PARTYPE_NONE },
-  #endif
+  #define COMMAND_ENTRY(name, type) {#name, PARTYPE_##type},
+  AT_COMMANDS(COMMAND_ENTRY)
+  AT_COMMANDS_BT_ADDON(COMMAND_ENTRY)
+  #undef COMMAND_ENTRY
 };
 
 /**
-   error messages for handling EEPROM problems
+   answers to commands which change the storage
 */
-const char ERRORMESSAGE_NOT_FOUND[] = "E: not found";
-const char ERRORMESSAGE_EEPROM_FULL[] = "E: eeprom full";
+static void answer(enum StorageResult result)
+{
+  switch (result) {
+    case STORAGE_OK: Serial.println("OK"); break;
+    case STORAGE_ERR_NOT_FOUND: Serial.println("E: not found"); break;
+    case STORAGE_ERR_EXISTS: Serial.println("E: name already exists"); break;
+    case STORAGE_ERR_NAME: Serial.println("E: invalid name"); break;
+    case STORAGE_ERR_FULL: Serial.println("E: storage full"); break;
+  }
+}
 
+/**
+   loads a slot and applies its settings, returns false if it does not exist
+*/
+static bool activateSlot(int nr, bool playTone)
+{
+  release_all();
+  pauseDisplayUpdates(true);
+  bool found = (nr >= 0) && loadSlot(nr, playTone);
+  setKeyboardLayout(slotSettings.kbdLayout);
+  pauseDisplayUpdates(false);
+  displayUpdate();
+  return found;
+}
+
+static int nextSlot()
+{
+  return (currentState.actSlot + 1 < slotCount()) ? currentState.actSlot + 1 : 0;
+}
 
 /**
    @name performCommand (called from parser.cpp)
@@ -269,26 +254,11 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
 
     case CMD_SA:
       release_all();
-      if (keystring) {
-        if ((strlen(keystring) > 0) && (strlen(keystring) < MAX_NAME_LEN-1)) {
-          strcpy (slotSettings.slotName, keystring);  // store current slot name
-          if (saveToEEPROM(keystring)) Serial.println("OK");
-          else Serial.println(ERRORMESSAGE_EEPROM_FULL);
-        }
-        makeTone(TONE_INDICATE_PUFF, 0);
-        
-      }
+      answer(saveSlot(keystring));
+      makeTone(TONE_INDICATE_PUFF, 0);
       break;
     case CMD_LO:
-      if (keystring) {
-        release_all();
-        pauseDisplayUpdates(true);
-        if (readFromEEPROM(keystring)) Serial.println("OK");
-        else Serial.println(ERRORMESSAGE_NOT_FOUND);
-        setKeyboardLayout(slotSettings.kbdLayout);
-        pauseDisplayUpdates(false);
-        displayUpdate();
-      }
+      answer(activateSlot(*keystring ? findSlot(keystring) : nextSlot(), true) ? STORAGE_OK : STORAGE_ERR_NOT_FOUND);
       break;
     case CMD_LA:
       release_all();
@@ -300,33 +270,44 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       Serial.println("OK");  // send AT command acknowledge
       break;
     case CMD_NE:
-#ifdef DEBUG_OUTPUT_FULL
-      DEBUG_OUT.print("load next slot");
-#endif
-      release_all();
-      pauseDisplayUpdates(true);
-      if (!readFromEEPROM("")) Serial.println(ERRORMESSAGE_NOT_FOUND);
-      setKeyboardLayout(slotSettings.kbdLayout);
-      pauseDisplayUpdates(false);
-      displayUpdate();
+      if (!activateSlot(nextSlot(), true)) answer(STORAGE_ERR_NOT_FOUND);
       audioPlayback(0);
       break;
     case CMD_DE:
-#ifdef DEBUG_OUTPUT_FULL
-      DEBUG_OUT.println("delete slots");
-#endif
       release_all();
-      if (deleteSlot(keystring))  Serial.println("OK");    // send AT command acknowledge      
-      else Serial.println(ERRORMESSAGE_NOT_FOUND);
+      if (*keystring) {
+        bool wasActive = findSlot(keystring) == currentState.actSlot;
+        enum StorageResult result = deleteSlot(keystring);
+        if (wasActive) activateSlot(currentState.actSlot, false);
+        answer(result);
+      } else {
+        deleteAllSlots();
+        answer(STORAGE_OK);
+      }
+      break;
+    case CMD_MV:
+      {
+        int from, to;
+        if (sscanf(keystring, "%d %d", &from, &to) == 2) answer(moveSlot(from, to));
+        else answer(STORAGE_ERR_NOT_FOUND);
+      }
+      break;
+    case CMD_RN:
+      {
+        char *name;
+        int nr = strtol(keystring, &name, 10);
+        if ((name == keystring) || (*name != ' ')) answer(STORAGE_ERR_NOT_FOUND);
+        else answer(renameSlot(nr, name + 1));
+        displayUpdate();
+      }
       break;
     case CMD_RS:
-      deleteSlot(""); // delete all slots
-      memcpy(&slotSettings,&defaultSlotSettings,sizeof(struct SlotSettings)); //load default values from flash
+      deleteAllSlots();
+      slotSettings = defaultSlotSettings;
       loadDefaultTriggers();
-      saveToEEPROM(slotSettings.slotName); //save default slot to default name
-      readFromEEPROM(""); //load this slot
-      setKeyboardLayout(slotSettings.kbdLayout);
-      Serial.println("OK");    // send AT command acknowledge
+      saveSlot(defaultSlotSettings.slotName);
+      activateSlot(0, true);
+      answer(STORAGE_OK);
       break;
     case CMD_RE:
       watchdog_reboot(0, 0, 10);
@@ -475,6 +456,7 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       if (keystring) {
         if ((strlen(keystring) > 0) && (strlen(keystring) < MAX_NAME_LEN-1))
           record_IR_command(keystring);
+        else answer(STORAGE_ERR_NAME);
       }
       break;
     case CMD_IP:
@@ -505,8 +487,7 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       break;
     case CMD_IC:
       if (keystring) {
-        if (delete_IR_command(keystring)) Serial.println("OK");  // send AT command acknowledge
-        else Serial.println(ERRORMESSAGE_NOT_FOUND);
+        answer(delete_IR_command(keystring) ? STORAGE_OK : STORAGE_ERR_NOT_FOUND);
       }
       break;
     case CMD_IT:
@@ -574,8 +555,6 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
           Serial_AUX.write(keystring);
           Serial_AUX.write('\n'); //terminate command
           
-          //byte bf[]= {0xfd,0,3,0,5,0,0,0,0};
-          //Serial_AUX.write(bf, 9); //terminate command
 
           digitalWrite (6,!digitalRead (6));
         }

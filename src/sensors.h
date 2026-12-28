@@ -27,7 +27,6 @@
 /**** general sensor related settings */
 #define SENSOR_WATCHDOG_TIMEOUT    3000   // watchdog reset time (no NAU sensor data for x millsec. resets device)
 #define PRESSURE_MAX_SAMPLINGRATE   100   // maximum sampling frequency of pressure sensors
-#define FORCE_MAX_SAMPLINGRATE      100   // maximum sampling frequency of force sensors
 #define BUTTONS_MAX_SAMPLINGRATE    100   // maximum sampling frequency of button sensors
 
 
@@ -64,8 +63,6 @@ struct CurrentSensorDataCore1 {
   mutex_t sensorDataMutex; // for synchronization of data access between cores
 };
 
-//extern pressureSensor_type_t pressureSensorType;
-//extern forceSensor_type_t forceSensorType;
 
 extern struct CurrentSensorDataCore1 currentSensorDataCore1;
 
