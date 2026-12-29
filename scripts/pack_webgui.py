@@ -12,10 +12,14 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
+import time
 
 START_PAGE = "index.html"
 HEADER_NAME = "webgui_files.h"
+VERSION_PLACEHOLDER = "C.GUI_VERSION = 'development';"      # in js_new/constantsGeneric.js
+TEXT_FILES = (".html", ".js", ".css", ".svg")
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
     ".svg": "image/svg+xml", ".ico": "image/x-icon", ".png": "image/png"
@@ -56,6 +60,8 @@ def collect_files():
             raise ValueError(f"web GUI: unknown file type of {path}")
         with open(os.path.join(WEBGUI, path), "rb") as f:
             files[path] = f.read()
+        if path.endswith(TEXT_FILES):     # must not depend on the settings of git
+            files[path] = files[path].replace(b"\r\n", b"\n")
         if path.endswith((".html", ".js", ".css")):
             todo += find_references(path, files[path].decode("utf-8-sig"))
     return files
@@ -162,9 +168,48 @@ def create_page(files):
     return page.replace("</body>", f'<script type="module">\n{code}</script>\n</body>').encode()
 
 
-def pack(out_dir):
+def git(*arguments):
+    """@return output of a git command for the FabiWare repository, None if not available (e.g. source code from a zip file)"""
+    try:
+        return subprocess.run(["git", *arguments], cwd=PROJECT, check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def get_date():
+    """@return date of the last change of the web GUI, today if there are changes which are not committed yet"""
+    changes = git("status", "--porcelain", "--", "webgui")
+    if changes is None:
+        return ""
+    return (time.strftime("%Y-%m-%d") if changes else git("log", "-1", "--format=%cs", "--", "webgui")) or ""
+
+
+def set_version(text, version):
+    if text.count(VERSION_PLACEHOLDER) != 1:
+        raise ValueError(f"web GUI: {VERSION_PLACEHOLDER} not found")
+    return text.replace(VERSION_PLACEHOLDER, f"C.GUI_VERSION = '{version}';")
+
+
+def get_version(text):
+    """@return (date, code) of a copy of the web GUI, code is "" if it has no version"""
+    match = re.search(r"C\.GUI_VERSION = '(?:([\d-]+) )?([0-9a-f]{8})';", text)
+    return (match.group(1) or "", match.group(2)) if match else ("", "")
+
+
+def create_versioned_page():
+    """@return web GUI as one html file, its version: date and a code which only depends on the content, so that all copies can be compared"""
     page = create_page(collect_files())
-    data = gzip.compress(page, 9, mtime=0)
+    version = f"{get_date()} {hashlib.sha256(page).hexdigest()[:8]}".strip()
+    return set_version(page.decode(), version).encode(), version
+
+
+def compress(page):
+    return gzip.compress(page, 9, mtime=0)
+
+
+def pack(out_dir):
+    page, version = create_versioned_page()
+    data = compress(page)
     text = "\n".join([
         "// created by scripts/pack_webgui.py, do not edit", "", f'#define WEBGUI_VERSION "{hashlib.sha256(page).hexdigest()[:10]}"', "",
         f"static const uint8_t webPage[] = {{{','.join(map(str, data))}}};    // gzip", ""])
@@ -177,7 +222,7 @@ def pack(out_dir):
                 return     # not written again, so that it is not compiled again
     with open(header, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    print(f"web GUI: {len(page) // 1024} KB, compressed {len(data) // 1024} KB")
+    print(f"web GUI: version {version}, {len(page) // 1024} KB, compressed {len(data) // 1024} KB")
 
 
 try:
@@ -187,9 +232,10 @@ try:
 except NameError:
     env = None
     PROJECT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-    OUT_DIR = sys.argv[1]
+    OUT_DIR = sys.argv[1] if __name__ == "__main__" else None     # otherwise used by scripts/webgui_copies.py
 
 WEBGUI = os.path.join(PROJECT, "webgui")
-pack(OUT_DIR)
+if OUT_DIR:
+    pack(OUT_DIR)
 if env:
     env.Append(CPPPATH=[OUT_DIR])

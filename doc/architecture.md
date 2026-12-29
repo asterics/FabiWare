@@ -85,8 +85,8 @@ Files with API keys are never packed. The script stops with an error message if 
 The device answers all names with its own address and redirects all of these requests to the web GUI, therefore the system opens it.
 
 **FLipMouse:** the web server and the packed web GUI are part of the ESP32 firmware
-([esp32_mouse_keyboard](https://github.com/asterics/esp32_mouse_keyboard), v0.5.0 or higher). After changing the web GUI, run `python3 update_webgui.py
-<FabiWare folder>` there. The ESP32 sends every command of the web GUI as a line `WEB:<command>`, answers and reports are sent back as `$WT <line>`.
+([esp32_mouse_keyboard](https://github.com/asterics/esp32_mouse_keyboard), v0.5.0 or higher). How to update it: see
+"Changing and publishing the web GUI" below. The ESP32 sends every command of the web GUI as a line `WEB:<command>`, answers and reports are sent back as `$WT <line>`.
 
 Two addresses are used, see `accesspoint.h`: Android only accepts a public address for the names, but browsers warn about unencrypted pages with
 public addresses, therefore the web GUI has a private one. The redirection leads to `/start`, a very small page which forwards to the web GUI:
@@ -170,6 +170,37 @@ Start the local web server with `python3 scripts/serve_webgui.py` and open one o
 
 The panel "Simulated device" contains all inputs, so everything including the learn function can be tried out.
 
+### Changing and publishing the web GUI
+
+The folder `webgui` of this repository is the source. The same page also exists in other places, these copies must never be edited directly:
+
+| Copy | Updated by |
+|---|---|
+| FABI, via Wi-Fi | every build of the firmware (`scripts/pack_webgui.py`) |
+| FLipMouse, via Wi-Fi: `main/webgui.html.gz` in [esp32_mouse_keyboard](https://github.com/asterics/esp32_mouse_keyboard) | `python3 scripts/webgui_copies.py update esp32`, then build the ESP32 firmware |
+| public website: [Addon-Bluetooth-WebGUI](https://github.com/asterics/Addon-Bluetooth-WebGUI), branch `main` | `python3 scripts/webgui_copies.py update website`, then commit and push |
+
+`python3 scripts/webgui_copies.py` shows which copies are up to date. It only changes files on the own computer and only after `update`; it
+doesn't commit, push or delete anything, and never copies `secrets.txt`. The other repositories are searched next to this one.
+
+**Version:** the general tab shows a date and a code, e.g. `2026-12-29 1a2b3c4d`. The code only depends on the content of the page, so
+identical copies have the same one. It is inserted into the copies, the source itself is shown as "development version".
+
+**For every change:** try it out with the local web server (see above), run `sh test/run.sh`, commit. The copies don't have to be updated each
+time: the page asks the device for its features (`AT ID`), so different versions work together. New functions must therefore depend on a feature
+(`ATDevice.hasFeature()`), and must not be shown if the device does not support them.
+
+**For a release**, in this order:
+
+1. Commit the web GUI, so that the version contains the right date.
+2. FabiWare: build and test, publish the `.uf2` files as release on GitHub.
+3. ESP32: update the copy, build and test, commit, publish the `.bin` file as release.
+4. Website: update the copy, commit, push the branch `main`. It has to be the last step: the page requires at least the firmware version
+   `C.UNIFIED_GUI_MIN_FIRMWARE_VERSION` and offers the latest release of FabiWare for updating, which must already exist. Browsers can show
+   the former page when it is opened for the first time afterwards, because it is cached (`serviceWorker.js`).
+
+The web GUI does not update the firmware of the ESP32, users have to do this separately.
+
 ## Tests
 
 `sh test/run.sh` runs all tests on a PC in less than a minute (needs `g++` and, for the tests of the GUI, `node`):
@@ -185,6 +216,7 @@ The panel "Simulated device" contains all inputs, so everything including the le
 * `test/webgui/actions.test.mjs`: recording of actions with keyboard, mouse and gamepad; the firmware has to know all key names of the GUI
 * `test/webgui/tones.test.mjs`: tones of the buzzer for sequences and long presses (the simulator reports them after `!tones`)
 * `test/webgui/wifi.test.mjs`: Wi-Fi access, web server and WebSocket of the simulated firmware, using real network connections on the PC
+* `test/webgui/copies.test.mjs`: version of the web GUI, comparing and updating its copies
 * `test/conditions.txt`: notation of triggers, used for testing both firmware and GUI. Add new notations here first.
 
 These tests do not cover the hardware drivers, USB/Bluetooth output and real signal levels.

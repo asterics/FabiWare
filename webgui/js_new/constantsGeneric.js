@@ -12,6 +12,7 @@ window.C = window.C || {};
 
 C.CURRENT_DEVICE = C.CURRENT_DEVICE || null;   // is set in index.html based on the hostname and in ATDevice.js based on the device type
 
+C.GUI_VERSION = 'development'; // replaced by date and short code in all copies of this page, see scripts/pack_webgui.py
 C.UNIFIED_GUI_MIN_FIRMWARE_VERSION = '4.0.0'; // devices with older versions need a firmware update to be used with this GUI
 C.LEGACY_GUI_MAX_FIRMWARE_VERSION = '3.7.0'; // devices with a version below have their own (legacy) GUI
 C.MAX_NUMBER_PROFILES = 10;
