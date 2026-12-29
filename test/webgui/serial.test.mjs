@@ -100,6 +100,24 @@ test('WebGUI communicates with firmware', {skip: !process.env.SIMULATOR && 'no s
         await ATDevice.refreshConfig();
         assert.deepStrictEqual(ATDevice.getProfiles(), ['Größe 2', '1st']);
 
+        // paired Bluetooth devices
+        assert.ok(ATDevice.hasFeature('bt-pairings'));
+        assert.deepStrictEqual(await ATDevice.getBluetoothDevices(), {devices: [], max: 16, pairing: false, oldKey: ''});
+        assert.strictEqual(await ATDevice.setBluetoothPairingMode(true), '');
+        assert.strictEqual((await ATDevice.getBluetoothDevices()).pairing, true);
+        simulator.stdin.write('!bt name Büro-PC\n!bt pair 0-A1B2C3D4E5F6\n');
+        await wait(3500);
+        let device = {address: '0-A1B2C3D4E5F6', name: 'Büro-PC', rule: 'allow', connected: true, stored: true};
+        assert.deepStrictEqual((await ATDevice.getBluetoothDevices()).devices, [device]);
+        assert.strictEqual(await ATDevice.setBluetoothDeviceRule(device.address, 'prefer'), '');
+        assert.deepStrictEqual((await ATDevice.getBluetoothDevices()).devices, [{...device, rule: 'prefer'}]);
+        assert.strictEqual(await ATDevice.setBluetoothDeviceRule(device.address, 'block'), '');
+        assert.strictEqual((await ATDevice.getBluetoothDevices()).pairing, false);
+        assert.deepStrictEqual((await ATDevice.getBluetoothDevices()).devices, [{...device, rule: 'block', connected: false}]);
+        assert.strictEqual(await ATDevice.removeBluetoothDevice(device.address), '');
+        assert.notStrictEqual(await ATDevice.removeBluetoothDevice(device.address), '');
+        assert.deepStrictEqual((await ATDevice.getBluetoothDevices()).devices, []);
+
         // names and limits
         let special = 'Größe: 1.5 (TV) & more! 2*3+4-5 $& "x"';
         let long = 'ä'.repeat(40);

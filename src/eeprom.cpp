@@ -62,8 +62,7 @@ static bool storageFull()
   return LittleFS.info(info) && (info.totalBytes - info.usedBytes < STORAGE_RESERVE);
 }
 
-/** The former content is replaced when the new one is complete, so that nothing is lost if the power fails */
-static bool writeFile(const char *path, void (*printContent)(Stream *))
+bool writeFile(const char *path, void (*printContent)(Stream *))
 {
   File f = LittleFS.open(TEMP_FILE, "w");
   if (!f) return false;

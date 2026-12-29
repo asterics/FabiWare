@@ -22,6 +22,8 @@
   /001/globals           settings which are valid for all profiles (AT commands)
   /sounds/profile0 ...   voice messages of the profiles (wav), see tone.h
   /lastprofile           number of the profile which was active before sleep mode
+  /pairings              names and rules (preferred, blocked) of the paired Bluetooth devices, see pairings.h
+  /btkeys                copy of the keys of the paired Bluetooth devices, restored after a firmware update, see pairings.h
   /ir/00, /ir/01 ...     infrared commands: struct irCommandHeader and the times between the edges (16 bit each)
   /revision.bin          firmware version which has created the file system
 */
@@ -37,6 +39,8 @@
 #define MAX_PROFILENAME_LEN  40           // characters (UTF-8, up to 4 bytes each)
 #define PROFILENAME_BUFFER   (MAX_PROFILENAME_LEN * 4 + 1)
 #define MAX_IRCOMMANDS    20
+#define PAIRINGS_FILE    "/pairings"
+#define BLUETOOTH_KEYS_FILE "/btkeys"
 
 /** data for one IR command */
 struct irCommandHeader {
@@ -48,6 +52,10 @@ enum StorageResult { STORAGE_OK, STORAGE_ERR_NOT_FOUND, STORAGE_ERR_EXISTS, STOR
 
 /** Prepares the file system. Saves the current settings as first profile if there is none. */
 void initStorage();
+
+/** Writes a text file. The former content is replaced when the new one is complete, so that nothing is lost if the power fails.
+    Needs SensorAccess, see sensors.h */
+bool writeFile(const char *path, void (*printContent)(Stream *));
 
 /** Number of stored profiles */
 uint8_t profileCount();

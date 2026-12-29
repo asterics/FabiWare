@@ -10,7 +10,7 @@ JOBS=$(nproc 2>/dev/null || echo 2)
 { sed -n '/^const struct ProfileSettings defaultProfileSettings/,/^};/p' src/main.cpp; sed -n '/^struct GlobalSettings globalSettings/,/^};/p' src/main.cpp; } > "$OUT/defaults.inc"
 
 # simulator: firmware logic with replaced hardware drivers; files are compiled in parallel
-SOURCES="test/host/simulator.cpp src/commands.cpp src/parser.cpp src/reporting.cpp src/eeprom.cpp src/actions.cpp src/modes.cpp src/tone.cpp src/input/inputs.cpp src/input/triggers.cpp src/input/sources.cpp"
+SOURCES="test/host/simulator.cpp src/commands.cpp src/parser.cpp src/reporting.cpp src/eeprom.cpp src/actions.cpp src/modes.cpp src/tone.cpp src/pairings.cpp src/input/inputs.cpp src/input/triggers.cpp src/input/sources.cpp"
 echo "$SOURCES" | tr ' ' '\n' | xargs -P "$JOBS" -I{} sh -c \
   'g++ $1 -Wno-unused-parameter -Wno-sign-compare -DFABI -Itest/host/stubs -I"$2" -c -o "$2/$(basename "$3" .cpp).o" "$3"' sh "$FLAGS" "$OUT" {}
 g++ $FLAGS -o "$OUT/simulator" "$OUT"/*.o

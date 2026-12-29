@@ -11,6 +11,12 @@
     !tones           report the tones of the buzzer
     !wait 500        time passes (in milliseconds)
     !reboot          restart, stored profiles are kept
+    !flash           firmware update: restart, the Bluetooth library has lost its keys, the file system is kept
+    !bt pair 0-A1B2C3D4E5F6     a Bluetooth host connects and pairs (only if no other one is connected)
+    !bt pairtemp 0-A1B2C3...    the same, but the pairing is not stored (no "bonding")
+    !bt connect 0-A1B2C3D4E5F6  a Bluetooth host connects with the key of its former pairing, even if it was removed from the device
+    !bt disconnect              the connected host ends the connection
+    !bt name <name>             name which is sent by the connected hosts if the device asks for it
     !file /p/f a|b   writes a file with the lines a and b to the file system of the device
     # comment
   Program argument "nosensors" simulates a device without sensors
@@ -26,7 +32,9 @@
 #include "../../src/actions.h"
 #include "../../src/input/sources.h"
 #include "../../src/input/triggers.h"
+#include "../../src/pairings.h"
 #include <LittleFS.h>
+#include <functional>
 
 uint32_t simulatedTime = 0;
 int simulatedPins[64];
@@ -115,12 +123,98 @@ void pwm_set_enabled(uint32_t, bool on) {   // frequency, start time and duratio
   toneStart = simulatedTime;
 }
 
+// --- Bluetooth hosts, reported as "BT ..." ---
+static std::vector<HostAddress> pairings;     // kept after a restart, but not after flashing the firmware
+static bool rootKeyCreated = false;           // like pairings
+static HostConnection host;
+static std::string hostName;
+static bool sameHost(const HostAddress &a, const HostAddress &b) { return a.type == b.type && !memcmp(a.bytes, b.bytes, 6); }
+static void printHost(const char *text) {
+  const uint8_t *b = host.address.bytes;
+  printf("BT %s %d-%02X%02X%02X%02X%02X%02X at %u\r\n", text, host.address.type, b[0], b[1], b[2], b[3], b[4], b[5], simulatedTime);
+}
+void btInitPairings() {}
+uint8_t btGetPairings(HostAddress *list, uint8_t maximum) {
+  uint8_t n = 0;
+  for (auto &p : pairings) if (n < maximum) list[n++] = p;
+  return n;
+}
+void btRemovePairing(const HostAddress *a) {
+  if (!sensorAccessMutex.count) { fprintf(stderr, "pairing is removed without SensorAccess\n"); abort(); }
+  for (size_t i = 0; i < pairings.size(); i++) if (sameHost(pairings[i], *a)) pairings.erase(pairings.begin() + i--);
+}
+void btGetConnection(HostConnection *c) { *c = host; }
+void btDisconnect() { printHost("refused"); host.state = BT_DISCONNECTED; }
+uint8_t btGetItem(uint8_t item, uint8_t *data) {
+  if (item == BT_ITEM_ROOT_KEY && rootKeyCreated) { memset(data, 0x55, 16); return 16; }
+  if (item < BT_ITEM_PAIRINGS || item - BT_ITEM_PAIRINGS >= (int)pairings.size()) return 0;
+  const HostAddress &a = pairings[item - BT_ITEM_PAIRINGS];
+  data[0] = a.type; memcpy(data + 1, a.bytes, 6);
+  return 7;
+}
+void btRestoreItem(uint8_t item, const uint8_t *data, uint8_t length) {
+  if (!sensorAccessMutex.count) { fprintf(stderr, "keys are restored without SensorAccess\n"); abort(); }
+  if (item == BT_ITEM_ROOT_KEY) { rootKeyCreated = true; return; }
+  if (length != 7) abort();
+  HostAddress a;
+  a.type = data[0]; memcpy(a.bytes, data + 1, 6);
+  pairings.push_back(a);
+}
+void btItemsRestored() {}
+void btReadHostName() { snprintf(host.name, sizeof(host.name), "%s", hostName.c_str()); }
+
+static void bluetoothCommand(char *text) {
+  HostAddress a;
+  unsigned type, b[6];
+  if (!strcmp(text, "disconnect")) { host.state = BT_DISCONNECTED; return; }
+  if (!strncmp(text, "name ", 5)) { hostName = text + 5; return; }
+  bool pair = !strncmp(text, "pair", 4), store = !strncmp(text, "pair ", 5);
+  if (host.state != BT_DISCONNECTED || sscanf(strchr(text, ' '), "%u-%2x%2x%2x%2x%2x%2x", &type, b, b + 1, b + 2, b + 3, b + 4, b + 5) != 7) return;
+  a.type = type;
+  for (int i = 0; i < 6; i++) a.bytes[i] = b[i];
+  bool known = false;
+  for (auto &p : pairings) if (sameHost(p, a)) known = true;
+  uint16_t number = host.number + 1;
+  host = HostConnection{};
+  host.state = BT_CONNECTING;
+  host.number = number;
+  host.address = a;
+  // same order as the events of the Bluetooth library
+  std::vector<std::function<void()>> steps = {
+    [&] { host.state = known ? BT_PAIRED_HOST : BT_UNKNOWN_HOST; },
+    [&] { if (pair) host.pairingStarted = true; else host.keyRequested = true; },
+    [&] { if (!pair && !known) host.state = BT_DISCONNECTED; },   // the key is not accepted
+    [&] {
+      if (!pair) return;
+      host.pairingComplete = true;
+      if (!store) return;
+      if (!known) {
+        if (pairings.size() >= MAX_PAIRINGS) pairings.erase(pairings.begin());   // like the Bluetooth library
+        pairings.push_back(a);
+      }
+      host.state = BT_PAIRED_HOST;
+      host.pairingStored = true;
+    }
+  };
+  updatePairings(simulatedTime);
+  for (auto &step : steps) {
+    if (host.state == BT_DISCONNECTED) return;
+    step();
+    updatePairings(simulatedTime);
+  }
+  if (host.state != BT_DISCONNECTED) printHost("connected");
+}
+
 // --- main loop, see src/main.cpp ---
 static void boot() {
   profileSettings = defaultProfileSettings;
   loadDefaultTriggers();
   initStorage();
   if (!loadLastActiveProfile()) loadProfile(0, false);
+  host.state = BT_DISCONNECTED;
+  restorePairings();
+  rootKeyCreated = true;
+  initPairings();
 }
 
 static int deadzone(int v, int dz) { return v > dz ? v - dz : (v < -dz ? v + dz : 0); }
@@ -143,6 +237,7 @@ static void loop() {
     handleUserInteraction();
     reportValues();
     updateTones();
+    updatePairings(simulatedTime);
   }
   simulatedTime++;
 }
@@ -182,6 +277,8 @@ int main(int argc, char **argv) {
     else if (!strncmp(line, "!wait ", 6)) run(atoi(line + 6));
     else if (!strcmp(line, "!ready")) currentSensorDataCore1.initDone = true;
     else if (!strcmp(line, "!reboot")) boot();
+    else if (!strcmp(line, "!flash")) { pairings.clear(); rootKeyCreated = false; boot(); }
+    else if (!strncmp(line, "!bt ", 4)) bluetoothCommand(line + 4);
     else if (!strcmp(line, "!tones")) showTones = true;
     else if (!strncmp(line, "!file ", 6)) {
       char *text = strchr(line + 6, ' ');

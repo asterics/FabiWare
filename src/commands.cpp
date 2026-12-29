@@ -27,6 +27,7 @@
 #include "reporting.h"
 #include "sensors.h"
 #include "actions.h"
+#include "pairings.h"
 #include <hardware/watchdog.h>
 
 /**
@@ -38,6 +39,7 @@ const struct atCommandType atCommands[] PROGMEM = {
   #define COMMAND_ENTRY(name, type) {#name, PARTYPE_##type},
   AT_COMMANDS(COMMAND_ENTRY)
   AT_COMMANDS_BT_ADDON(COMMAND_ENTRY)
+  AT_COMMANDS_PAIRINGS(COMMAND_ENTRY)
   #undef COMMAND_ENTRY
 };
 
@@ -553,6 +555,12 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
 #endif
       if ((par1 >= 0) && (par1 <= (GUIDE_TONES_SEQUENCE | GUIDE_TONES_LONGPRESS))) globalSettings.guideTones = par1;
       break;
+
+    #ifndef FLIPMOUSE
+      case CMD_BP:
+        pairingCommand(keystring);
+        break;
+    #endif
 
     #ifdef FLIPMOUSE
       case CMD_BC:

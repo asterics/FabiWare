@@ -122,6 +122,18 @@
           AT RS           resets FABI settings and restores default configuration (deletes EEPROM and restores the default profile)
           AT RE           perform a reboot (SW-reset)
 
+    Paired Bluetooth devices (not supported by FlipMouse), <address> as printed by AT BP list:
+
+          AT BP list               prints all paired devices (JSON)
+          AT BP pair               pairing mode: disconnects the current device and refuses all known devices, until a new one was paired (max. 2 minutes)
+          AT BP pair stop          ends the pairing mode
+          AT BP remove <address>   removes a pairing
+          AT BP log                prints the last Bluetooth events (time in ms, event, value), for troubleshooting
+          AT BP prefer <address>   preferred device: after the start and after the end of a connection, other devices have to wait 10 seconds
+                                   (only one device can be preferred; if another one is currently connected, it is disconnected)
+          AT BP block <address>    a blocked device can't connect any more
+          AT BP allow <address>    normal device: neither preferred nor blocked
+
     Bluetooth Add-On specific commands (only supported by FlipMouse):
      
           AT BC <string>  sends parameter to external UART (mostly ESP32 Bluetooth Addon)
@@ -257,14 +269,18 @@
 #define AT_COMMANDS_BT_ADDON(X) \
   /* BT-Housekeeping / FM-Only */        \
   X(BC, STRING) X(BR, UINT) X(UG, NONE)
+#define AT_COMMANDS_PAIRINGS(X)
 #else
 #define AT_COMMANDS_BT_ADDON(X)
+#define AT_COMMANDS_PAIRINGS(X) \
+  X(BP, STRING)
 #endif
 
 enum atCommands {
   #define COMMAND_ID(name, type) CMD_##name,
   AT_COMMANDS(COMMAND_ID)
   AT_COMMANDS_BT_ADDON(COMMAND_ID)
+  AT_COMMANDS_PAIRINGS(COMMAND_ID)
   #undef COMMAND_ID
   NUM_COMMANDS
 };

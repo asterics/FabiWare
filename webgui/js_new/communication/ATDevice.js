@@ -744,6 +744,42 @@ ATDevice.checkProfileName = function (name, currentName) {
     return '';
 }
 
+/**
+ * Paired computers, phones etc. Only for devices with the feature "bt-pairings".
+ * These settings do not belong to a profile, therefore they are also changed immediately in profile test mode.
+ * @param onlyIfNotBusy if true, nothing is requested while other commands are waiting
+ * @return {Promise<Object>} {devices: [{address, name, rule: 'allow' | 'prefer' | 'block', connected, stored: false if it is only known until it disconnects}],
+ *         max, pairing: true if the pairing mode is active, oldKey: address of a device which could not connect because of an old key}, or null if there is no valid answer
+ */
+ATDevice.getBluetoothDevices = async function (onlyIfNotBusy) {
+    let answer = await ATDevice.sendAtCmdWithResultForce(C.AT_CMD_PAIRINGS, 'list', {onlyIfNotBusy: onlyIfNotBusy, dontLog: true}).catch(() => '');
+    let json = (answer || '').split('\n').filter(line => line.trim().startsWith('{"devices"'))[0];
+    try {
+        return json ? JSON.parse(json) : null;
+    } catch (e) {
+        log.warn('invalid list of Bluetooth devices', json);
+        return null;
+    }
+}
+
+/** @return {Promise<string>} error message, empty if successful */
+ATDevice.setBluetoothDeviceRule = async function (address, rule) {
+    return getErrorText(await ATDevice.sendAtCmdWithResultForce(C.AT_CMD_PAIRINGS, `${rule} ${address}`));
+}
+
+/**
+ * In pairing mode all known devices are refused, so that a new one can be paired. It ends automatically.
+ * @return {Promise<string>} error message, empty if successful
+ */
+ATDevice.setBluetoothPairingMode = async function (active) {
+    return getErrorText(await ATDevice.sendAtCmdWithResultForce(C.AT_CMD_PAIRINGS, active ? 'pair' : 'pair stop'));
+}
+
+/** @return {Promise<string>} error message, empty if successful */
+ATDevice.removeBluetoothDevice = async function (address) {
+    return getErrorText(await ATDevice.sendAtCmdWithResultForce(C.AT_CMD_PAIRINGS, `remove ${address}`));
+}
+
 /** @return {string} error message for the user if the device refused a command, otherwise an empty string */
 function getErrorText(answer) {
     answer = (answer || '').trim();

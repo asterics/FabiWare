@@ -62,6 +62,7 @@
 #include "keys.h"
 #include "actions.h"
 #include "input/sources.h"
+#include "pairings.h"
 #include <hardware/watchdog.h>
 
 
@@ -186,11 +187,13 @@ void setup() {
     loadProfile(0, false);
 
   #ifndef FLIPMOUSE
+    restorePairings();        // necessary after a firmware update
     MouseBLE.begin(moduleName);
     KeyboardBLE.begin("");
     #ifdef FABI_BLEJOYSTICK_ENABLED
       JoystickBLE.begin("");
     #endif
+    initPairings();
   #endif
 
   // NOTE: changed for RP2040!  TBD: why does setBTName damage the console UART TX ??
@@ -260,6 +263,9 @@ void loop() {
     reportValues();   // send live data to serial
     updateLeds();     // mode indication via front facing neopixel LEDs
     updateTones();    // mode indication via audio signals (buzzer)
+    #ifndef FLIPMOUSE
+      updatePairings(millis());   // preferred and blocked Bluetooth devices
+    #endif
   NB_DELAY_END //lastInteraction
 
   #ifdef RP2350  // low power / battery support only available for RP2350

@@ -3,7 +3,7 @@
 All commands are text lines sent to the serial interface (115200 baud), ending with CR and/or LF. The complete list of
 commands is documented in [src/commands.h](../src/commands.h). The device only sends data if the DTR signal is active; a program that
 opens the port should set it explicitly, because not every operating system or browser does so. This document describes the parts that changed with firmware version 4:
-[triggers](#triggers-at-tr), [profiles](#profiles), [device description](#device-description-at-id), [live reports](#live-reports-at-sr--at-er)
+[triggers](#triggers-at-tr), [profiles](#profiles), [paired Bluetooth devices](#paired-bluetooth-devices-at-bp), [device description](#device-description-at-id), [live reports](#live-reports-at-sr--at-er)
 and [learn mode](#learn-mode-at-lm).
 
 ## Triggers: AT TR
@@ -154,6 +154,51 @@ active when profiles are moved or renamed, and voice messages are moved together
 
 A profile that was stored by a former version contains `AT BM` commands until it is saved again.
 
+## Paired Bluetooth devices: AT BP
+
+Only for devices with the feature `bt-pairings` (FABI; the FLipMouse uses a separate Bluetooth module with its own commands, see `AT BC`).
+
+| Command | Meaning |
+|---|---|
+| `AT BP list` | prints all paired computers, phones etc. |
+| `AT BP pair` | pairing mode: disconnects the current device and refuses all known devices until a new one was paired, but not longer than 2 minutes |
+| `AT BP pair stop` | ends the pairing mode |
+| `AT BP log` | prints the last Bluetooth events for troubleshooting (time in milliseconds, event, value), followed by `OK` |
+| `AT BP remove <address>` | removes a pairing. The pairing also has to be removed on the other side before pairing again |
+| `AT BP prefer <address>` | makes this device the preferred one, there can only be one |
+| `AT BP block <address>` | the device can't connect any more, not even after pairing again |
+| `AT BP allow <address>` | normal device, neither preferred nor blocked |
+
+The answer of `AT BP list` is one line containing a JSON object, all other commands answer `OK` or `E: <reason>`:
+
+```json
+{"devices":[{"address":"0-A1B2C3D4E5F6", "name":"Office PC", "rule":"allow", "connected":true, "stored":true}], "max":16, "pairing":false, "oldKey":""}
+```
+
+`rule` is `allow`, `prefer` or `block`. The address consists of its type (0 = public, 1 = random) and 12 hex digits; it does not change, even if
+the device uses random addresses. The name is empty until it was received for the first time (about 3 seconds after connecting).
+If `max` is exceeded, the oldest pairing is replaced. `pairing` is `true` in pairing mode.
+`stored` is `false` for a connected device whose pairing could not be stored, it disappears from the list when it disconnects. `oldKey` is the
+address of a device which has tried to connect with the key of a pairing that doesn't exist here any more (during the last 30 seconds).
+
+Connections are always established by the computer or phone, and only one is possible at a time. Therefore FABI can only refuse a device by
+closing its connection as soon as it was identified:
+
+* a blocked device is always refused
+* if there is a preferred device, all other paired devices are refused for 10 seconds after the start and after the end of a connection. Refused
+  attempts do not extend this time. Pairing a new device is always possible
+* `AT BP prefer` also disconnects another device which is currently connected, so it can be used as an action for switching between two devices
+
+* a removed device still has its key and tries to connect again, therefore it is refused. It is not accepted again until it has not tried to
+  connect for 5 seconds, that is after it was removed on the other side, too
+* pairings are kept after a firmware update: the Bluetooth library stores them in the program memory, therefore a copy is kept in the file system
+  and restored at the next start. The first update to this version still erases them. In this case (`oldKey` in the list), a device can pair
+  again after the pairing was removed there, too
+* new devices can be paired at any time if no other device is connected. Known devices usually reconnect within less than a second,
+  use `AT BP pair` to keep them away
+
+The rules are valid for all profiles.
+
 ## Device description: AT ID
 
 The answer is one line containing a JSON object (shortened and wrapped here):
@@ -162,7 +207,7 @@ The answer is one line containing a JSON object (shortened and wrapped here):
 {"device":"FABI", "version":"v4.0.0", "protocol":3, "board":"...", "vid":"0x2E8A", "pid":"0xF10F", "ready":true,
  "storage":{"total":1048576,"used":355},
  "profiles":{"max":10,"maxNameLength":40},
- "features":["usb","ir","buzzer","longpress-tones","bt","audio"],
+ "features":["usb","ir","buzzer","longpress-tones","bt","bt-pairings","audio"],
  "trigger":{"maxSteps":5,"maxTriggers":48,"maxCount":5,"bmButtons":5,"gestures":["press","long","release"]},
  "sources":[
   {"id":"pressure", "type":"pressure", "label":"Sip and puff // Saug-Puste-Steuerung", "hw":"DPS310",

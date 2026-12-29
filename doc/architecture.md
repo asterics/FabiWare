@@ -24,6 +24,7 @@
 | `src/actions.*` | `AT TR`, performing actions, learn mode, conversion of `AT BM` |
 | `src/parser.*`, `src/commands.*` | reading lines and numbers from the serial interface, performing AT commands |
 | `src/eeprom.*` | files in the flash memory: profiles, infrared commands. The files are described at the top of `eeprom.h` |
+| `src/pairings.*` | paired Bluetooth devices of FABI: `AT BP`, preferred and blocked devices. No hardware access, the functions `bt...()` are in `src/bluetooth.cpp` |
 | `src/reporting.*` | `AT ID`, live reports, printing of profiles |
 | `src/modes.*` | processing of a new set of sensor values, cursor and joystick movement |
 
@@ -84,6 +85,7 @@ of the file is the position in the list: moving and deleting renames files, and 
 | `ui/modals/ActionEditModal.js` | dialog for one action with the sections "when" and "do this" |
 | `ui/components/LearnPanel.js`, `TriggerEditor.js` | two ways to define a trigger: do it on the device (Auto-Learn mode), or select from lists after stopping this mode |
 | `ui/components/ActionLearnPanel.js`, `util/actionDetector.js` | records keyboard, mouse or gamepad and finds the matching action |
+| `ui/components/BluetoothDevices.js` | list of the paired Bluetooth devices in the tab "General" |
 | `ui/components/HelpButton.js` | question mark next to a setting, shows an explanation |
 | `ui/components/PositionVisualization.js` | live view of the stick with automatic scaling and the maximum values |
 | `ui/modals/SetupWizard.js`, `util/calibrationUtil.js` | setup wizard: procedure, and calculation of the settings |

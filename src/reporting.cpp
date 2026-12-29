@@ -278,7 +278,7 @@ void reportCapabilities()
     if (isBluetoothAvailable()) Serial.print(",\"bt\"");
     Serial.print(",\"bt-addon\"");
   #else
-    Serial.print(",\"bt\"");
+    Serial.print(",\"bt\",\"bt-pairings\"");
   #endif
   #ifdef AUDIO_SIGNAL_PIN
     Serial.print(",\"audio\"");

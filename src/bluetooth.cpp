@@ -27,14 +27,247 @@
   #define HID_REPORT_TYPE_FEATURE HID_REPORT_TYPE_FEATURE_bt
   #define hid_report_type_t hid_report_type_t_bt
   #include <btstack.h>
+  #include <btstack_tlv.h>
+  #include <ble/le_device_db_tlv.h>
   #undef HID_REPORT_TYPE_INPUT
   #undef HID_REPORT_TYPE_OUTPUT
   #undef HID_REPORT_TYPE_FEATURE
   #undef hid_report_type_t
   #include <PicoBluetoothBLEHID.h>
+  #include "pairings.h"
+
   bool isBluetoothConnected() {
     return(PicoBluetoothBLEHID.connected());
   return(true);
+  }
+
+  // --- paired devices, see pairings.h ---
+  // The callbacks are called in the background by the Bluetooth library. They only store what has happened,
+  // everything else is done in the main loop. All other functions have to lock the library while they use it.
+
+  static struct HostConnection host;
+  static hci_con_handle_t hostHandle = HCI_CON_HANDLE_INVALID;
+
+  struct BluetoothAccess {
+    BluetoothAccess()  { __lockBluetooth(); }
+    ~BluetoothAccess() { __unlockBluetooth(); }
+  };
+
+  /** The Bluetooth library can report the identification of the host earlier than the connection, therefore this is called for both */
+  static void startConnection(hci_con_handle_t handle, uint8_t addressType, const uint8_t *address)
+  {
+    if (handle == hostHandle) return;
+    hostHandle = handle;
+    host.state = BT_CONNECTING;
+    host.number++;
+    host.address.type = addressType;
+    memcpy(host.address.bytes, address, sizeof(host.address.bytes));
+    host.keyRequested = host.pairingStarted = host.pairingComplete = host.pairingStored = false;
+    host.name[0] = 0;
+    logPairingEvent("connected, handle", handle);
+  }
+
+  static void connectionCallback(uint8_t packetType, uint16_t, uint8_t *packet, uint16_t)
+  {
+    if (packetType != HCI_EVENT_PACKET) return;
+    bd_addr_t address;
+    switch (hci_event_packet_get_type(packet)) {
+      case SM_EVENT_IDENTITY_RESOLVING_STARTED:
+        sm_event_identity_resolving_started_get_address(packet, address);
+        startConnection(sm_event_identity_resolving_started_get_handle(packet), sm_event_identity_resolving_started_get_addr_type(packet), address);
+        break;
+      case HCI_EVENT_META_GAP:
+        if (hci_event_gap_meta_get_subevent_code(packet) != GAP_SUBEVENT_LE_CONNECTION_COMPLETE) break;
+        if (gap_subevent_le_connection_complete_get_status(packet) != ERROR_CODE_SUCCESS) break;
+        gap_subevent_le_connection_complete_get_peer_address(packet, address);
+        startConnection(gap_subevent_le_connection_complete_get_connection_handle(packet), gap_subevent_le_connection_complete_get_peer_address_type(packet), address);
+        break;
+      case HCI_EVENT_LE_META:
+        if (hci_event_le_meta_get_subevent_code(packet) != HCI_SUBEVENT_LE_LONG_TERM_KEY_REQUEST) break;
+        if (hci_subevent_le_long_term_key_request_get_connection_handle(packet) != hostHandle) break;
+        host.keyRequested = true;
+        logPairingEvent("key requested");
+        break;
+      case SM_EVENT_PAIRING_STARTED:
+        if (sm_event_pairing_started_get_handle(packet) != hostHandle) break;
+        host.pairingStarted = true;
+        logPairingEvent("pairing started");
+        break;
+      case SM_EVENT_JUST_WORKS_REQUEST:
+        if (sm_event_just_works_request_get_handle(packet) == hostHandle) host.pairingStarted = true;
+        break;
+      case SM_EVENT_PAIRING_COMPLETE:
+        if (sm_event_pairing_complete_get_handle(packet) != hostHandle) break;
+        host.pairingComplete = sm_event_pairing_complete_get_status(packet) == ERROR_CODE_SUCCESS;
+        logPairingEvent("pairing complete, status * 256 + reason", sm_event_pairing_complete_get_status(packet) * 256 + sm_event_pairing_complete_get_reason(packet));
+        break;
+      case SM_EVENT_REENCRYPTION_COMPLETE:
+        logPairingEvent("encrypted with known key, status", sm_event_reencryption_complete_get_status(packet));
+        break;
+      case HCI_EVENT_DISCONNECTION_COMPLETE:
+        if (hci_event_disconnection_complete_get_connection_handle(packet) != hostHandle) break;
+        hostHandle = HCI_CON_HANDLE_INVALID;
+        host.state = BT_DISCONNECTED;
+        logPairingEvent("disconnected, reason", hci_event_disconnection_complete_get_reason(packet));
+        break;
+      case SM_EVENT_IDENTITY_RESOLVING_FAILED:
+        if (sm_event_identity_resolving_failed_get_handle(packet) != hostHandle) break;
+        host.state = BT_UNKNOWN_HOST;
+        logPairingEvent("unknown host, address type", host.address.type);
+        break;
+      case SM_EVENT_IDENTITY_RESOLVING_SUCCEEDED:
+        if (sm_event_identity_resolving_succeeded_get_handle(packet) != hostHandle) break;
+        host.address.type = sm_event_identity_resolving_succeeded_get_identity_addr_type(packet);
+        sm_event_identity_resolving_succeeded_get_identity_address(packet, host.address.bytes);
+        host.state = BT_PAIRED_HOST;
+        logPairingEvent("known host, index", sm_event_identity_resolving_succeeded_get_index(packet));
+        break;
+      case SM_EVENT_IDENTITY_CREATED:      // new pairing
+        if (sm_event_identity_created_get_handle(packet) != hostHandle) break;
+        host.address.type = sm_event_identity_created_get_identity_addr_type(packet);
+        sm_event_identity_created_get_identity_address(packet, host.address.bytes);
+        host.pairingStored = true;
+        host.state = BT_PAIRED_HOST;
+        logPairingEvent("pairing stored, index", sm_event_identity_created_get_index(packet));
+        break;
+    }
+  }
+
+  /** Receives the name of the host. The first query finds it, but only delivers the first 19 bytes for many phones.
+      Therefore it is read again completely by the second query. The name is used when it is complete. */
+  static void hostNameCallback(uint8_t packetType, uint16_t, uint8_t *packet, uint16_t)
+  {
+    static char name[HOSTNAME_BUFFER];
+    static uint16_t valueHandle = 0;       // != 0: found by the first query
+    if (packetType != HCI_EVENT_PACKET) return;
+
+    switch (hci_event_packet_get_type(packet)) {
+      case GATT_EVENT_CHARACTERISTIC_VALUE_QUERY_RESULT: {
+        if (gatt_event_characteristic_value_query_result_get_handle(packet) != hostHandle) break;
+        uint16_t length = min((uint16_t)(sizeof(name) - 1), gatt_event_characteristic_value_query_result_get_value_length(packet));
+        memset(name, 0, sizeof(name));
+        memcpy(name, gatt_event_characteristic_value_query_result_get_value(packet), length);
+        valueHandle = gatt_event_characteristic_value_query_result_get_value_handle(packet);
+        break;
+      }
+      case GATT_EVENT_LONG_CHARACTERISTIC_VALUE_QUERY_RESULT: {
+        if (gatt_event_long_characteristic_value_query_result_get_handle(packet) != hostHandle) break;
+        uint16_t offset = gatt_event_long_characteristic_value_query_result_get_value_offset(packet);
+        if (offset >= sizeof(name) - 1) break;
+        uint16_t length = min((uint16_t)(sizeof(name) - 1 - offset), gatt_event_long_characteristic_value_query_result_get_value_length(packet));
+        memcpy(name + offset, gatt_event_long_characteristic_value_query_result_get_value(packet), length);
+        break;
+      }
+      case GATT_EVENT_QUERY_COMPLETE: {
+        uint16_t handle = valueHandle;
+        valueHandle = 0;
+        if (gatt_event_query_complete_get_handle(packet) != hostHandle) break;
+        if (handle && (gatt_client_read_long_value_of_characteristic_using_value_handle(hostNameCallback, hostHandle, handle) == ERROR_CODE_SUCCESS)) break;
+        memcpy(host.name, name, sizeof(name));
+        logPairingEvent("name received, length", strlen(name));
+        name[0] = 0;
+        break;
+      }
+    }
+  }
+
+  void btInitPairings()
+  {
+    static btstack_packet_callback_registration_t hciCallback, smCallback;
+    BluetoothAccess access;
+    hciCallback.callback = connectionCallback;
+    hci_add_event_handler(&hciCallback);
+    smCallback.callback = connectionCallback;
+    sm_add_event_handler(&smCallback);
+    // Default of the library: the key of a host is calculated again if its pairing does not exist any more.
+    // A removed host could still connect, but it would neither be listed nor receive any reports.
+    sm_allow_ltk_reconstruction_without_le_device_db_entry(0);
+    gatt_client_init();
+    gatt_client_mtu_enable_auto_negotiation(0);
+  }
+
+  uint8_t btGetPairings(struct HostAddress *list, uint8_t maximum)
+  {
+    BluetoothAccess access;
+    uint8_t count = 0;
+    for (int i = 0; (i < le_device_db_max_count()) && (count < maximum); i++) {
+      int type = BD_ADDR_TYPE_UNKNOWN;
+      le_device_db_info(i, &type, list[count].bytes, NULL);
+      if (type == BD_ADDR_TYPE_UNKNOWN) continue;
+      list[count++].type = type;
+    }
+    return count;
+  }
+
+  void btRemovePairing(const struct HostAddress *address)
+  {
+    BluetoothAccess access;
+    bd_addr_t bytes;
+    memcpy(bytes, address->bytes, sizeof(bytes));
+    gap_delete_bonding((bd_addr_type_t)address->type, bytes);
+  }
+
+  void btGetConnection(struct HostConnection *connection)
+  {
+    BluetoothAccess access;
+    *connection = host;
+  }
+
+  static constexpr uint32_t makeTag(char a, char b, char c, uint8_t d)
+  {
+    return ((uint32_t)a << 24) | ((uint32_t)b << 16) | ((uint32_t)c << 8) | d;
+  }
+
+  /** Names of the items in the storage of the Bluetooth library, see sm.c, le_device_db_tlv.c and att_server.c of BTstack */
+  static uint32_t itemTag(uint8_t item)
+  {
+    if (item == BT_ITEM_ROOT_KEY)     return makeTag('S', 'M', 'E', 'R');
+    if (item == BT_ITEM_IDENTITY_KEY) return makeTag('S', 'M', 'I', 'R');
+    if (item < BT_ITEM_NOTIFICATIONS) return makeTag('B', 'T', 'D', item - BT_ITEM_PAIRINGS);
+    return makeTag('B', 'T', 'C', item - BT_ITEM_NOTIFICATIONS);
+  }
+
+  uint8_t btGetItem(uint8_t item, uint8_t *data)
+  {
+    BluetoothAccess access;
+    const btstack_tlv_t *storage = NULL;
+    void *context;
+    btstack_tlv_get_instance(&storage, &context);
+    if (!storage) return 0;
+    int length = storage->get_tag(context, itemTag(item), NULL, 0);
+    if ((length <= 0) || (length > BT_ITEM_SIZE)) return 0;
+    return storage->get_tag(context, itemTag(item), data, length);
+  }
+
+  void btRestoreItem(uint8_t item, const uint8_t *data, uint8_t length)
+  {
+    BluetoothAccess access;
+    const btstack_tlv_t *storage = NULL;
+    void *context;
+    btstack_tlv_get_instance(&storage, &context);
+    if (storage) storage->store_tag(context, itemTag(item), data, length);
+  }
+
+  void btItemsRestored()
+  {
+    BluetoothAccess access;
+    const btstack_tlv_t *storage = NULL;
+    void *context;
+    btstack_tlv_get_instance(&storage, &context);
+    if (storage) le_device_db_tlv_configure(storage, context);   // reads the list of pairings again
+  }
+
+  void btDisconnect()
+  {
+    BluetoothAccess access;
+    if (hostHandle != HCI_CON_HANDLE_INVALID) gap_disconnect(hostHandle);
+  }
+
+  void btReadHostName()
+  {
+    BluetoothAccess access;
+    if (hostHandle != HCI_CON_HANDLE_INVALID)
+      gatt_client_read_value_of_characteristics_by_uuid16(hostNameCallback, hostHandle, 0x0001, 0xffff, ORG_BLUETOOTH_CHARACTERISTIC_GAP_DEVICE_NAME);
   }
 
 #else      // from here, the code is only relevant for the FlipMouse with Arduino Nano 2040 Connect + ESP32 (using our BLE Hid implementation)

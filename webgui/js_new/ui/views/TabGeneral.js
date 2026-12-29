@@ -2,6 +2,7 @@ import { h, Component, render } from '../../../lib/preact.min.js';
 import htm from '../../../lib/htm.min.js';
 import { ATDevice } from "../../communication/ATDevice.js";
 import { FaIcon } from "../components/FaIcon.js";
+import { BluetoothDevices } from "../components/BluetoothDevices.js";
 import { HelpButton } from "../components/HelpButton.js";
 import { L } from "../../lquery.js";
 import { firmwareUtil } from "../../util/firmwareUtil.js";
@@ -254,6 +255,10 @@ class TabGeneral extends Component {
         ${!ATDevice.hasFeature('audio') ? '' : this.renderRow('audio-volume-slider', 'Audio volume for voice messages: // Lautstärke für Sprachnachrichten:', html`
             <${Slider} id="audio-volume-slider" min="0" max="200" value="${state.audioVolume}"
                 oninput="${(volume) => { this.setState({ audioVolume: volume }); this.debouncedSetAudioVolume(volume); }}"/>`)}
+
+        ${!ATDevice.hasFeature('bt-pairings') ? '' : html`
+            <h2 class="mt-5">${L.translate('Bluetooth devices // Bluetooth-Geräte')}</h2>
+            <${BluetoothDevices}/>`}
 
         <h2 class="mt-5">${L.translate('Profile test mode // Profil-Testmodus')}</h2>
         ${this.renderRow('safeMode', 'Enable profile test mode: // Profil-Testmodus aktivieren:', html`
