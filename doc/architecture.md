@@ -204,7 +204,7 @@ The web GUI offers the latest release of the ESP32 firmware for FLipMouse users,
 
 ### Updating the firmware of the ESP32 (FLipMouse)
 
-The web GUI (general tab, only via USB) writes the `.fm3` file with the boot loader in the ESP32 chip. This boot loader can't be overwritten, so
+The web GUI (general tab, "Update" next to the version of the Bluetooth firmware, only via USB) writes the `.fm3` file with the boot loader in the ESP32 chip. This boot loader can't be overwritten, so
 an update can be repeated in any case, even if the installed firmware crashes at the start or the updater is missing:
 
 1. `AT BR 2` starts the boot loader and connects it directly with USB (`passThroughBTModule()` in `src/btmodule.cpp`). This ends 3 seconds after

@@ -4,6 +4,7 @@ import { ATDevice } from "../../communication/ATDevice.js";
 import { dialogUtil } from "../../util/dialogUtil.js";
 import { firmwareUtil } from "../../util/firmwareUtil.js";
 import { moduleFirmware } from "../../util/moduleFirmware.js";
+import { FaIcon } from "./FaIcon.js";
 import { MainView } from "../views/MainView.js";
 import { L } from "../../lquery.js";
 
@@ -26,7 +27,7 @@ class ModuleUpdate extends Component {
 
     constructor() {
         super();
-        this.state = { version: null, release: null, progress: null, message: '', failed: false };
+        this.state = { version: null, release: null, showModal: false, progress: null, message: '', failed: false };
     }
 
     componentDidUpdate(props, state) {
@@ -114,23 +115,63 @@ class ModuleUpdate extends Component {
             </div>`;
     }
 
-    render(props, state) {
-        let newer = state.release && L.isVersionNewer(state.version, state.release.version);
+    renderModal() {
+        let state = this.state;
+        let release = state.release;
+        let busy = state.progress !== null;
+        let close = () => this.setState({ showModal: false });
         return html`
-            ${props.renderRow('', 'Installed Bluetooth firmware version: // Installierte Bluetooth-Firmware-Version:',
-                state.version === null ? '...' : state.version || L.translate('The Bluetooth module does not answer // Das Bluetooth-Modul antwortet nicht'), HELP)}
-            ${props.renderRow('', 'Available Bluetooth firmware version: // Verfügbare Bluetooth-Firmware-Version:', state.release
-                ? html`<a rel="noreferrer" href="${state.release.infoUrl}" target="_blank">${state.release.version}</a>` : L.translate('(unknown) // (unbekannt)'))}
-            <div class="row mt-3">
-                <div class="col-12 col-md-4">
-                    <button id="updateModule" class="col-12" disabled="${!state.release || state.progress !== null}" onclick="${() => this.download()}">
-                        ${newer || !state.version ? L.translate('Update Bluetooth firmware // Bluetooth-Firmware aktualisieren') : L.translate('Overwrite Bluetooth firmware // Bluetooth-Firmware überschreiben')}
-                    </button>
+            <div class="modal-mask text-modal">
+                <div class="modal-wrapper">
+                    <div class="modal-container" role="dialog" aria-modal="true" aria-labelledby="moduleUpdateHeader">
+                        <div class="modal-header">
+                            <h1 id="moduleUpdateHeader">${L.translate('Bluetooth firmware update // Aktualisierung der Bluetooth-Firmware')}</h1>
+                            <a class="close-button" href="javascript:void(0);" onclick="${close}" title="${L.translate('Close // Schließen')}">X</a>
+                        </div>
+                        <div class="modal-body container-fluid p-0">
+                            <div>${L.translate('Installed version: // Installierte Version:')} ${this.getVersionText()}</div>
+                            <div>${L.translate('Available version: // Verfügbare Version:')} ${this.renderRelease()}</div>
+                            <div class="button-row mt-3">
+                                <button id="updateModule" disabled="${!release || busy}" onclick="${() => this.download()}">
+                                    <${FaIcon} icon="fas download"/>
+                                    ${release ? L.translate('Download and install version {?} // Version {?} herunterladen und installieren', release.version) : L.translate('Download and install // Herunterladen und installieren')}
+                                </button>
+                                <button disabled="${busy}" onclick="${() => document.querySelector('#moduleFile').click()}">
+                                    <${FaIcon} icon="fas file"/>
+                                    ${L.translate('Choose a local file (.fm3) // Lokale Datei auswählen (.fm3)')}
+                                </button>
+                                <input id="moduleFile" class="d-none" type="file" accept=".fm3,.bin" onchange="${event => this.openFile(event)}"/>
+                            </div>
+                            <div class="mt-3" role="${state.failed ? 'alert' : 'status'}">${state.message}</div>
+                        </div>
+                        <div class="modal-footer mt-3">
+                            <button class="button-primary" onclick="${close}">
+                                <${FaIcon} icon="fas times" invert="true"/>
+                                ${L.translate('Close // Schließen')}
+                            </button>
+                        </div>
+                    </div>
                 </div>
-            </div>
-            ${props.renderRow('moduleFile', 'Install Bluetooth firmware from a file (.fm3): // Bluetooth-Firmware aus einer Datei installieren (.fm3):', html`
-                <input id="moduleFile" type="file" accept=".fm3,.bin" disabled="${state.progress !== null}" onchange="${event => this.openFile(event)}"/>`)}
-            <div role="${state.failed ? 'alert' : 'status'}">${state.message}</div>
+            </div>`;
+    }
+
+    getVersionText() {
+        let version = this.state.version;
+        return version === null ? '...' : version || L.translate('no answer // keine Antwort');
+    }
+
+    renderRelease() {
+        let release = this.state.release;
+        return release ? html`<a rel="noreferrer" href="${release.infoUrl}" target="_blank">${release.version}</a>` : L.translate('(unknown) // (unbekannt)');
+    }
+
+    render(props, state) {
+        return html`
+            ${props.renderRow('', L.translate('Installed Bluetooth firmware version ({?}): // Installierte Bluetooth-Firmware Version ({?}):', this.getVersionText()), html`
+                <button id="showModuleUpdate" aria-label="${L.translate('Update Bluetooth firmware // Bluetooth-Firmware aktualisieren')}" onclick="${() => this.setState({ showModal: true, message: '', failed: false })}">
+                    ${L.translate('Update // Aktualisieren')}
+                </button>`, HELP)}
+            ${state.showModal ? this.renderModal() : ''}
             ${this.renderProgress()}`;
     }
 }

@@ -78,13 +78,13 @@ class TabProfiles extends Component {
         this.showResult(await ATDevice.deleteProfile(profile));
     };
 
-    async moveProfile(profile, offset) {
-        let error = await ATDevice.moveProfile(profile, offset);
+    async moveProfileUp(profile) {
+        let error = await ATDevice.moveProfile(profile, -1);
         let position = ATDevice.getProfiles().indexOf(profile) + 1;
         this.showResult(error, { message: L.translate('Profile "{?}" is now at position {?}. // Profil "{?}" ist jetzt an Position {?}.', profile, position) });
         setTimeout(() => { // keep the focus at the moved profile in order to be able to move it several times
-            let buttons = [offset < 0 ? 'moveUp' : 'moveDown', offset < 0 ? 'moveDown' : 'moveUp'].map(id => document.getElementById(id + profile));
-            let button = buttons.filter(b => b && !b.disabled)[0];
+            let buttons = ['moveUp', 'rename'].map(id => document.getElementById(id + profile));
+            let button = buttons.filter(b => b && !b.disabled)[0]; // can't be moved further at the first position
             if (button) button.focus();
         });
     }
@@ -187,11 +187,6 @@ class TabProfiles extends Component {
         });
         L('#fileInputProfileUpload').value = null;
     }
-
-    downloadProfile(profile) {
-        let datestr = new Date().toISOString().substr(0, 10);
-        L.downloadasTextFile(`${C.CURRENT_DEVICE}-profile-${profile}-${datestr}.set`, ATDevice.getProfileConfigText(profile));
-    };
 
     downloadAllProfiles() {
         let configstr = "";
@@ -406,12 +401,11 @@ class TabProfiles extends Component {
 
     renderEditButtons(profile, index, disabled) {
         let button = (id, icon, title, fn, isDisabled) => html`
-            <button id="${id + profile}" onclick="${fn}" disabled="${disabled || isDisabled}" class="p-1 p-md-0 mx-2 mb-0" title="${disabled ? this.getDeactivatedText() : title}">
+            <button id="${id + profile}" onclick="${fn}" disabled="${disabled || isDisabled}" class="icon-button" title="${disabled ? this.getDeactivatedText() : title}">
                 <${FaIcon} icon="${icon}"/>
             </button>`;
         return html`
-            ${button('moveUp', 'fas arrow-up', L.translate('Move profile "{?}" up // Profil "{?}" nach oben verschieben', profile), () => this.moveProfile(profile, -1), index === 0)}
-            ${button('moveDown', 'fas arrow-down', L.translate('Move profile "{?}" down // Profil "{?}" nach unten verschieben', profile), () => this.moveProfile(profile, 1), index === this.state.profiles.length - 1)}
+            ${button('moveUp', 'fas arrow-up', L.translate('Move profile "{?}" up // Profil "{?}" nach oben verschieben', profile), () => this.moveProfileUp(profile), index === 0)}
             ${button('rename', 'fas pencil-alt', L.translate('Rename profile "{?}" // Profil "{?}" umbenennen', profile), () => this.startRenaming(profile))}`;
     }
 
@@ -420,8 +414,8 @@ class TabProfiles extends Component {
             <form class="d-flex align-items-center mb-0" style="flex: 1; min-width: 0" onsubmit="${(event) => this.finishRenaming(event)}" onkeydown="${(event) => { if (event.key === 'Escape') this.stopRenaming(profile); }}">
                 <input id="renameInput" class="mb-0 px-1" style="min-width: 0; width: 0; flex: 1; height: 2.4em" type="text" autocomplete="off" maxlength="${ATDevice.getMaxProfileNameLength()}" value="${this.state.renamedProfileName}"
                     aria-label="${L.translate('New name for profile "{?}" // Neuer Name für Profil "{?}"', profile)}" oninput="${(event) => this.setState({ renamedProfileName: event.target.value, error: event.target.value.trim() ? ATDevice.checkProfileName(event.target.value, profile) : '' })}"/>
-                <button type="submit" class="p-1 p-md-0 ml-1 mb-0" title="${L.translate('Save name // Namen speichern')}"><${FaIcon} icon="fas check"/></button>
-                <button type="button" class="p-1 p-md-0 ml-1 mb-0" onclick="${() => this.stopRenaming(profile)}" title="${L.translate('Cancel // Abbrechen')}"><${FaIcon} icon="fas times"/></button>
+                <button type="submit" class="icon-button ml-1" title="${L.translate('Save name // Namen speichern')}"><${FaIcon} icon="fas check"/></button>
+                <button type="button" class="icon-button ml-1" onclick="${() => this.stopRenaming(profile)}" title="${L.translate('Cancel // Abbrechen')}"><${FaIcon} icon="fas times"/></button>
             </form>`;
     }
 
@@ -473,7 +467,7 @@ class TabProfiles extends Component {
                         ${profiles.map((profile, index) => html`
                             <li key="${profile}" class="p-2" style="${ATDevice.getCurrentProfile() === profile ? 'background-color: #cdf8d0' : index % 2 === 0 ? 'background-color: whitesmoke' : ''}; border: 1px solid lightgray;">
                                 <div class="row d-flex align-items-center">
-                                    <div class="col-12 col-md-3 col-lg-4 d-flex mb-4 mb-md-0">
+                                    <div class="col-12 col-md-3 col-lg-4 d-flex mb-2 mb-md-0">
                                         <span class="d-md-none col-5 col-sm-4 font-weight-bold">${L.translate('Profile: // Profil:')}</span>
                                         <span class="sr-only">${L.translate('Profile: // Profil:')}</span>
                                         ${state.renamedProfile === profile ? this.renderRenameForm(profile) : html`
@@ -491,9 +485,8 @@ class TabProfiles extends Component {
                                     <div class="col-12 col-md-2 d-flex mb-2 mb-md-0">
                                         <span class="d-md-none col-5 col-sm-4">${L.translate('Connection: // Verbindung:')}</span>
                                         <div>
-                                            <button onclick="${() => this.toggleConnectionMode(profile)}" class="p-1 p-md-0 mr-2 mb-0" title="${L.translate('Change connection mode // Verbindungsmodus ändern')}">
+                                            <button onclick="${() => this.toggleConnectionMode(profile)}" class="icon-button mr-2" title="${L.translate('Change connection mode // Verbindungsmodus ändern')}">
                                                 ${html`<${FaIcon} icon="fas arrows-alt-h"/>`}
-                                                <span class="d-none d-md-inline">${L.translate('')}</span>
                                             </button>
                                             <span class="${ATDevice.getConfig(C.AT_CMD_DEVICE_MODE, profile) === C.DEVICE_MODE_USB ? 'd-inline-flex' : 'd-none'}">USB</span>
                                             <span class="${[C.DEVICE_MODE_BT, C.DEVICE_MODE_USB_BT].includes(ATDevice.getConfig(C.AT_CMD_DEVICE_MODE, profile)) ? 'd-inline-flex' : 'd-none'}" title="${L.translate('Profile uses Bluetooth // Profil verwendet Bluetooth')}">
@@ -503,13 +496,10 @@ class TabProfiles extends Component {
                                     </div>
                                     <div class="col-12 col-md-5 col-lg-4 d-flex mb-2 mb-md-0">
                                         <span class="d-md-none col-5 col-sm-4">${L.translate('Actions: // Aktionen:')}</span>
-                                        <div>
+                                        <div class="icon-buttons">
                                             ${ATDevice.canEditProfileList() ? this.renderEditButtons(profile, index, isProfileTestMode) : ''}
-                                            <button onclick="${() => this.deleteProfile(profile)}" disabled="${isProfileTestMode}" class="p-1 p-md-0 mx-2 mb-0" title="${isProfileTestMode ? this.getDeactivatedText() : L.translate('Delete profile // Profil löschen')}">
+                                            <button onclick="${() => this.deleteProfile(profile)}" disabled="${isProfileTestMode}" class="icon-button" title="${isProfileTestMode ? this.getDeactivatedText() : L.translate('Delete profile // Profil löschen')}">
                                                 ${html`<${FaIcon} icon="fas trash-alt"/>`}
-                                            </button>
-                                            <button onclick="${() => this.downloadProfile(profile)}" class="p-1 p-md-0 mx-2 mb-0" title="${L.translate('Download profile // Profil herunterladen')}">
-                                                ${html`<${FaIcon} icon="fas download"/>`}
                                             </button>
                                         </div>
                                     </div>
@@ -705,8 +695,23 @@ TabProfiles.style = html`<style>
         margin: 0 !important;
     }
     
-    .tab-profiles .table button {
-        width: unset;
+    .icon-buttons {
+        display: flex;
+        gap: 0.6em;
+    }
+
+    .icon-button {
+        flex: none;
+        width: 2.4em;
+        height: 2.2em;
+        margin: 0;
+        padding: 0;
+        line-height: 1;
+    }
+
+    .icon-button img {
+        height: 1em !important;
+        margin: 0 !important;
     }
 
    .popup-overlay {

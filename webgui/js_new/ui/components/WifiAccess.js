@@ -56,14 +56,6 @@ class WifiAccess extends Component {
         this.change(() => ATDevice.setWifiActive(!active));
     }
 
-    getStatus() {
-        let wifi = this.state.wifi;
-        if (this.state.error) return this.state.error;
-        if (!wifi.wifi) return L.translate('switched off // ausgeschaltet');
-        if (wifi.connected) return L.translate('switched on, connected // eingeschaltet, verbunden');
-        return L.translate('switched on, will be switched off in {?} min. // eingeschaltet, wird in {?} Min. ausgeschaltet', Math.ceil(wifi.timeout / 60));
-    }
-
     renderRow(label, content, help) {
         return html`
             <div class="settings-row">
@@ -80,12 +72,12 @@ class WifiAccess extends Component {
         if (!state.wifi) return html`<div class="settings-row"><div>${L.translate(ACCESS)}</div></div>`;
         return html`
             ${this.renderRow(ACCESS, html`
-                <button disabled="${state.busy}" onclick="${() => this.toggle()}">
-                    ${state.wifi.wifi ? L.translate('Switch off Wi-Fi // WLAN ausschalten') : L.translate('Switch on Wi-Fi // WLAN einschalten')}
+                <button class="${state.wifi.wifi ? 'selected' : ''}" disabled="${state.busy}" onclick="${() => this.toggle()}">
+                    ${state.wifi.wifi ? L.translate('Switch off Wi\u2011Fi // WLAN ausschalten') : L.translate('Switch on Wi\u2011Fi // WLAN einschalten')}
                 </button>
-                <div role="status">${this.getStatus()}</div>`, ACCESS_HELP)}
+                <div role="alert">${state.error}</div>`, ACCESS_HELP)}
             ${this.renderRow('Network name: // Name des Netzwerks:', html`<span class="wifi-value">${state.wifi.name}</span> (${L.translate('no password // kein Passwort')})`)}
-            ${this.renderRow('Address, if this page does not open automatically: // Adresse, falls sich diese Seite nicht automatisch öffnet:', html`<span class="wifi-value">${state.wifi.address}</span>`)}`;
+            ${this.renderRow('IP-address: // IP-Adresse:', html`<span class="wifi-value">${state.wifi.address}</span>`)}`;
     }
 }
 

@@ -319,6 +319,21 @@ button.selected,
     margin: 0;
 }
 
+/* long labels are wrapped */
+.settings-row button:not(.help-button) {
+    height: auto;
+    min-height: 2.6em;
+    margin: 0;
+    padding: 0.3em 0.6em;
+    line-height: 1.4em;
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.long-value {
+    overflow-wrap: anywhere;
+}
+
 /* slider: value and track in one line, the value has enough space for 3 digits */
 .settings-row .row {
     flex-wrap: nowrap;
@@ -416,7 +431,40 @@ button.selected,
 
 @media (max-width: 767px) {
     .settings-row {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+        gap: 0.2em 0.8em;
+        margin-bottom: 0.7em;
+    }
+
+    .settings-row select {
+        padding: 6px 4px;
+    }
+
+    .bluetooth-settings {
+        gap: 0.3em;
+    }
+
+    .settings-row .bluetooth-settings button {
+        padding: 0;
+    }
+
+    /* need the whole width */
+    .settings-row:has(input[type=range]), .settings-row:has(.long-value) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .wifi-value {
+        font-size: 1em;
+    }
+
+    #viewContainer h2 {
+        margin-bottom: 0.6em;
+        font-size: 1.5em;
+        letter-spacing: normal;
+    }
+
+    #viewContainer h2.mt-5 {
+        margin-top: 1.5em !important;
     }
 }
 

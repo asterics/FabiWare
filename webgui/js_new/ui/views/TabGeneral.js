@@ -44,9 +44,7 @@ class TabGeneral extends Component {
         this.state = {
             mainVersion: unknown,
             versionSuffix: null,
-            newMainVersion: unknown,
             mainVersionFWInfo: null,
-            newMainVersionUrl: '',
             keyboardLayout: ATDevice.getConfig(C.AT_CMD_KEYBOARD_LAYOUT),
             buzzerMode: ATDevice.getConfig(C.AT_CMD_BUZZER_MODE),
             guideTones: ATDevice.getConfig(C.AT_CMD_GUIDE_TONES),
@@ -80,9 +78,7 @@ class TabGeneral extends Component {
         if (C.GUI_IS_ON_DEVICE) return; // no internet connection
         firmwareUtil.getDeviceFWInfo().then(result => {
             this.setState({
-                mainVersionFWInfo: result,
-                newMainVersion: result.version,
-                newMainVersionUrl: result.infoUrl
+                mainVersionFWInfo: result
             });
         });
     }
@@ -236,41 +232,27 @@ class TabGeneral extends Component {
         <h2 class="mt-5">${L.translate('Firmware Update and Device Features // Firmware Aktualisierung und Gerätefunktionen ')}</h2>
         <div class="container-fluid p-0">
             ${this.renderRow('', 'Detected device: // Erkanntes Gerät:', C.CURRENT_DEVICE)}
-            ${this.renderRow('', 'Features and sensors: // Funktionen und Sensoren:', state.versionSuffix || '')}
-            ${this.renderRow('', 'Installed device firmware version: // Installierte Geräte-Firmware Version:', state.mainVersion)}
-            ${this.renderRow('', 'Version of this web page: // Version dieser Webseite:', html`<span id="guiVersion">${C.GUI_VERSION === 'development' ? L.translate('development version (local files) // Entwicklungsversion (lokale Dateien)') : C.GUI_VERSION}</span>`, GUI_VERSION_HELP)}
-            ${C.GUI_IS_ON_DEVICE ? html`<p class="mt-3">${L.translate('The firmware can only be updated if the device is connected to a computer via USB. // Die Firmware kann nur aktualisiert werden, wenn das Gerät über USB an einen Computer angeschlossen ist.')}</p>`
-                : this.renderRow('', 'Available device firmware version: // Verfügbare Geräte-Firmware Version:', html`
-                <a rel="noreferrer" href="${state.newMainVersionUrl}" target="_blank">${state.newMainVersion}</a>`)}
-            <div class="row mt-3 ${C.GUI_IS_ON_DEVICE ? 'd-none' : ''}">
-                <div class="col-12 col-md-4">
-                    <button class="col-12" onclick="${() => this.updateFirmware()}">
-                        <span>
-                            <span class="sr-only">${C.CURRENT_DEVICE}: </span>
-                            ${L.isVersionNewer(this.state.mainVersion, this.state.newMainVersion) ? L.translate('Update device firmware // Geräte-Firmware aktualisieren') : L.translate('Overwrite device firmware // Geräte-Firmware überschreiben')}
-                        </span>
-                    </button>   
-                </div>
-            </div>
+            ${this.renderRow('', 'Features and sensors: // Funktionen und Sensoren:', html`<span class="long-value">${state.versionSuffix || ''}</span>`)}
+            ${C.GUI_IS_ON_DEVICE ? this.renderRow('', 'Installed device firmware version: // Installierte Geräte-Firmware Version:', state.mainVersion)
+                : this.renderRow('', L.translate('Installed device firmware version ({?}): // Installierte Geräte-Firmware Version ({?}):', state.mainVersion), html`
+                <button aria-label="${L.translate('Update device firmware // Geräte-Firmware aktualisieren')}" disabled="${!state.mainVersionFWInfo}" onclick="${() => this.updateFirmware()}"
+                    title="${state.mainVersionFWInfo ? '' : L.translate('No information about new versions, please check the internet connection. // Keine Informationen über neue Versionen, bitte die Internetverbindung überprüfen.')}">
+                    ${L.translate('Update // Aktualisieren')}
+                </button>`)}
+            ${C.GUI_IS_ON_DEVICE ? html`<p class="mt-3">${L.translate('The firmware can only be updated if the device is connected to a computer via USB. // Die Firmware kann nur aktualisiert werden, wenn das Gerät über USB an einen Computer angeschlossen ist.')}</p>` : ''}
+            ${!ATDevice.hasFeature('bt-update') || C.GUI_IS_ON_DEVICE ? '' : html`<${ModuleUpdate} renderRow="${this.renderRow}" onUpdate="${() => this.getDeviceVersions()}"/>`}
+            ${this.renderRow('', 'Reset to default configuration: // Rücksetzen auf Defaulteinstellungen:', html`
+                <button onclick="${() => this.resetConfig()}">
+                    ${html`<${FaIcon} icon="fas star-of-life"/>`}
+                    <span>${L.translate('Reset device // Gerät zurücksetzen')}</span>
+                </button>`)}
         </div>
         <div class="${state.showFirmwareModal ? '' : 'd-none'}">
             ${html`<${FirmwareUpdateModal} close="${() => this.setState({ showFirmwareModal: false })}" fwInfo="${state.mainVersionFWInfo}" currentFwVersion="${this.state.mainVersion}"/>`}
         </div> 
         
-        ${!ATDevice.hasFeature('bt-update') || C.GUI_IS_ON_DEVICE ? '' : html`
-            <h2 class="mt-5">${L.translate('Firmware of the Bluetooth module // Firmware des Bluetooth-Moduls')}</h2>
-            <${ModuleUpdate} renderRow="${this.renderRow}" onUpdate="${() => this.getDeviceVersions()}"/>`}
-
-        <h2 class="mt-5">${L.translate('Reset to default configuration // Rücksetzen auf Defaulteinstellungen')}</h2>
-        <div class="row mt-2">
-            <div class="col-12 col-md-4">
-                <button onclick="${() => this.resetConfig()}">
-                    ${html`<${FaIcon} icon="fas star-of-life"/>`}
-                    <span>${L.translate('Reset device // Gerät zurücksetzen')}</span>
-                </button>
-            </div>
-        </div>
-        <h2 class="mt-5">${L.translate('Keyboard shortcuts // Tastenkombinationen')}</h2>
+        <h2 class="mt-5">${L.translate('Other infos // Weitere Infos')}</h2>
+        ${this.renderRow('', 'Version of this web page: // Version dieser Webseite:', html`<span id="guiVersion">${C.GUI_VERSION === 'development' ? L.translate('development version (local files) // Entwicklungsversion (lokale Dateien)') : C.GUI_VERSION}</span>`, GUI_VERSION_HELP)}
         <div class="row mt-2">
             <div class="col-12">
                 <span>${L.translate('The following keyboard shortcuts can be used on this page: // Die folgenden Tastenkombinationen können auf dieser Seite verwendet werden:')}</span>

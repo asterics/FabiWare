@@ -63,7 +63,7 @@ class FirmwareUpdateModal extends Component {
                             </div>
                             <ol class="ml-0 ml-md-3 my-3">
                                 <li>
-                                    <span>Laden Sie die Firmware-Datei herunter: <a target="_blank" href="${props.fwInfo.originalDownloadUrl}">Download Firmware-Datei "${fwFileName}"</a></span>
+                                    <span>${L.translate('Download the firmware file: // Laden Sie die Firmware-Datei herunter:')} <a target="_blank" href="${props.fwInfo.originalDownloadUrl}">${fwFileName}</a></span>
                                 </li>
                                 <li>${L.translate('Put the device into download mode. Afterwards it will connect to the computer like an USB storage device. // Versetzen Sie das Gerät in den Download-Modus. Dadurch meldet es sich am PC als USB-Speicher an.')}
                                     <div class="d-flex mt-2">
