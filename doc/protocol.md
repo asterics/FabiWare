@@ -154,7 +154,7 @@ active when profiles are moved or renamed, and voice messages are moved together
 
 A profile that was stored by a former version contains `AT BM` commands until it is saved again.
 
-## Paired Bluetooth devices: AT BP
+## Paired Bluetooth devices: AT BP, AT BN, AT BA
 
 Only for devices with the feature `bt-pairings`: FABI, and the FLipMouse if its Bluetooth module (ESP32) has version 0.5.0 or higher of the firmware
 [esp32_mouse_keyboard](https://github.com/asterics/esp32_mouse_keyboard). The differences of the FLipMouse are described below.
@@ -199,6 +199,25 @@ closing its connection as soon as it was identified:
   use `AT BP pair` to keep them away
 
 The rules are valid for all profiles.
+
+### Activating a device
+
+These commands select the device which receives mouse, keyboard and joystick actions. They are intended as actions of a trigger, e.g.
+`AT TR press(b1) : BN`. Only for devices with the feature `bt-select`.
+
+| Command | Meaning |
+|---|---|
+| `AT BN` | activates the next device in the order of `AT BP list` |
+| `AT BA <name>` | activates the device with this name (exactly as in `AT BP list`). The address can be used instead, e.g. if several devices have the same name |
+
+The activated device becomes the preferred one, like with `AT BP prefer`. The setting is stored, therefore it is also valid after switching off.
+Blocked devices are never activated. The answer is `OK` or `E: <reason>`: `not found`, `blocked`, `storage full`, and `not connected` for the FLipMouse.
+
+* FABI: all paired devices can be activated. The current device is disconnected, then the activated one has 10 seconds to connect before others are
+  accepted again. It is not known in advance if it is reachable; if it isn't, use the command again
+* FLipMouse: only connected devices can be activated, the others stay connected but don't receive actions any more. If all of them receive the
+  actions (no preferred device), `AT BN` starts with the first one. The FLipMouse requests the list from the Bluetooth module and sends
+  `$BP prefer`, therefore version 0.5.0 of the module is sufficient
 
 ### Differences of the FLipMouse
 
@@ -266,7 +285,7 @@ The answer is one line containing a JSON object (shortened and wrapped here):
 {"device":"FABI", "version":"v4.0.0", "protocol":3, "board":"...", "vid":"0x2E8A", "pid":"0xF10F", "ready":true,
  "storage":{"total":1048576,"used":355},
  "profiles":{"max":10,"maxNameLength":40},
- "features":["usb","ir","buzzer","longpress-tones","bt","bt-pairings","wifi","audio"],
+ "features":["usb","ir","buzzer","longpress-tones","bt","bt-pairings","bt-select","wifi","audio"],
  "trigger":{"maxSteps":5,"maxTriggers":48,"maxCount":5,"bmButtons":5,"gestures":["press","long","release"]},
  "sources":[
   {"id":"pressure", "type":"pressure", "label":"Sip and puff // Saug-Puste-Steuerung", "hw":"DPS310",

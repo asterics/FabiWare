@@ -135,6 +135,10 @@
                                    (FlipMouse: only this device receives mouse and keyboard actions while it is connected)
           AT BP block <address>    a blocked device can't connect any more
           AT BP allow <address>    normal device: neither preferred nor blocked
+          AT BN                    activate the next device, e.g. as action of a button: it becomes the preferred device (blocked devices are skipped)
+                                   (FlipMouse: next one of the connected devices)
+          AT BA <string>           activate the device with the given name or address, e.g. "AT BA Office PC"
+                                   (FlipMouse: only possible if it is connected)
 
     Wi-Fi access point which hosts the web GUI (FlipMouse: needs firmware v0.5.0 of the Bluetooth module):
 
@@ -278,7 +282,7 @@
   /* learn mode */                                                               \
   X(LM, UINT)                                                                    \
   /* Bluetooth pairings, Wi-Fi */                                                \
-  X(BP, STRING) X(WF, STRING)
+  X(BP, STRING) X(BN, NONE) X(BA, STRING) X(WF, STRING)
 
 #ifdef FLIPMOUSE
 #define AT_COMMANDS_BT_ADDON(X) \

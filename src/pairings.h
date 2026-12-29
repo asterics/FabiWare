@@ -37,6 +37,12 @@
 /** Performs "AT BP <parameter>" and prints the answer */
 void pairingCommand(const char *parameter);
 
+/** Performs "AT BN" and "AT BA <name or address>", prints the answer: selects the host which receives mouse and keyboard actions, by preferring it.
+    FABI:      the current host is disconnected, the selected one has to connect itself. It is not known if it is reachable
+    FLipMouse: only hosts which are connected at the moment can be selected, so that the actions are never sent to all others instead */
+void activateNextHost();
+void activateHost(const char *name);
+
 #ifndef FLIPMOUSE
 
 #define MAX_PAIRINGS             16     // same as NVM_NUM_DEVICE_DB_ENTRIES of the Bluetooth library. If exceeded, it replaces the oldest pairing

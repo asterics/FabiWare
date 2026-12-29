@@ -61,7 +61,8 @@ class ActionEditModal extends Component {
             atCmdSuffix: (action || '').substring(C.LENGTH_AT_CMD_PREFIX),
             atCmdSelectedByUser: false,
             possibleAtCmds: possibleAtCmds,
-            selectOptions: [],
+            selectOptions: [], // [{value, label, disabled}]
+            optionsLoaded: false,
             hasChanges: false // true if the action was changed
         });
         this.state.originalState = JSON.parse(JSON.stringify({atCmd: this.state.atCmd, atCmdSuffix: this.state.atCmdSuffix}));
@@ -92,6 +93,7 @@ class ActionEditModal extends Component {
             atCmdSuffix: atCmdSuffix,
             atCmd: atCmdObject,
             selectOptions: [],
+            optionsLoaded: false,
             hasChanges: true
         });
         this.updateSelect(atCmdObject);
@@ -108,10 +110,16 @@ class ActionEditModal extends Component {
         atCmdObject = atCmdObject || this.state.atCmd;
         if (atCmdObject.optionsFn) {
             Promise.resolve(atCmdObject.optionsFn()).then(result => {
-                result = result || [];
-                this.setState({
-                    selectOptions: result,
-                    atCmdSuffix: result.includes(this.state.atCmdSuffix) ? this.state.atCmdSuffix : result[0]
+                let options = (result || []).map(option => option.value ? option : {value: option, label: option});
+                let first = options.filter(option => !option.disabled)[0];
+                this.setState(state => {
+                    if (state.atCmd !== atCmdObject) return null; // another action was selected in the meantime
+                    let keep = options.some(option => option.value === state.atCmdSuffix) || (atCmdObject.keepMissing && state.atCmdSuffix);
+                    return {
+                        selectOptions: options,
+                        optionsLoaded: !!result,
+                        atCmdSuffix: keep ? state.atCmdSuffix : first && first.value
+                    };
                 });
             })
         }
@@ -271,24 +279,43 @@ class ActionEditModal extends Component {
             case C.INPUTFIELD_TYPE_NUMBER:
                 return row(html`<input id="inputParam" value="${state.atCmdSuffix}" type="number" oninput="${(event) => this.setAtCmdSuffix(event.target.value)}" class="col-12"
                     placeholder="${L.translate('Input number // Zahl eingeben') + (atCmd.minValue !== undefined ? ` [${atCmd.minValue}-${atCmd.maxValue}]` : '')}" min="${atCmd.minValue}" max="${atCmd.maxValue}"/>`);
-            case C.INPUTFIELD_TYPE_SELECT:
+            case C.INPUTFIELD_TYPE_SELECT: {
+                let options = state.selectOptions;
+                if (atCmd.keepMissing && state.atCmdSuffix && !options.some(option => option.value === state.atCmdSuffix)) {
+                    let label = state.optionsLoaded ? L.translate('{?} (not paired) // {?} (nicht gekoppelt)', state.atCmdSuffix) : state.atCmdSuffix;
+                    options = options.concat({value: state.atCmdSuffix, label: label});
+                }
                 return html`
                     ${row(html`
-                        <select id="inputParam" class="col-12" value="${state.atCmdSuffix || state.selectOptions[0]}" onchange="${(event) => this.setAtCmdSuffix(event.target.value)}" disabled="${state.selectOptions.length === 0}">
-                            ${state.selectOptions.length === 0 ? html`<option value="" disabled selected>${L.translate('(empty) // (leer)')}</option>` : ''}
-                            ${state.selectOptions.map(option => html`<option value="${option}">${option}</option>`)}
+                        <select id="inputParam" class="col-12" value="${state.atCmdSuffix || ''}" onchange="${(event) => this.setAtCmdSuffix(event.target.value)}" disabled="${options.length === 0}">
+                            ${!state.atCmdSuffix ? html`<option value="" disabled selected>${L.translate('(empty) // (leer)')}</option>` : ''}
+                            ${options.map(option => html`<option value="${option.value}" disabled="${!!option.disabled}">${option.label}</option>`)}
                         </select>`)}
+                    ${this.renderBluetoothHint()}
                     ${atCmd.category !== C.AT_CMD_CAT_IR ? '' : html`
                         <details open="${state.selectOptions.length === 0}">
                             <summary>${L.translate('Record or delete IR commands // IR-Kommandos aufnehmen oder löschen')}</summary>
-                            <${ManageIR} irCmds="${state.selectOptions}" onchange="${(newName) => this.updateIrSelect(newName)}"/>
+                            <${ManageIR} irCmds="${state.selectOptions.map(option => option.value)}" onchange="${(newName) => this.updateIrSelect(newName)}"/>
                         </details>`}`;
+            }
             case C.INPUTFIELD_TYPE_KEYBOARD:
                 return html`<${InputKeyboard} key="${'keyboard' + state.recordCount}" value="${state.atCmdSuffix}" onchange="${(value) => this.setAtCmdSuffix(value)}"/>`;
             case C.INPUTFIELD_TYPE_MACRO:
                 return html`<${InputMacro} value="${state.atCmdSuffix}" onchange="${(value) => this.setAtCmdSuffix(value)}"/>`;
         }
-        return '';
+        return this.renderBluetoothHint();
+    }
+
+    /** explains what happens to the other Bluetooth devices */
+    renderBluetoothHint() {
+        let state = this.state;
+        if (![C.AT_CMD_NEXT_BLUETOOTH, C.AT_CMD_SELECT_BLUETOOTH].includes(state.atCmd.cmd)) return '';
+        let text = ATDevice.hasFeature('bt-addon') ? 'Mouse and keyboard actions are only sent to the activated device then. It has to be connected already. // Maus- und Tastaturaktionen werden dann nur an das aktivierte Gerät gesendet. Es muss bereits verbunden sein.'
+            : 'The current device is disconnected, so that the activated one can connect. Bluetooth has to be switched on there. // Das aktuelle Gerät wird getrennt, damit sich das aktivierte verbinden kann. Bluetooth muss dort eingeschaltet sein.';
+        if (state.atCmd.input && state.optionsLoaded && state.selectOptions.length === 0) {
+            text = 'There are no paired devices yet. You can pair them in the tab "General". // Es gibt noch keine gekoppelten Geräte. Sie können diese im Tab "Allgemein" koppeln.';
+        }
+        return html`<p class="mt-3"><small>${L.translate(text)}</small></p>`;
     }
 
     renderThen() {

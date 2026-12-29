@@ -232,3 +232,51 @@ test('buttons can switch between two devices', options, () => {
     assert.deepStrictEqual(bt(lines).slice(2), [`connected ${PC}`, `refused ${PC}`, `refused ${PC}`, `connected ${PHONE}`, `refused ${PHONE}`, `connected ${PC}`]);
     assert.deepStrictEqual(rules(lines), {[PC]: 'prefer', [PHONE]: 'allow'});
 });
+
+test('next device is activated', options, () => {
+    let preferred = (...script) => devices(run(script, 'AT BP list')).filter(d => d.rule === 'prefer').map(d => d.address);
+    let start = pair(PC, PHONE, TABLET);
+    assert.deepStrictEqual([0, 1, 2, 3, 4].map(n => preferred(start, Array(n).fill('AT BN'))), [[], [PC], [PHONE], [TABLET], [PC]]);
+    // the connected device is replaced, also if the preferred one was not reachable
+    assert.deepStrictEqual(preferred(start, `!bt connect ${PC}`, '!wait 50', 'AT BN'), [PHONE]);
+    assert.deepStrictEqual(preferred(start, `AT BP prefer ${PC}`, '!wait 11000', `!bt connect ${PHONE}`, '!wait 50', 'AT BN'), [TABLET]);
+    assert.deepStrictEqual(preferred(pair(PC, PHONE), `AT BP prefer ${PC}`, '!wait 11000', `!bt connect ${PHONE}`, '!wait 50', 'AT BN'), [PC]);
+    // blocked devices are skipped
+    assert.deepStrictEqual(preferred(start, `AT BP block ${PHONE}`, 'AT BN', 'AT BN'), [TABLET]);
+    assert.deepStrictEqual(rules(run(start, `AT BP block ${PHONE}`, 'AT BN', 'AT BN', 'AT BP list'))[PHONE], 'block');
+    // only one device, no device
+    let lines = run(pair(PC), `!bt connect ${PC}`, '!wait 50', 'AT BN', '!wait 50', 'AT BP list');
+    assert.ok(lines.includes('OK'));
+    assert.deepStrictEqual(connected(lines), [PC]);
+    assert.ok(run('AT BN').includes('E: not found'));
+    assert.ok(run(pair(PC), `AT BP block ${PC}`, 'AT BN').includes('E: not found'));
+});
+
+test('device is activated by name or address', options, () => {
+    let named = (address, name) => [`!bt name ${name}`, `!bt pair ${address}`, '!wait 5000', '!bt disconnect', '!wait 50'];
+    let start = [named(PC, 'Büro PC: 1. (TV)'), named(PHONE, 'Phone'), named(TABLET, 'Phone')];
+    let preferred = (...script) => devices(run(start, script, 'AT BP list')).filter(d => d.rule === 'prefer').map(d => d.address);
+    assert.deepStrictEqual(preferred('AT BA Büro PC: 1. (TV)'), [PC]);
+    assert.deepStrictEqual(preferred('AT BA Phone'), [PHONE]);
+    assert.deepStrictEqual(preferred(`AT BP block ${PHONE}`, 'AT BA Phone'), [TABLET]);
+    assert.deepStrictEqual(preferred(`AT BA ${TABLET}`), [TABLET]);
+    for (let name of ['phone', 'Phon', 'Phone 2', '', ' ', '1-000000000000', 'x'.repeat(300)]) {
+        let lines = run(start, `AT BP prefer ${PC}`, `AT BA ${name}`, 'AT BP list');
+        assert.ok(lines.includes('E: not found'), name);
+        assert.strictEqual(rules(lines)[PC], 'prefer');
+    }
+    assert.ok(run(start, `AT BP block ${PC}`, `AT BA ${PC}`).includes('E: blocked'));
+});
+
+test('buttons and macros can activate devices, the actions are kept after a restart', options, () => {
+    let press = b => [`!press ${b}`, '!wait 100', `!release ${b}`, '!wait 300'];
+    let start = ['!bt name Büro PC', `!bt pair ${PC}`, '!wait 5000', '!bt disconnect', '!wait 50', pair(PHONE), 'AT TR clear', 'AT TR press(b1) : BN', 'AT TR press(b2) : BA Büro PC',
+        'AT TR press(b3) : MA WA 10;BA Büro PC;WA 10', 'AT SA mouse', '!reboot', '!wait 600', 'AT LO mouse'];
+    let preferred = (...script) => devices(run(start, script, 'AT BP list')).filter(d => d.rule === 'prefer').map(d => d.address);
+    assert.deepStrictEqual(preferred(press('b1')), [PC]);
+    assert.deepStrictEqual(preferred(press('b1'), press('b1')), [PHONE]);
+    assert.deepStrictEqual(preferred(press('b1'), press('b1'), press('b2')), [PC]);
+    assert.deepStrictEqual(preferred(press('b1'), press('b1'), press('b3')), [PC]);
+    let lines = run(start, `!bt connect ${PC}`, press('b1'), `!bt connect ${PC}`, `!bt connect ${PHONE}`, 'AT BP list');
+    assert.deepStrictEqual(connected(lines), [PHONE]);
+});

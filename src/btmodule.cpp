@@ -43,7 +43,7 @@
 #define PASS_CLOSED_TIME 3000          // it has closed the connection. It can be interrupted for a moment, e.g. for opening it again (ms)
 #define PASS_IDLE_TIME  60000          // no data. Deleting the old firmware takes up to half a minute (ms)
 
-enum AnswerType { ANSWER_OK, ANSWER_LIST, ANSWER_STATE, ANSWER_LOG };
+enum AnswerType { ANSWER_OK, ANSWER_LIST, ANSWER_SELECT, ANSWER_STATE, ANSWER_LOG };   // ANSWER_SELECT: list, see selectHost()
 
 /** Commands which were not answered yet. The module answers in the same order. */
 static struct Request {
@@ -173,11 +173,56 @@ static bool isAnswer(enum AnswerType type, const char *text)
 {
   if (startsWith(text, "E:") || !strcmp(text, "?")) return true;
   switch (type) {
+    case ANSWER_SELECT:
     case ANSWER_LIST:  return startsWith(text, "{\"devices\"");
     case ANSWER_STATE: return startsWith(text, "{\"wifi\"");
     case ANSWER_LOG:   return isdigit((uint8_t)text[0]) || !strcmp(text, "OK");
     default:           return !strcmp(text, "OK");
   }
+}
+
+static char selectedName[64];          // name or address of the host which will be selected, empty: next one
+
+/** Selects a connected host. If there is no preferred one, all of them receive the actions, and the first one is selected as next.
+    @param list  answer to $BP list. Names don't contain quotation marks */
+static void selectHost(const char *list)
+{
+  static const char ADDRESS[] = "{\"address\":\"", NAME[] = "\"name\":\"";
+  char first[16] = "", next[16] = "", found[16] = "";
+  uint8_t activeCount = 0;
+  bool known = false, afterActive = false;
+  for (const char *host = strstr(list, ADDRESS); host; host = strstr(host, ADDRESS)) {
+    host += strlen(ADDRESS);
+    const char *name = strstr(host, NAME);
+    if (!name) break;
+    name += strlen(NAME);
+    size_t nameLength = strcspn(name, "\"");
+    char address[16], state[120];                  // state: everything after the name
+    snprintf(address, sizeof(address), "%.*s", (int)strcspn(host, "\""), host);
+    snprintf(state, sizeof(state), "%.*s", (int)strcspn(name + nameLength, "}"), name + nameLength);
+    host = name + nameLength;
+    while (nameLength && (*name == ' ')) { name++; nameLength--; }
+
+    bool wanted = *selectedName && (!strcmp(selectedName, address) || ((strlen(selectedName) == nameLength) && !strncmp(selectedName, name, nameLength)));
+    known = known || wanted;
+    if (!strstr(state, "\"connected\":true") || !strstr(state, "\"stored\":true")) continue;
+    bool active = strstr(state, "\"active\":true");
+    if (wanted && !*found) strcpy(found, address);
+    if (!*first) strcpy(first, address);
+    if (afterActive && !*next) strcpy(next, address);
+    if (active) {
+      activeCount++;
+      afterActive = true;
+    }
+  }
+  if (!*selectedName) strcpy(found, ((activeCount == 1) && *next) ? next : first);
+  if (!*found) {
+    console.println((*selectedName && !known) ? "E: not found" : "E: not connected");
+    return;
+  }
+  char command[32];
+  snprintf(command, sizeof(command), "prefer %s", found);
+  request("$BP ", command, ANSWER_OK, console.selected());
 }
 
 /** @return true if the line was the answer to a request */
@@ -186,6 +231,13 @@ static bool processAnswer(const char *text)
   for (uint8_t i = 0; i < requestCount; i++) {
     if (!isAnswer(requests[i].type, text)) continue;
     uint8_t ports = requests[i].ports;
+    if ((requests[i].type == ANSWER_SELECT) && (text[0] == '{')) {
+      removeRequest(i);
+      uint8_t former = console.select(ports);
+      selectHost(text);
+      console.select(former);
+      return true;
+    }
     if (isdigit((uint8_t)text[0])) requests[i].time = millis();     // more lines will follow
     else removeRequest(i);
     printTo(ports, text);
@@ -219,6 +271,27 @@ void pairingCommand(const char *parameter)
   if (!*parameter || !strcasecmp(parameter, "list")) type = ANSWER_LIST;
   else if (!strcasecmp(parameter, "log")) type = ANSWER_LOG;
   request("$BP ", parameter, type, console.selected());
+}
+
+static void requestHosts(const char *name)
+{
+  if (!checkModule()) return;
+  for (uint8_t i = 0; i < requestCount; i++) {
+    if (requests[i].type != ANSWER_SELECT) continue;
+    console.println("E: Bluetooth module is busy");
+    return;
+  }
+  strcpy(selectedName, name);
+  request("$BP ", "list", ANSWER_SELECT, console.selected());
+}
+
+void activateNextHost() { requestHosts(""); }
+
+void activateHost(const char *name)
+{
+  while (*name == ' ') name++;
+  if (!*name || (strlen(name) >= sizeof(selectedName))) console.println("E: not found");
+  else requestHosts(name);
 }
 
 void performAccessPointCommand(const char *parameter)

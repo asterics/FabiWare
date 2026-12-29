@@ -38,10 +38,10 @@ const CUSTOM = {
 };
 
 const VARIANTS = {
-    fabi: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'wifi', 'audio'], sources: [BUTTONS(5), PRESSURE, STICK('InternalADC')] },
-    flipmouse: { device: 'Flipmouse', board: 'ARDUINO_NANO_RP2040_CONNECT', buttons: 3, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-addon', 'bt-pairings', 'wifi'], sources: [BUTTONS(3), PRESSURE, STICK('NAU7802')] },
-    buttons: { device: 'FABI', board: 'Raspberry_Pi_Pico_W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'wifi', 'audio'], sources: [BUTTONS(5)] },
-    custom: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'wifi', 'audio'], sources: [BUTTONS(5), PRESSURE, CUSTOM] }
+    fabi: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'bt-select', 'wifi', 'audio'], sources: [BUTTONS(5), PRESSURE, STICK('InternalADC')] },
+    flipmouse: { device: 'Flipmouse', board: 'ARDUINO_NANO_RP2040_CONNECT', buttons: 3, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-addon', 'bt-pairings', 'bt-select', 'wifi'], sources: [BUTTONS(3), PRESSURE, STICK('NAU7802')] },
+    buttons: { device: 'FABI', board: 'Raspberry_Pi_Pico_W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'bt-select', 'wifi', 'audio'], sources: [BUTTONS(5)] },
+    custom: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'bt-select', 'wifi', 'audio'], sources: [BUTTONS(5), PRESSURE, CUSTOM] }
 };
 
 const DEFAULT_SETTINGS = ['AT SC 0x00ffff', 'AT SB 2', 'AT AX 140', 'AT AY 140', 'AT DX 20', 'AT DY 20', 'AT MS 40', 'AT AC 10', 'AT TS 500', 'AT TP 525', 'AT WS 3', 'AT SP 700', 'AT SS 300', 'AT MM 1',
@@ -126,6 +126,7 @@ class MockCommunicator {
             this.event({ t: Math.round(now), tr: conditions });
             this.detector.reset();
             if (known.startsWith('NE')) this.load((this.profileNr + 1) % this.profiles.length);
+            if (/^B[NA]\b/.test(known)) this.command('AT ' + known);
         } else if (finished) {
             this.detector.reset();
         }
@@ -218,6 +219,20 @@ class MockCommunicator {
         return 'OK';
     }
 
+    /** AT BN, AT BA: @param name  name or address, empty: next device */
+    activateDevice(name) {
+        let usable = this.pairings.filter(d => d.rule !== 'block' && (d.connected || !this.multipleHosts));
+        let device = this.pairings.find(d => name && (d.address === name || d.name === name));
+        if (!name) {
+            let active = this.getPairings().filter(d => this.multipleHosts ? d.active : d.connected || d.rule === 'prefer');
+            let last = active.length === 1 || !this.multipleHosts ? usable.findIndex(d => active.some(a => a.address === d.address)) : -1;
+            device = usable[(last + 1) % usable.length];
+        }
+        if (!device) return 'E: not found';
+        if (!usable.includes(device)) return device.rule === 'block' ? 'E: blocked' : 'E: not connected';
+        return this.pairing('prefer ' + device.address);
+    }
+
     sendData(value, timeout) {
         let answer = undefined;
         for (let line of (value || '').split('\n')) answer = this.command(line.trim()) || answer;
@@ -235,6 +250,8 @@ class MockCommunicator {
             case 'AT LA': return this.profiles.map((s, i) => `Profile${i}:${s.name}\n${s.lines.join('\n')}\n`).join('') + 'END';
             case 'AT TR': return this.trigger(param);
             case 'AT BP': return this.pairing(param);
+            case 'AT BN': return this.activateDevice();
+            case 'AT BA': return this.activateDevice(param);
             case 'AT WF': return this.wifiCommand(param);
             case 'AT LM':
                 this.learnUntil = performance.now() + parseInt(param) * 1000;

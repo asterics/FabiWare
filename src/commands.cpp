@@ -561,6 +561,14 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       pairingCommand(keystring);
       break;
 
+    case CMD_BN:
+      activateNextHost();
+      break;
+
+    case CMD_BA:
+      activateHost(keystring);
+      break;
+
     case CMD_WF:
       performAccessPointCommand(keystring);
       break;

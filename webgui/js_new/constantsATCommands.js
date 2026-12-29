@@ -66,6 +66,8 @@ C.AT_CMD_RESET_DEVICE = 'AT RS';
 C.AT_CMD_NO_CMD = 'AT NC';
 C.AT_CMD_DEVICE_MODE = 'AT BT';
 C.AT_CMD_PAIRINGS = 'AT BP';
+C.AT_CMD_NEXT_BLUETOOTH = 'AT BN';
+C.AT_CMD_SELECT_BLUETOOTH = 'AT BA';
 C.AT_CMD_WIFI = 'AT WF';
 C.AT_CMD_BUZZER_MODE = 'AT AB';
 C.AT_CMD_GUIDE_TONES = 'AT AS';
@@ -287,6 +289,20 @@ C.AT_CMDS_ACTIONS = [{
     category: C.AT_CMD_CAT_DEVICE,
     input: C.INPUTFIELD_TYPE_SELECT,
     optionsFn: ATDevice.getProfiles
+}, {
+    cmd: C.AT_CMD_NEXT_BLUETOOTH,
+    label: 'Activate next Bluetooth device // Nächstes Bluetooth-Gerät aktivieren',
+    category: C.AT_CMD_CAT_DEVICE,
+    feature: 'bt-select'
+}, {
+    cmd: C.AT_CMD_SELECT_BLUETOOTH,
+    label: 'Activate Bluetooth device by name // Bluetooth-Gerät per Name aktivieren',
+    shortLabel: 'Activate Bluetooth device // Bluetooth-Gerät aktivieren',
+    category: C.AT_CMD_CAT_DEVICE,
+    input: C.INPUTFIELD_TYPE_SELECT,
+    optionsFn: ATDevice.getBluetoothDeviceOptions,
+    keepMissing: true, // the device can be paired again
+    feature: 'bt-select'
 }, {
     cmd: C.AT_CMD_WIFI,
     label: 'Wi-Fi configuration access on/off // Zugang zur Konfiguration über WLAN ein/aus',

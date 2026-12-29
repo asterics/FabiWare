@@ -403,7 +403,7 @@ int main(int argc, char **argv) {
   initSources();
   boot();
   setvbuf(stdout, NULL, _IOLBF, 0);
-  char line[1024];
+  char line[8192];
   setvbuf(stdin, NULL, _IONBF, 0);
   while (readLine(line, sizeof(line))) {
     line[strcspn(line, "\r\n")] = 0;

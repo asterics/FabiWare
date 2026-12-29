@@ -23,13 +23,13 @@ const connectGui = ['!esp WIFI:on', `!esp ${STATE(true, false)}`, '!esp WIFI:con
 
 test('features depend on the version of the module', options, () => {
     let features = info(run('AT ID')).features;
-    ['bt', 'bt-addon', 'bt-pairings', 'wifi'].forEach(feature => assert.ok(features.includes(feature), feature));
+    ['bt', 'bt-addon', 'bt-pairings', 'bt-select', 'wifi'].forEach(feature => assert.ok(features.includes(feature), feature));
     assert.strictEqual(info(run('AT ID')).ready, true);
     assert.deepStrictEqual(usb(run('!wait 5000')), []); // $ID was not requested by the user
 
     for (let version of ['0.4.0', 'none']) {
         let lines = run(`!espversion ${version}`, '!reboot', '!wait 1000', 'AT ID', '!wait 6000', 'AT ID', 'AT WF on', 'AT BP list', 'AT WF');
-        assert.ok(!info(lines).features.some(feature => ['bt-pairings', 'wifi'].includes(feature)));
+        assert.ok(!info(lines).features.some(feature => ['bt-pairings', 'bt-select', 'wifi'].includes(feature)));
         assert.ok(info(lines).features.includes('bt-addon'));
         assert.strictEqual(info(lines.reverse()).ready, true); // does not wait forever
         assert.deepStrictEqual(module(lines), []);
@@ -50,6 +50,52 @@ test('commands are forwarded, answers are sent to the connection which has reque
     lines = run(connectGui, '!esp WEB:AT BP list', `!esp ${LIST}`, 'AT BP log', '!esp WEB:AT WF state', '!esp 123 connected', `!esp ${STATE(true, true)}`, '!esp 456 paired', '!esp OK');
     assert.deepStrictEqual(web(lines), [LIST, STATE(true, true)]);
     assert.deepStrictEqual(usb(lines), ['123 connected', '456 paired', 'OK']);
+});
+
+test('devices are activated by the FLipMouse, using the list of the module', options, () => {
+    const PC = '0-A1B2C3D4E5F6', PHONE = '1-C0FFEE123456', TABLET = '1-D00000000001', OLD = '0-000000000001';
+    let device = (address, name, connected, active, rule = 'allow') => ({address, name, rule, connected, stored: true, active});
+    let list = (...devices) => '!esp ' + JSON.stringify({devices, max: 15, pairing: false, oldKey: ''});
+    let selected = (command, devices) => {
+        let lines = run(command, list(...devices), '!esp OK');
+        assert.strictEqual(module(lines)[0], '$BP list');
+        assert.ok(module(lines).length === 1 || usb(lines).join() === 'OK', usb(lines).join()); // the list is not printed
+        return module(lines)[1] ? module(lines)[1].replace('$BP prefer ', '') : usb(lines)[0];
+    };
+    // next device: only connected ones
+    let all = [device(OLD, 'old', false, false), device(PC, 'PC', true, true), device(PHONE, '', true, true), device(TABLET, 'Tablet', true, true)];
+    let only = (address) => all.map(d => ({...d, active: d.address === address, rule: d.address === address ? 'prefer' : 'allow'}));
+    assert.strictEqual(selected('AT BN', all), PC); // all of them are active
+    assert.strictEqual(selected('AT BN', only(PC)), PHONE);
+    assert.strictEqual(selected('AT BN', only(PHONE)), TABLET);
+    assert.strictEqual(selected('AT BN', only(TABLET)), PC);
+    assert.strictEqual(selected('AT BN', [device(PC, 'PC', true, true)]), PC);
+    assert.strictEqual(selected('AT BN', [device(OLD, 'old', false, false, 'prefer'), device(PC, 'PC', true, true)]), PC);
+    assert.strictEqual(selected('AT BN', [device(OLD, 'old', false, false)]), 'E: not connected');
+    assert.strictEqual(selected('AT BN', []), 'E: not connected');
+    // by name or address
+    let others = [device(PHONE, 'Büro "active":true, [PC]'.replace(/"/g, "'"), true, false), device(OLD, 'Tablet', false, false), device(TABLET, 'Tablet', true, false)];
+    assert.strictEqual(selected("AT BA Büro 'active':true, [PC]", others), PHONE);
+    assert.strictEqual(selected('AT BA Tablet', others), TABLET); // the connected one
+    assert.strictEqual(selected(`AT BA ${PHONE}`, others), PHONE);
+    assert.strictEqual(selected(`AT BA ${OLD}`, others), 'E: not connected');
+    ['Tab', 'Tablet 2', '1-000000000000'].forEach(name => assert.strictEqual(selected(`AT BA ${name}`, others), 'E: not found', name));
+    // maximum length of the list and of the names
+    let many = Array.from({length: 15}, (_, i) => device('1-0000000000' + (10 + i), 'ä'.repeat(19) + (10 + i), i > 11, false));
+    assert.strictEqual(selected('AT BA ' + 'ä'.repeat(19) + 24, many), '1-000000000024');
+
+    assert.deepStrictEqual(usb(run('AT BA', 'AT BA ' + 'x'.repeat(100))), ['E: not found', 'E: not found']);
+    assert.deepStrictEqual(usb(run('AT BN', '!esp E: x')), ['E: x']);
+    assert.deepStrictEqual(usb(run('AT BN', '!wait 3000')), ['E: no answer of the Bluetooth module']);
+    assert.deepStrictEqual(usb(run('AT BN', 'AT BN', list(...all), '!esp OK')), ['E: Bluetooth module is busy', 'OK']);
+    assert.deepStrictEqual(usb(run('!espversion 0.4.0', '!reboot', '!wait 1000', 'AT BN')), ['E: firmware of the Bluetooth module is too old']);
+
+    // requests of the web GUI via Wi-Fi at the same time, action of a button
+    let lines = run(connectGui, 'AT BN', '!esp WEB:AT BP list', list(...only(PC)), `!esp ${LIST}`, '!esp OK');
+    assert.deepStrictEqual(web(lines), [LIST]);
+    assert.deepStrictEqual(usb(lines), ['OK']);
+    lines = run('AT TR clear', 'AT TR press(b1) : BA Tablet', '!press b1', '!wait 100', '!release b1', '!wait 300', list(...others), '!esp OK');
+    assert.deepStrictEqual(module(lines).filter(line => line.startsWith('$BP')), ['$BP list', `$BP prefer ${TABLET}`]);
 });
 
 test('answers of the module can be missing', options, () => {

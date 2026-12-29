@@ -804,6 +804,24 @@ ATDevice.getBluetoothDevices = async function (onlyIfNotBusy) {
     }
 }
 
+/**
+ * Paired devices as parameter of the action "AT BA". A device is identified by its name if possible, otherwise by its address.
+ * @return {Promise<Object[]>} [{value, label, disabled: true if the device is blocked}], or null if there is no valid answer
+ */
+ATDevice.getBluetoothDeviceOptions = async function () {
+    let result = await ATDevice.getBluetoothDevices();
+    if (!result) return null;
+    let devices = result.devices.filter(device => device.stored);
+    return devices.map(device => {
+        let name = device.name.trim();
+        let unique = !!name && devices.filter(other => other.name.trim() === name).length === 1;
+        let label = name || L.translate('Unknown device // Unbekanntes Gerät');
+        if (!unique) label += ` (${device.address.substring(2).match(/../g).join(':')})`;
+        if (device.rule === 'block') label += ' ' + L.translate('(blocked) // (gesperrt)');
+        return {value: unique && name.replace(C.INVALID_PROFILENAME_CHARS, '') === name ? name : device.address, label: label, disabled: device.rule === 'block'};
+    });
+}
+
 /** @return {Promise<string>} error message, empty if successful */
 ATDevice.setBluetoothDeviceRule = async function (address, rule) {
     return getErrorText(await ATDevice.sendAtCmdWithResultForce(C.AT_CMD_PAIRINGS, `${rule} ${address}`));

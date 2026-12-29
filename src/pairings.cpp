@@ -526,6 +526,7 @@ static void reportHosts()
 
 static bool setRule(struct Host *host, enum HostRule rule)
 {
+  bool changed = host->rule != rule;
   if (rule == HOST_PREFERRED) {            // only one host can be preferred
     for (uint8_t i = 0; i < hostCount; i++)
       if (hosts[i].rule == HOST_PREFERRED) hosts[i].rule = HOST_ALLOWED;
@@ -538,7 +539,38 @@ static bool setRule(struct Host *host, enum HostRule rule)
     startWaiting(millis());
     if (connection.state == BT_PAIRED_HOST) accepted = connected;    // another host makes room for the preferred one
   } else if (!preferredHost()) waitForPreferred = false;
-  return saveHosts();
+  return !changed || saveHosts();
+}
+
+static void activate(struct Host *host)
+{
+  if (!host) console.println("E: not found");
+  else if (host->rule == HOST_BLOCKED) console.println("E: blocked");
+  else console.println(setRule(host, HOST_PREFERRED) ? "OK" : "E: storage full");
+}
+
+void activateNextHost()
+{
+  struct Host *current = ((connection.state == BT_PAIRED_HOST) && !refused) ? findHost(&connection.address) : 0;
+  struct Host *last = preferredHost() ? preferredHost() : current;     // it is possible that the preferred host was not reachable
+  struct Host *next = 0;
+  for (uint8_t i = 1; (i <= hostCount) && !next; i++) {
+    struct Host *host = &hosts[((last ? last - hosts : hostCount - 1) + i) % hostCount];
+    if ((host != current) && (host->rule != HOST_BLOCKED)) next = host;
+  }
+  activate(next ? next : current);
+}
+
+void activateHost(const char *name)
+{
+  while (*name == ' ') name++;
+  struct HostAddress address;
+  struct Host *found = ((strlen(name) == ADDRESS_LEN) && parseAddress(name, &address)) ? findHost(&address) : 0;
+  for (uint8_t i = 0; *name && (i < hostCount); i++) {
+    const char *hostName = hosts[i].name + strspn(hosts[i].name, " ");
+    if ((!found || (found->rule == HOST_BLOCKED)) && !strcmp(hostName, name)) found = &hosts[i];
+  }
+  activate(found);
 }
 
 static void removeHost(struct HostAddress address)
