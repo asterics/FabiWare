@@ -592,7 +592,16 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
         delay(500);
         break;  
       case CMD_BR:
+        if (par1 == 2 && console.selected() == PORT_MASK(PORT_WEB)) {
+          console.println("E: only possible via USB");
+          break;
+        }
         resetBTModule (par1);
+        if (par1 == 2) {      // data are forwarded in loop()
+          startBTModulePassThrough();
+          addonUpgrade = BTMODULE_UPGRADE_BOOTLOADER;
+          console.println("ESP32 boot loader ready");
+        }
         break;
     #endif 
   }

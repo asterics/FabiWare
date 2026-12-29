@@ -11,6 +11,7 @@
 #include <unistd.h>
 #include <ctype.h>
 #include <math.h>
+#include <deque>
 #include <string>
 #include <algorithm>
 #include <type_traits>
@@ -147,7 +148,15 @@ public:
   void begin(long) {}
   void flush() override { fflush(stdout); }
   bool polled = false;                                      // by the main loop
-  int available() override { if (!polled) simulatedTime++; return 0; }   // time passes while waiting for data
+  std::deque<uint8_t> input;                                // only used for binary data, commands: see receiveCommands()
+  bool connected = true;                                    // the PC has opened the port
+  explicit operator bool() const { return connected; }
+  int available() override {
+    if (!input.empty()) return input.size();
+    if (!polled) simulatedTime++;                           // time passes while waiting for data
+    return 0;
+  }
+  int read() override { if (input.empty()) return -1; int c = input.front(); input.pop_front(); return c; }
 };
 extern SerialStub Serial;
 

@@ -37,6 +37,18 @@ void updateBTModule();
 /** To be called after a reset or a firmware update of the module */
 void restartedBTModule();
 
+/**
+   Connects USB directly with the module, so that a program on the PC can use the boot loader in the ESP32 chip (web GUI or esptool).
+   This boot loader is always available, even if the firmware of the module or its updater (AT UG) does not work any more.
+*/
+void startBTModulePassThrough();
+
+/**
+   To be called periodically instead of updateBTModule()
+   @return false at the end: the program on the PC has closed the connection, or there were no data for a long time
+*/
+bool passThroughBTModule();
+
 /** To be called before other data are sent to the module: they must not be inserted into a line for the web GUI */
 void beginBTModuleMessage();
 

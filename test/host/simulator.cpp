@@ -26,6 +26,8 @@
   Only FLipMouse (compiled with -DFLIPMOUSE), its Bluetooth module is replaced. Everything it receives is printed as "ESP <line>":
     !esp <line>      the module sends a line
     !espversion 0.5  the module answers to $ID with this version from now on (at the start: 0.5.0). "none": no answer
+    !usb <hex>       binary data are sent to the serial interface of the device (only after AT BR 2)
+    !usb close       the program on the PC closes the serial interface ("open": opens it)
     !connect 8125    connects the serial interface of the module with this TCP port of the PC, e.g. an emulated ESP32. The program runs in real time
   Program argument "nosensors" simulates a device without sensors
 */
@@ -284,7 +286,7 @@ size_t AuxSerial::write(const uint8_t *data, size_t length) {
   return length;
 }
 bool isBluetoothAvailable() { return true; }
-void resetBTModule(int) { LOG("reset module"); fromModule.clear(); restartedBTModule(); }
+void resetBTModule(int downloadMode) { LOG("reset module %d", downloadMode); fromModule.clear(); restartedBTModule(); }
 void unpairAllBT() { beginBTModuleMessage(); Serial_AUX.println("$DP"); }
 
 static void connectModule(int port) {
@@ -325,6 +327,15 @@ static int deadzone(int v, int dz) { return v > dz ? v - dz : (v < -dz ? v + dz 
 static void loop() {
   runAlarms();
   #ifdef FLIPMOUSE
+    if (addonUpgrade == BTMODULE_UPGRADE_BOOTLOADER) {   // see performAddonUpgrade()
+      Serial.polled = true;
+      bool active = passThroughBTModule();
+      Serial.polled = false;
+      if (!active) { addonUpgrade = BTMODULE_UPGRADE_IDLE; resetBTModule(0); }
+      fflush(stdout);
+      simulatedTime++;
+      return;
+    }
     updateBTModule();
   #endif
   Serial.polled = true;
@@ -409,6 +420,9 @@ int main(int argc, char **argv) {
     else if (!strncmp(line, "!esp ", 5)) { moduleSends(line + 5); run(5); }
     else if (!strncmp(line, "!espversion ", 12)) moduleVersion = line + 12;
     else if (!strncmp(line, "!connect ", 9)) connectModule(atoi(line + 9));
+    else if (!strcmp(line, "!usb open")) Serial.connected = true;
+    else if (!strcmp(line, "!usb close")) Serial.connected = false;
+    else if (!strncmp(line, "!usb ", 5)) for (unsigned i = 5, value; sscanf(line + i, "%2x", &value) == 1; i += 2) Serial.input.push_back(value);
     #else
     else if (!strncmp(line, "!dns ", 5)) {
       static const uint8_t address[4] = {PORTAL_ADDRESS};

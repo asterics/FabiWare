@@ -43,6 +43,8 @@ bool isBluetoothConnected();
   #define BTMODULE_UPGRADE_START 1
   /** BT module upgrade: running (data is transmitted) */
   #define BTMODULE_UPGRADE_RUNNING 2
+  /** BT module upgrade: the boot loader in the ESP32 chip is active and connected with USB, see startBTModulePassThrough() */
+  #define BTMODULE_UPGRADE_BOOTLOADER 3
   
   /**
      @name mouseBT

@@ -206,6 +206,7 @@ L.HTTPRequest = function (url, method, responseType) {
                 reject();
             }
         };
+        xhr.onerror = () => reject(); // e.g. no internet connection
         xhr.send();
     });
 }

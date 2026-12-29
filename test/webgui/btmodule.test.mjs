@@ -112,6 +112,24 @@ test('update of the module is not possible via Wi-Fi', options, () => {
     assert.ok(module(run('AT UG')).includes('$UG'));
 });
 
+test('direct connection with the boot loader of the module', options, () => {
+    let lines = run(connectGui, '!esp WEB:AT BR 2', '!wait 100');
+    assert.deepStrictEqual(web(lines), ['E: only possible via USB']);
+    assert.ok(!lines.some(line => line.startsWith('HID reset')));
+
+    /** @return true if the module was started again */
+    let ended = (...script) => run('AT BR 2', script).includes('HID reset module 0');
+    assert.deepStrictEqual(run('AT BR 2').slice(-2), ['HID reset module 2', 'ESP32 boot loader ready']);
+    assert.ok(!ended('!wait 59000'));
+    assert.ok(ended('!wait 61000')); // no data
+    assert.ok(!ended('!usb 55', '!wait 50000', '!esp x', '!wait 50000'));
+    assert.ok(!ended('!usb close', '!wait 19000', '!usb open', '!wait 19000')); // the program on the PC is started
+    assert.ok(ended('!usb close', '!wait 21000'));
+    assert.ok(!ended('!usb 55', '!usb close', '!wait 2500', '!usb open', '!wait 2500')); // opened again
+    assert.ok(ended('!usb 55', '!usb close', '!wait 3500'));
+    assert.deepStrictEqual(usb(run('AT BR 2', '!usb 55', '!usb close', '!wait 3500', '!usb open', 'AT')).slice(-1), ['OK']); // commands are processed again
+});
+
 test('Wi-Fi: tones, name of the network, switching off', options, () => {
     let on = ['!tones', 'AT WF', '!esp WIFI:on', '!esp OK', `!esp ${STATE(true, false)}`, '!wait 1000'];
     let tones = lines => lines.filter(line => line.startsWith('TONE')).map(line => parseInt(line.substring(5)));

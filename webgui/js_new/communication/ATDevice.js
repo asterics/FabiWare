@@ -6,6 +6,7 @@ import {WebSocketCommunicator} from "../adapter/wscomm.js";
 import {MockCommunicator} from "../adapter/mockcomm.js";
 import {localStorageService} from "../localStorageService.js";
 import {triggerUtil} from "../util/triggerUtil.js";
+import {moduleFirmware} from "../util/moduleFirmware.js";
 
 let ATDevice = {};
 ATDevice.parseLiveData = true;
@@ -27,6 +28,7 @@ let _learnIntervalHandler = null;
 let _communicator;
 let _isInitialized = false;
 let _inRawMode = false;
+let _updatingBTModule = false;
 let _busyMethods = {};
 
 let _atCmdQueue = [];
@@ -209,11 +211,12 @@ ATDevice.getSensorInfo = function () {
     return info;
 }
 
+/** @return {Promise<string>} firmware version of the Bluetooth module, empty if it does not answer */
 ATDevice.getBTVersion = function () {
     ATDevice.sendAtCmdForce(C.AT_CMD_STOP_REPORTING_LIVE);
     return ATDevice.sendAtCmdWithResultForce(C.AT_CMD_ADDON_COMMAND, '$ID').then(result => {
-        result = result || '';
-        return Promise.resolve(result.trim() ? L.formatVersion(result) : '');
+        let version = (result || '').match(/ESP32miniBT_v(\d+\.\d+(\.\d+)?)/); // there can be other lines, e.g. if its firmware does not work
+        return version ? L.formatVersion(version[1]) : '';
     }).finally(() => {
         if (!_dontGetLiveValues) ATDevice.sendAtCmdForce(C.AT_CMD_START_REPORTING_LIVE);
     });
@@ -244,7 +247,7 @@ ATDevice.sendATCmd = function (atCmd, param, options) {
     }
     if (_inRawMode) {
         log.warn('not sending AT command because in raw mode.');
-        return Promise.reject();
+        return Promise.reject(new Error('not sent during the firmware update: ' + atCmd));
     }
     if ((options.onlyIfNotBusy && _atCmdQueue.length > 0)) {
         if (!options.dontLog) console.log('did not send cmd: "' + atCmd + "' because another command is executing.");
@@ -337,31 +340,63 @@ ATDevice.sendAtCmdWithResultForce = function (atCmd, param, options) {
     return ATDevice.sendAtCmdWithResult(atCmd, param, options);
 }
 
-ATDevice.upgradeBTAddon = async function (firmwareArrayBuffer, progressCallback) {
-    if (!_communicator.sendRawData) {
-        log.warn('upgrade not supported by communicator!')
-        return;
-    }    
+/**
+ * Installs a firmware in the Bluetooth module of the FLipMouse. Only for devices with the feature "bt-update" which are connected via USB.
+ * @param data {Uint8Array} content of a file which was checked before, see moduleFirmware.check()
+ * @param onProgress is called with the progress in percent
+ * @return {Promise<string>} version which is reported by the module afterwards, empty if it doesn't answer. Rejected if the update failed: it can be
+ *         repeated. In this case error.connectionLost is set if the connection to the device could not be established again
+ */
+ATDevice.updateBTModule = async function (data, onProgress) {
+    _updatingBTModule = true; // the browser asks before closing the page
+    try {
+        return await updateBTModule(data, onProgress);
+    } finally {
+        _updatingBTModule = false;
+    }
+}
+
+async function updateBTModule(data, onProgress) {
+    let wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    await wait(_autoSaveTimeout); // changed settings are sent with a delay
+    if (_savingPlanned) await ATDevice.save();
+    await ATDevice.sendAtCmdForce(C.AT_CMD_STOP_REPORTING_LIVE);
+    let port = _communicator.getSerialPort();
+    let ready = _communicator.waitForReceiving('ESP32 boot loader ready', 6000);
+    ATDevice.sendAtCmdForce(C.AT_CMD_RESET_ADDON, C.ADDON_BOOTLOADER);
+    _inRawMode = true; // nothing else can be sent from now on
     stopTestingConnection();
-    ATDevice.sendAtCmdForce(C.AT_CMD_STOP_REPORTING_LIVE);
-    ATDevice.sendAtCmdForce(C.AT_CMD_UPGRADE_ADDON);
-    _inRawMode = true;
-    return _communicator.waitForReceiving('OTA:ready', 15000).then(() => {
-        log.info('starting sending raw data');
-        return _communicator.sendRawData(firmwareArrayBuffer, progressCallback);
-    }).then(() => {
-        return _communicator.waitForReceiving('OTA:$FIN', 20000);
-    }).then(() => {
-        log.info('bluetooth upgrade successful!');
-        return Promise.resolve();
-    }).catch((error) => {
-        log.warn('BT addon update failed because: ' + error);
-        return Promise.reject();
-    }).finally(() => {
+    let closed = false;
+    try {
+        await ready;
+        await _communicator.close(); // the port is used by esptool-js now
+        closed = true;
+        await moduleFirmware.write(port, data, onProgress);
+    } finally {
+        await wait(4000); // the device starts the module and accepts commands again when the port was closed for 3 seconds
+        await reconnect();
         _inRawMode = false;
+        _liveValueLastUpdate = 0;
         if (!_dontGetLiveValues) ATDevice.sendAtCmdForce(C.AT_CMD_START_REPORTING_LIVE);
         startTestingConnection();
-    });
+    }
+    for (let end = Date.now() + 15000; Date.now() < end; await wait(500)) { // starting the module takes some time
+        let version = await ATDevice.getBTVersion();
+        if (version) return version;
+    }
+    return '';
+
+    async function reconnect() {
+        if (!closed) await _communicator.close();
+        for (let tries = 1; ; tries++) {
+            try {
+                return await _communicator.init();
+            } catch (error) {
+                if (tries === 3) throw Object.assign(new Error('could not connect again: ' + error), {connectionLost: true});
+                await wait(1000);
+            }
+        }
+    }
 }
 
 ATDevice.addConnectionTestHandler = function (fn) {
@@ -944,7 +979,7 @@ ATDevice.sendAudio =  async function(wavBuffer) {
 
     let serialCommunicator = ATDevice.getCommunicator();
     let failed = false;
-    if (!serialCommunicator.sendRawData) {
+    if (!serialCommunicator.sendAudioData) {
         log.warn('audio upload not supported by communicator!')
         return;
     }
@@ -1366,9 +1401,15 @@ function startTestingConnection() {
 
 function stopTestingConnection() {
     clearInterval(_connectionTestIntervalHandler);
+    _connectionTestIntervalHandler = null; // can be started again
 }
 
-window.addEventListener('beforeunload', () => {
+window.addEventListener('beforeunload', event => {
+    if (_updatingBTModule) { // the user is asked. Nothing is sent: the port must stay open if the page isn't closed
+        event.preventDefault();
+        event.returnValue = true; // for older browsers
+        return;
+    }
     if (ATDevice.isInitialized() && _currentProfile) {
         log.info('saving config before closing...');
         //sending in one command because two are not possible in beforeunload

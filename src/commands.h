@@ -148,6 +148,9 @@
      
           AT BC <string>  sends parameter to external UART (mostly ESP32 Bluetooth Addon)
           AT BR <uint>    resets the ESP32 bluetooth module (connected to RP 2040 on ArduinoNanoConnect board)  // NOTE: changed for RP2040! 
+                          0: start its firmware, 1: start the boot loader in the ESP32 chip,
+                          2: like 1, and connect it directly with USB until the program on the PC closes the connection (used by the web GUI
+                             for updating the firmware of the module)
           AT UG           start addon upgrade, Serial ports are transparent until ("$FIN") is received.
 
 

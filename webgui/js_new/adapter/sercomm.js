@@ -127,36 +127,6 @@ function SerialCommunicator() {
     }
 
     /**
-     * sends raw data to serial port
-     * @param arrayBuffer the binary data to send in an ArrayBuffer
-     * @param progressCallback optional function that is called with current percentage value of progress (0-100)
-     * @return {Promise<void>}
-     */
-    this.sendRawData = async function (arrayBuffer, progressCallback) {
-        if (!arrayBuffer) return;
-        if (!_port) {
-            throw 'sercomm: port not initialized. call init() before sending data.';
-        }
-        _sendingRaw = true;
-        let array = new Int8Array(arrayBuffer);
-        let chunksize = 256;
-        let sent = 0;
-        let lastProgress = null;
-        for (let i = 0; i < array.length; i += chunksize) {
-            sent += chunksize;
-            await _portWriter.write(array.slice(i, i + chunksize));
-            let progress = Math.floor((sent / array.length) * 100);
-            if (progressCallback && progress !== lastProgress) {
-                progressCallback(progress);
-                lastProgress = progress;
-                log.info(progress + '%');
-            }
-            await new Promise(resolve => setTimeout(() => resolve(), 10));
-        }
-        _sendingRaw = false;
-    }
-
-    /**
      * sends raw audio data to serial port
      * @param arrayBuffer the binary audio data (in wav format, 22Khz, mono) to send in an ArrayBuffer
      * @return {Promise<void>}
@@ -255,7 +225,7 @@ function SerialCommunicator() {
 
     async function listenToPort() {
         const textDecoder = new TextDecoderStream();
-        _port.readable.pipeTo(textDecoder.writable);
+        _port.readable.pipeTo(textDecoder.writable).catch(() => {}); // end of the connection, errors are also reported by the reader below
         _portReader = textDecoder.readable.getReader();
 
         // Listen to data coming from the serial device.

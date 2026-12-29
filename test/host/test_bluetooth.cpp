@@ -32,6 +32,7 @@ void AuxSerial::flush() {}
 size_t AuxSerial::write(const uint8_t *data, size_t length) { sent.insert(sent.end(), data, data + length); return length; }
 void beginBTModuleMessage() { prepared++; }
 void restartedBTModule() {}
+bool passThroughBTModule() { return false; }
 
 static int failed = 0;
 #define CHECK(x) do { if (!(x)) { printf("FAILED (line %d): %s\n", __LINE__, #x); failed++; } } while (0)

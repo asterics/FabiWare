@@ -39,6 +39,9 @@
 #define ANSWER_TIMEOUT   2700          // a little bit less than the timeout of the web GUI (ms)
 #define START_DELAY      1500          // Wi-Fi after the startup melody (ms)
 #define MAX_REQUESTS        8
+#define PASS_START_TIME 20000          // direct connection with USB: time for starting the program on the PC (ms)
+#define PASS_CLOSED_TIME 3000          // it has closed the connection. It can be interrupted for a moment, e.g. for opening it again (ms)
+#define PASS_IDLE_TIME  60000          // no data. Deleting the old firmware takes up to half a minute (ms)
 
 enum AnswerType { ANSWER_OK, ANSWER_LIST, ANSWER_STATE, ANSWER_LOG };
 
@@ -314,6 +317,42 @@ static void poll(uint32_t now)
   polled = true;
   sendCommand("$GC", "");
   if (wifiActive) request("$WF ", "state", ANSWER_STATE, 0);
+}
+
+//
+//  Direct connection between USB and the module
+//
+
+static uint32_t passDataTime = 0, passOpenTime = 0;
+static bool passUsed = false;          // the program on the PC has already sent data
+
+void startBTModulePassThrough()
+{
+  while (Serial.available()) Serial.read();
+  while (Serial_AUX.available()) Serial_AUX.read();
+  passUsed = false;
+  passDataTime = passOpenTime = millis();
+}
+
+bool passThroughBTModule()
+{
+  uint8_t data[256];
+  uint32_t now = millis();
+  size_t length = 0;
+  while (length < sizeof(data) && Serial.available()) data[length++] = Serial.read();
+  if (length) {
+    Serial_AUX.write(data, length);
+    passUsed = true;
+    passDataTime = now;
+  }
+  length = 0;
+  while (length < sizeof(data) && Serial_AUX.available()) data[length++] = Serial_AUX.read();
+  if (length) {
+    Serial.write(data, length);
+    passDataTime = now;
+  }
+  if (Serial) passOpenTime = now;
+  return (now - passOpenTime < (passUsed ? PASS_CLOSED_TIME : PASS_START_TIME)) && (now - passDataTime < PASS_IDLE_TIME);
 }
 
 void updateBTModule()

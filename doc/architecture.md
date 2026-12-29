@@ -194,18 +194,41 @@ time: the page asks the device for its features (`AT ID`), so different versions
 
 1. Commit the web GUI, so that the version contains the right date.
 2. FabiWare: build and test, publish the `.uf2` files as release on GitHub.
-3. ESP32: update the copy, build and test, commit, publish the `.bin` file as release.
+3. ESP32: update the copy, build and test, commit, publish the file as release: `esp32_mouse_keyboard.fm3` is the firmware for the FLipMouse 3
+   (Arduino Nano RP2040 Connect), `esp32_mouse_keyboard.bin` the one for the separate module of older devices (miniBT). Don't mix them up.
 4. Website: update the copy, commit, push the branch `main`. It has to be the last step: the page requires at least the firmware version
    `C.UNIFIED_GUI_MIN_FIRMWARE_VERSION` and offers the latest release of FabiWare for updating, which must already exist. Browsers can show
    the former page when it is opened for the first time afterwards, because it is cached (`serviceWorker.js`).
 
-The web GUI does not update the firmware of the ESP32, users have to do this separately.
+The web GUI offers the latest release of the ESP32 firmware for FLipMouse users, see below.
+
+### Updating the firmware of the ESP32 (FLipMouse)
+
+The web GUI (general tab, only via USB) writes the `.fm3` file with the boot loader in the ESP32 chip. This boot loader can't be overwritten, so
+an update can be repeated in any case, even if the installed firmware crashes at the start or the updater is missing:
+
+1. `AT BR 2` starts the boot loader and connects it directly with USB (`passThroughBTModule()` in `src/btmodule.cpp`). This ends 3 seconds after
+   the program on the PC has closed the port, or after 60 seconds without data. Then the ESP32 is started normally.
+2. `webgui/js_new/util/moduleFirmware.js` checks the file (project, chip, checksum, not made for the miniBT module), reads the partition table,
+   writes the program to `ota_0` and finally selects it in `otadata`. Paired devices, partition table and updater are not changed. It uses
+   [esptool-js](https://github.com/espressif/esptool-js) (`webgui/lib`, unmodified, Apache license). It is only loaded when it is needed and not
+   packed into the devices.
+3. The GUI connects again and compares the version of the module.
+
+Meanwhile keyboard shortcuts are blocked and the browser asks before the page is closed or reloaded.
+
+Compressed data must only be written to partitions which end at a multiple of 32 KB: the boot loader always writes complete blocks of this size.
+
+The former way still exists: `AT UG` starts the updater in the ESP32 ([esp32_addon_bootloader](https://github.com/asterics/esp32_addon_bootloader)),
+`update.py` sends the file. It deletes the installed firmware immediately, does not check for which module the file is made, and is not available
+any more if the installed firmware does not work.
 
 ## Tests
 
 `sh test/run.sh` runs all tests on a PC in less than a minute (needs `g++` and, for the tests of the GUI, `node`):
 
 * `test/host/test_triggers.cpp`: trigger detection with simulated time
+* `test/webgui/moduleupdate.test.mjs`: firmware update of the ESP32 with a simulated boot loader (`fake-esp32.mjs`)
 * `test/host/test_force.cpp`: driver of the force sensor with a simulated sensor, pauses and failed transfers
 * `test/host/simulator.cpp`: the firmware itself, only the hardware drivers are replaced (`test/host/stubs`). It can also be used
   manually, the commands are described at the top of the file. `KEEP_SIMULATOR=/tmp/simulator sh test/run.sh` keeps the program.

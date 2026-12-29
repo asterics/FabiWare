@@ -10,8 +10,9 @@ firmwareUtil.extractBoardValue = function (versionSuffix) {
 }
 
 
+/** Firmware of the Bluetooth module (ESP32) of the FLipMouse 3. The file with the extension .bin is made for the separate module of older devices. */
 firmwareUtil.getBTFWInfo = function () {
-    return getFWInfo('https://api.github.com/repos/asterics/esp32_mouse_keyboard/releases/latest', '.bin');  // TBD: use .fm3 for new firmware versions?
+    return getFWInfo('https://api.github.com/repos/asterics/esp32_mouse_keyboard/releases/latest', '.fm3');
 }
 
 firmwareUtil.getDeviceFWInfo = function () {

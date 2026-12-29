@@ -665,6 +665,13 @@
   */
   void performAddonUpgrade() 
   {
+    if (addonUpgrade == BTMODULE_UPGRADE_BOOTLOADER) {
+      if (passThroughBTModule()) return;
+      addonUpgrade = BTMODULE_UPGRADE_IDLE;
+      resetBTModule(0);     // start the program of the module
+      return;
+    }
+
     //update start
     if(addonUpgrade == BTMODULE_UPGRADE_START)
     {

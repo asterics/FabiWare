@@ -6,6 +6,7 @@ import { FaIcon } from "../components/FaIcon.js";
 import { BluetoothDevices } from "../components/BluetoothDevices.js";
 import { WifiAccess } from "../components/WifiAccess.js";
 import { HelpButton } from "../components/HelpButton.js";
+import { ModuleUpdate } from "../components/ModuleUpdate.js";
 import { L } from "../../lquery.js";
 import { firmwareUtil } from "../../util/firmwareUtil.js";
 import { FirmwareUpdateModal } from "../modals/FirmwareUpdateModal.js";
@@ -46,15 +47,11 @@ class TabGeneral extends Component {
             newMainVersion: unknown,
             mainVersionFWInfo: null,
             newMainVersionUrl: '',
-            btVersion: unknown,
             keyboardLayout: ATDevice.getConfig(C.AT_CMD_KEYBOARD_LAYOUT),
             buzzerMode: ATDevice.getConfig(C.AT_CMD_BUZZER_MODE),
             guideTones: ATDevice.getConfig(C.AT_CMD_GUIDE_TONES),
             audioVolume: ATDevice.getConfig(C.AT_CMD_AUDIO_VOLUME),
             changing: null, // AT command of the setting which is currently applied to all profiles
-            newBtVersion: unknown,
-            newBtVersionUrl: '',
-            btUpgradeProgress: null,
             showFirmwareModal: false
         }
 
@@ -88,15 +85,6 @@ class TabGeneral extends Component {
                 newMainVersionUrl: result.infoUrl
             });
         });
-        /* 
-        firmwareUtil.getBTFWInfo().then(result => {
-            this.setState({
-                newBtVersion: result.version,
-                newBtVersionUrl: result.infoUrl,
-                newBtVersionDownloadUrl: result.downloadUrl
-            });
-        });
-        */ 
     }
 
     getDeviceVersions() {
@@ -110,41 +98,7 @@ class TabGeneral extends Component {
         this.setState({
             versionSuffix: result
         });
-
-        /* The Flipmouse BT firmware update is currently disabled
-        ATDevice.getBTVersion().then(result => {
-            this.setState({
-                btVersion: result || unknown
-            });
-        })        
-        */
     }
-
-    /* The Flipmouse BT firmware update is currently disabled because the update process for the Nano 2040 Connect's ESP32 module can brick the ESP32.
-    updateBTFirmware() {
-        let thiz = this;
-        if (!confirm(L.translate('Do you want to update the Bluetooth firmware to version {?}? Hint: keep this tab open and in foreground while updating! // Möchten Sie die Bluetooth Firmware auf Version {?} aktualisieren? Hinweis: lassen Sie diesen Tab während dem Update im Vordergrund geöffnet!', this.state.newBtVersion))) {
-            return;
-        }
-        L.HTTPRequest(this.state.newBtVersionDownloadUrl, 'GET', 'arraybuffer', 'BT_FIRMWARE').then(result => {
-            thiz.setState({ btUpgradeProgress: 1 });
-            ATDevice.upgradeBTAddon(result, (progress) => {
-                thiz.setState({ btUpgradeProgress: progress || 1 });
-            }).then(() => {
-                thiz.setState({ btUpgradeProgress: null });
-                setTimeout(() => {
-                    thiz.getDeviceVersions();
-                }, 1000);
-            }).catch(() => {
-                alert(L.translate('Update of Bluetooth firmware failed! Please try again and keep tab in foreground while updating. // Aktualisierung der Firmware der Bluetooth Firmware fehlgeschlagen! Bitte erneut versuchen und Tab während dem Vorgang im Vordergund geöffnet lassen.'));
-                thiz.setState({
-                    btVersion: unknown,
-                    btUpgradeProgress: null
-                });
-            });
-        });
-    }
-    */
 
     updateFirmware() {
         this.setState({
@@ -303,32 +257,9 @@ class TabGeneral extends Component {
             ${html`<${FirmwareUpdateModal} close="${() => this.setState({ showFirmwareModal: false })}" fwInfo="${state.mainVersionFWInfo}" currentFwVersion="${this.state.mainVersion}"/>`}
         </div> 
         
-    <!-- The section for the FlipMouse BT firmware udpates is currently disabled because the update process for the Nano 2040 Connect's ESP32 module can brick the ESP32. 
-        <h3 class="mt-5 ${C.DEVICE_IS_FABI ? 'd-none' : ''}"> </h3>
-        <div class="container-fluid p-0 ${C.DEVICE_IS_FABI ? 'd-none' : ''}">
-            <div class="row">
-                <span class="col col-md-3">${L.translate('Installed Bluetooth firmware version: // Installierte Bluetooth-Firmware-Version:')}</span>   
-                <span class="col col-md-3"> ${this.state.btVersion}</span>   
-            </div>
-            <div class="row">
-                <span class="col col-md-3">${L.translate('Available Bluetooth firmware version: // Verfügbare Bluetooth-Firmware-Version:')}</span>   
-                <a rel="noreferrer" href="${this.state.newBtVersionUrl}" target="_blank" class="col col-md-3"> ${this.state.newBtVersion}</a>   
-            </div>
-            <div class="row mt-3">
-                <div class="col-12 col-md-4 mt-3 mt-md-0">
-                    <button class="col-12" onclick="${() => this.updateBTFirmware()}" disabled="${this.state.btUpgradeProgress}">    
-                        <span class="${this.state.btUpgradeProgress ? 'd-none' : ''}">
-                            <span class="sr-only">Bluetooth-Firmware: </span>
-                                ${L.isVersionNewer(this.state.btVersion, this.state.newBtVersion) ? L.translate('Update bluetooth firmware // Bluetooth-Firmware aktualisieren') : L.translate('Overwrite bluetooth firmware // Bluetooth-Firmware überschreiben')}
-                        </span>
-                            <span class="${this.state.btUpgradeProgress ? '' : 'd-none'}"><span class="sr-only">Bluetooth-Firmware: </span>
-                                ${L.translate('Updating... {?}% // Aktualisiere... {?}%', state.btUpgradeProgress)}
-                            </span>
-                    </button>   
-                </div>
-            </div>
-        </div> 
-    -->
+        ${!ATDevice.hasFeature('bt-update') || C.GUI_IS_ON_DEVICE ? '' : html`
+            <h2 class="mt-5">${L.translate('Firmware of the Bluetooth module // Firmware des Bluetooth-Moduls')}</h2>
+            <${ModuleUpdate} renderRow="${this.renderRow}" onUpdate="${() => this.getDeviceVersions()}"/>`}
 
         <h2 class="mt-5">${L.translate('Reset to default configuration // Rücksetzen auf Defaulteinstellungen')}</h2>
         <div class="row mt-2">

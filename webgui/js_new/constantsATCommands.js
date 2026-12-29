@@ -121,7 +121,8 @@ C.DEFAULT_TIMES = {'AT LP': 1000, 'AT MP': 400, 'AT TO': 750}; // identical to t
 
 // AT commands ESP32 BT-Addon specific (only supported by FlipMouse)
 C.AT_CMD_ADDON_COMMAND = 'AT BC';
-C.AT_CMD_UPGRADE_ADDON = 'AT UG';
+C.AT_CMD_RESET_ADDON = 'AT BR';
+C.ADDON_BOOTLOADER = 2; // parameter of AT BR: start the boot loader in the ESP32 chip and connect it with USB
 
 
 // Constants for live values (sent from the device), see doc/protocol.md

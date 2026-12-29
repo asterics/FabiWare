@@ -293,7 +293,7 @@ void reportCapabilities()
   console.print(",\"features\":[\"usb\",\"ir\",\"buzzer\",\"longpress-tones\"");
   #ifdef FLIPMOUSE
     if (isBluetoothAvailable()) console.print(",\"bt\"");
-    console.print(",\"bt-addon\"");
+    console.print(",\"bt-addon\",\"bt-update\"");
     if (btModuleHasWifi()) console.print(",\"bt-pairings\",\"wifi\"");
   #else
     console.print(",\"bt\",\"bt-pairings\",\"wifi\"");
