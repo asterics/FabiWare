@@ -123,7 +123,7 @@ of the file is the position in the list: moving and deleting renames files, and 
 | `adapter/lineProtocol.js` | commands and answers as text lines, for serial port and WebSocket |
 | `util/triggerUtil.js` | notation of triggers (identical to the firmware), readable text, conversion of `AT BM` |
 | `util/learnDetector.js` | finds the trigger that matches a recorded activity |
-| `ui/views/TabProfiles.js` | list of profiles: activate, move, rename, delete, upload and download |
+| `ui/views/TabProfiles.js` | list of profiles: activate, move, rename, delete, upload and download; profile test mode |
 | `ui/views/TabActions.js` | list of actions ("when ... then ..."), grouped by sensors |
 | `ui/modals/ActionEditModal.js` | dialog for one action with the sections "when" and "do this" |
 | `ui/components/LearnPanel.js`, `TriggerEditor.js` | two ways to define a trigger: do it on the device (Auto-Learn mode), or select from lists after stopping this mode |
@@ -131,6 +131,7 @@ of the file is the position in the list: moving and deleting renames files, and 
 | `ui/components/BluetoothDevices.js` | list of the paired Bluetooth devices in the tab "General" |
 | `ui/components/WifiAccess.js` | Wi-Fi access in the tab "General": on/off, network name, address |
 | `util/dialogUtil.js` | questions and messages, also if the dialogs of the browser are not available |
+| `ui/components/SettingsRow.js` | one line of a list of settings: name, explanation, input element |
 | `ui/components/HelpButton.js` | question mark next to a setting, shows an explanation |
 | `ui/components/PositionVisualization.js` | live view of the stick with automatic scaling and the maximum values |
 | `ui/modals/SetupWizard.js`, `util/calibrationUtil.js` | setup wizard: procedure, and calculation of the settings |

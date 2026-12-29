@@ -5,6 +5,7 @@ import { dialogUtil } from "../../util/dialogUtil.js";
 import { FaIcon } from "../components/FaIcon.js";
 import { ActionButton } from "../components/ActionButton.js";
 import { HelpButton } from "../components/HelpButton.js";
+import { ProfileTestModeSettings } from "../components/ProfileTestModeSettings.js";
 import { TextModal } from "../modals/TextModal.js";
 import { secretsUtil } from "../../util/secretsUtil.js";
 
@@ -680,6 +681,7 @@ class TabProfiles extends Component {
                         </div>
                     </div>
                 </div>
+                <${ProfileTestModeSettings}/>
             </div>
             ${TabProfiles.style}`;
     }

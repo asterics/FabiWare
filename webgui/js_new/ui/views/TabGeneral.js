@@ -5,7 +5,7 @@ import { dialogUtil } from "../../util/dialogUtil.js";
 import { FaIcon } from "../components/FaIcon.js";
 import { BluetoothDevices } from "../components/BluetoothDevices.js";
 import { WifiAccess } from "../components/WifiAccess.js";
-import { HelpButton } from "../components/HelpButton.js";
+import { renderSettingsRow } from "../components/SettingsRow.js";
 import { ModuleUpdate } from "../components/ModuleUpdate.js";
 import { L } from "../../lquery.js";
 import { firmwareUtil } from "../../util/firmwareUtil.js";
@@ -31,8 +31,6 @@ const SENSOR_GAIN_HELP = 'Determines how strongly the stick reacts to force. Hig
     + ' // Legt fest, wie stark der Stick auf Kraft reagiert. Hoch: geringe Kraft reicht aus, geeignet für schwache Bewegungen. Gering: mehr Kraft ist nötig, geeignet für starke Bewegungen.\nNach jeder Änderung wird der Stick kalibriert, daher bitte kurz nicht berühren. Danach sollten die anderen Einstellungen des Sticks überprüft werden, z.B. mit dem Assistenten im Stick-Tab.';
 const GUI_VERSION_HELP = 'Date and code of this web page. The page exists several times: on the website, and in the devices with Wi-Fi access. The same code means that the pages are identical. The page in a device is updated together with its firmware.'
     + ' // Datum und Code dieser Webseite. Die Seite gibt es mehrfach: auf der Website und in den Geräten mit WLAN-Zugang. Der gleiche Code bedeutet, dass die Seiten identisch sind. Die Seite in einem Gerät wird gemeinsam mit dessen Firmware aktualisiert.';
-const TEST_MODE_HELP = 'Useful if you operate this page with the device itself: changed settings are not applied immediately, so an unsuitable setting can\'t make the device unusable.\nA bar at the bottom of the page allows you to test the changed profile: the test starts after the countdown, and when the test duration is over, the former settings are active again. Changes are only kept if you save them there.'
-    + ' // Nützlich, wenn Sie diese Seite mit dem Gerät selbst bedienen: geänderte Einstellungen werden nicht sofort übernommen, daher kann eine unpassende Einstellung das Gerät nicht unbenutzbar machen.\nIn einer Leiste am unteren Rand der Seite kann das geänderte Profil getestet werden: der Test startet nach dem Countdown, und nach Ablauf der Test-Dauer sind wieder die bisherigen Einstellungen aktiv. Änderungen bleiben nur erhalten, wenn Sie sie dort speichern.';
 
 class TabGeneral extends Component {
 
@@ -119,20 +117,9 @@ class TabGeneral extends Component {
         }
     }
 
-    /**
-     * One line: name of the setting on the left, the element for changing it on the right
-     * @param id of the element which changes the setting, empty if it is only shown
-     * @param help (optional) see HelpButton
-     */
+    /** see renderSettingsRow() */
     renderRow(id, label, content, help) {
-        return html`
-            <div class="settings-row">
-                <div>
-                    ${id ? html`<label for="${id}">${L.translate(label)}</label>` : html`<span>${L.translate(label)}</span>`}
-                    ${help ? html`<${HelpButton} text="${help}" topic="${label}"/>` : ''}
-                </div>
-                <div>${content}</div>
-            </div>`;
+        return renderSettingsRow(id, label, content, help);
     }
 
     /** @param atCmd a setting which is stored separately for each profile, but always changed for all of them */
@@ -219,17 +206,7 @@ class TabGeneral extends Component {
             <h2 class="mt-5">${L.translate('Wi-Fi access for tablets and phones // WLAN-Zugang für Tablets und Handys')}</h2>
             <${WifiAccess}/>`}
 
-        <h2 class="mt-5">${L.translate('Profile test mode // Profil-Testmodus')}</h2>
-        ${this.renderRow('safeMode', 'Enable profile test mode: // Profil-Testmodus aktivieren:', html`
-            <input id="safeMode" type="checkbox" onchange="${(event) => ATDevice.setProfileTestModeOptions({ enabled: event.target.checked })}" checked="${ATDevice.isProfileTestMode()}"/>`, TEST_MODE_HELP)}
-        ${this.renderRow('testCountdown', 'Countdown before test [s]: // Countdown vor Test [s]:', html`
-            <${Slider} id="testCountdown" oninput="${(value) => ATDevice.setProfileTestModeOptions({ countdownSeconds: parseInt(value) })}"
-                min="1" max="120" value="${ATDevice.getProfileTestModeOptions().countdownSeconds}"/>`)}
-        ${this.renderRow('testDuration', 'Test duration [s]: // Test-Dauer [s]:', html`
-            <${Slider} id="testDuration" oninput="${(value) => ATDevice.setProfileTestModeOptions({ testSeconds: parseInt(value) })}"
-                min="1" max="600" value="${ATDevice.getProfileTestModeOptions().testSeconds}"/>`)}
-
-        <h2 class="mt-5">${L.translate('Firmware Update and Device Features // Firmware Aktualisierung und Gerätefunktionen ')}</h2>
+        <h2 class="mt-5">${L.translate('Device features and updates // Gerätefunktionen und Aktualisierungen')}</h2>
         <div class="container-fluid p-0">
             ${this.renderRow('', 'Detected device: // Erkanntes Gerät:', C.CURRENT_DEVICE)}
             ${this.renderRow('', 'Features and sensors: // Funktionen und Sensoren:', html`<span class="long-value">${state.versionSuffix || ''}</span>`)}
