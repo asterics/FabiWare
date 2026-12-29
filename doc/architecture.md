@@ -28,6 +28,8 @@
 | `src/console.*` | output of answers and reports to the connection which has sent the command (USB or web GUI), reading commands of both |
 | `src/accesspoint.*` | Wi-Fi access of FABI: button 1 at startup, `AT WF`, timeout. Access to the hardware in `accesspoint_pico.cpp` |
 | `src/webserver.*` | HTTP server for the web GUI, redirection of all other addresses to it (captive portal), WebSocket for AT commands |
+| `src/btmodule.*` | FLipMouse: messages of the ESP32 Bluetooth module, which is responsible for paired devices, Wi-Fi and the web server there. Implements the functions of `pairings.h`, `accesspoint.h` and `webserver.h` which are used by other modules |
+| `src/aux_serial.*` | FLipMouse: serial connection to the ESP32. Uses DMA, so that nothing gets lost while a profile is stored |
 | `src/dns.*` | name server of the access point: every name leads to the device |
 | `src/reporting.*` | `AT ID`, live reports, printing of profiles |
 | `src/modes.*` | processing of a new set of sensor values, cursor and joystick movement |
@@ -81,6 +83,11 @@ Files with API keys are never packed. The script stops with an error message if 
 
 **Captive portal:** after connecting to a network, phones and computers request a page with known content to find out if there is internet access.
 The device answers all names with its own address and redirects all of these requests to the web GUI, therefore the system opens it.
+
+**FLipMouse:** the web server and the packed web GUI are part of the ESP32 firmware
+([esp32_mouse_keyboard](https://github.com/asterics/esp32_mouse_keyboard), v0.5.0 or higher). After changing the web GUI, run `python3 update_webgui.py
+<FabiWare folder>` there. The ESP32 sends every command of the web GUI as a line `WEB:<command>`, answers and reports are sent back as `$WT <line>`.
+
 Two addresses are used, see `accesspoint.h`: Android only accepts a public address for the names, but browsers warn about unencrypted pages with
 public addresses, therefore the web GUI has a private one. The redirection leads to `/start`, a very small page which forwards to the web GUI:
 many programs in the background also follow redirections, they should not load the whole web GUI. The systems open the page

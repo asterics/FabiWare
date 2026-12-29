@@ -27,6 +27,9 @@ void initSources();
 /** Button 1 has no function until it is released, because it was used for something else during startup */
 void ignoreFirstButton();
 
+/** true until the button was released */
+bool isFirstButtonIgnored();
+
 /** Starts the sources of all detected sensors, called as soon as core 1 has finished the sensor initialisation */
 void initSensorSources();
 

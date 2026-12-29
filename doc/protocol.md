@@ -156,7 +156,8 @@ A profile that was stored by a former version contains `AT BM` commands until it
 
 ## Paired Bluetooth devices: AT BP
 
-Only for devices with the feature `bt-pairings` (FABI; the FLipMouse uses a separate Bluetooth module with its own commands, see `AT BC`).
+Only for devices with the feature `bt-pairings`: FABI, and the FLipMouse if its Bluetooth module (ESP32) has version 0.5.0 or higher of the firmware
+[esp32_mouse_keyboard](https://github.com/asterics/esp32_mouse_keyboard). The differences of the FLipMouse are described below.
 
 | Command | Meaning |
 |---|---|
@@ -199,13 +200,25 @@ closing its connection as soon as it was identified:
 
 The rules are valid for all profiles.
 
+### Differences of the FLipMouse
+
+The Bluetooth module performs these commands. Up to 3 devices can be connected at the same time:
+
+* without a preferred device, mouse and keyboard actions are sent to all connected devices. While the preferred device is connected, they are only
+  sent to this one. The other devices are neither refused nor disconnected
+* in the answer of `AT BP list`, every device also contains `active`: `true` if it currently receives mouse and keyboard actions
+* new devices can be paired as long as less than 3 devices are connected. `AT BP pair` disconnects the oldest one if there is no free connection
+* pressing button 1 for about 4 seconds removes all pairings (but not if it was already pressed while switching on, see `AT WF`)
+* additional errors: `E: Bluetooth module is not ready` (e.g. shortly after switching on), `E: firmware of the Bluetooth module is too old`,
+  `E: no answer of the Bluetooth module`
+
 ## Wi-Fi access: AT WF
 
-Only for devices with the feature `wifi` (FABI). The device opens its own Wi-Fi network (access point) and hosts the web GUI, so that a tablet,
+Only for devices with the feature `wifi` (FABI, and FLipMouse with version 0.5.0 or higher of its Bluetooth module). The device opens its own Wi-Fi network (access point) and hosts the web GUI, so that a tablet,
 phone or computer can be used for the configuration without cable, app or internet connection:
 
 1. Keep button 1 pressed while switching on the device, until two rising tones are played. (Or use the web GUI, or an input with the action `AT WF`)
-2. Connect with the network `FABI-XXXX`. The web GUI opens automatically, otherwise open `http://10.1.1.1`.
+2. Connect with the network `FABI-XXXX` (FLipMouse: Bluetooth name and 4 digits). The web GUI opens automatically, otherwise open `http://10.1.1.1`.
    (Phones: switch off mobile data for that, otherwise the browser does not use the Wi-Fi without internet access)
 
 | Command | Meaning |
@@ -220,6 +233,8 @@ The answer of `AT WF state` is one line containing a JSON object, all other comm
 ```json
 {"wifi":true, "name":"FABI-ABCD", "address":"http://10.1.1.1", "connected":false, "timeout":540}
 ```
+
+The web GUI sends `AT WF off` if the user presses the disconnect button while it is connected via Wi-Fi. `OK` is sent before the connection ends.
 
 `connected` is `true` if a web GUI is connected via Wi-Fi. `timeout` is the time in seconds until the access point is stopped automatically: this
 happens after 10 minutes without a connected web GUI. After a restart, the access point is only active if button 1 is pressed.
@@ -263,7 +278,7 @@ The answer is one line containing a JSON object (shortened and wrapped here):
 
 | Property | Meaning |
 |---|---|
-| `ready` | `false`: the detection of the sensors is not finished, ask again after a short time |
+| `ready` | `false`: the detection of the sensors (FLipMouse: and of the Bluetooth module) is not finished, ask again after a short time |
 | `profiles` | maximum number of profiles, maximum number of characters of a name (missing in former versions: 13 bytes) |
 | `features` | optional functions of the device; the GUI only shows matching settings |
 | `trigger` | limits of `AT TR`; `bmButtons` is the number of physical buttons used for converting `AT BM` |

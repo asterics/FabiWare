@@ -47,6 +47,7 @@ extern recursive_mutex_t sensorAccessMutex;
 using std::min;
 using std::max;
 #define constrain(v, lo, hi) ((v) < (lo) ? (lo) : ((v) > (hi) ? (hi) : (v)))
+inline long map(long v, long inMin, long inMax, long outMin, long outMax) { return (v - inMin) * (outMax - outMin) / (inMax - inMin) + outMin; }
 #define A0 26
 #define A1 27
 #define A2 28

@@ -2,7 +2,8 @@
   FabiWare - AsTeRICS Foundation
   For more info please visit: https://www.asterics-foundation.org
 
-  Module: pairings.h - paired Bluetooth devices (hosts): list, remove, prefer, block. Not available for the FLipMouse (separate Bluetooth module)
+  Module: pairings.h - paired Bluetooth devices (hosts): list, remove, prefer, block.
+  For the FLipMouse, this is done by its separate Bluetooth module (up to 3 connections, see btmodule.h). Everything below is only valid for FABI.
 
   This program is free software; you can redistribute it and/or modify
   it under the terms of the GNU General Public License as published by
@@ -32,6 +33,9 @@
 #define _PAIRINGS_H_
 
 #include <Arduino.h>
+
+/** Performs "AT BP <parameter>" and prints the answer */
+void pairingCommand(const char *parameter);
 
 #ifndef FLIPMOUSE
 
@@ -79,9 +83,6 @@ void initPairings();
 
 /** To be called periodically: refuses connections, stores the names of the hosts */
 void updatePairings(uint32_t now);
-
-/** Performs "AT BP <parameter>" and prints the answer */
-void pairingCommand(const char *parameter);
 
 /** Stores an event for troubleshooting, see AT BP log. Can be called by callbacks.
     @param event  must be a constant text */

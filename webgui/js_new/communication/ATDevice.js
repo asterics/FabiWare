@@ -43,6 +43,7 @@ let _liveData = {};
 let _liveValueHandler = null;
 
 let _autoSaveTimeout = 750;
+let _savingPlanned = false;
 let _dontGetLiveValues = false;
 
 
@@ -87,8 +88,7 @@ ATDevice.init = function (dontGetLiveValues) {
             if (_communicator.close) _communicator.close();
             return Promise.reject(C.ERROR_SERIAL_CONNECT_FAILED);
         }
-        let device = info.device.toLowerCase();
-        C.CURRENT_DEVICE = [C.AT_DEVICE_FABI, C.AT_DEVICE_FLIPMOUSE, C.AT_DEVICE_FLIPPAD].filter(name => device.includes(name.toLowerCase()))[0];
+        C.CURRENT_DEVICE = getKnownDevice(info);
         C.DEVICE_IS_FABI = C.CURRENT_DEVICE === C.AT_DEVICE_FABI;
         C.DEVICE_IS_FM = C.CURRENT_DEVICE === C.AT_DEVICE_FLIPMOUSE;
         C.DEVICE_IS_FLIPPAD = C.CURRENT_DEVICE === C.AT_DEVICE_FLIPPAD;
@@ -128,6 +128,11 @@ ATDevice.isInitialized = function () {
     return _isInitialized;
 }
 
+function getKnownDevice(info) {
+    let device = info.device.toLowerCase();
+    return [C.AT_DEVICE_FABI, C.AT_DEVICE_FLIPMOUSE, C.AT_DEVICE_FLIPPAD].filter(name => device.includes(name.toLowerCase()))[0];
+}
+
 /**
  * asks the device for its description. Repeated if the device was just started and the detection of sensors is not finished yet.
  * @return {Promise<Object>} see doc/protocol.md, "AT ID". For firmware versions < 4 only the properties device, version and board are available.
@@ -136,7 +141,7 @@ async function requestDeviceInfo() {
     for (let tries = 0; tries < 15; tries++) {
         let result = await ATDevice.sendAtCmdWithResultForce(C.AT_CMD_VERSION);
         _deviceInfo = parseDeviceInfo(result);
-        let received = !!_deviceInfo.device; // first answer can be incomplete if the device was already sending when it was connected
+        let received = !!getKnownDevice(_deviceInfo); // first answer can be incomplete or something else if the device was already sending when it was connected
         if ((received && _deviceInfo.ready !== false) || (!received && tries >= 2)) break;
         await new Promise(resolve => setTimeout(resolve, 300));
     }
@@ -619,12 +624,14 @@ ATDevice.save = async function (profile, force) {
 };
 
 ATDevice.planSaving = function () {
+    _savingPlanned = true;
     L.debounce(() => {
         ATDevice.save();
     }, _autoSaveTimeout, 'ATDEVICE_SAVE');
 }
 
 ATDevice.abortAutoSaving = function () {
+    _savingPlanned = false;
     L.clearDebounce('ATDEVICE_SAVE');
 }
 
@@ -747,7 +754,8 @@ ATDevice.checkProfileName = function (name, currentName) {
  * Paired computers, phones etc. Only for devices with the feature "bt-pairings".
  * These settings do not belong to a profile, therefore they are also changed immediately in profile test mode.
  * @param onlyIfNotBusy if true, nothing is requested while other commands are waiting
- * @return {Promise<Object>} {devices: [{address, name, rule: 'allow' | 'prefer' | 'block', connected, stored: false if it is only known until it disconnects}],
+ * @return {Promise<Object>} {devices: [{address, name, rule: 'allow' | 'prefer' | 'block', connected, stored: false if it is only known until it disconnects,
+ *         active: only if several devices can be connected, false if mouse and keyboard actions are sent to another one}],
  *         max, pairing: true if the pairing mode is active, oldKey: address of a device which could not connect because of an old key}, or null if there is no valid answer
  */
 ATDevice.getBluetoothDevices = async function (onlyIfNotBusy) {
@@ -797,6 +805,21 @@ ATDevice.getWifiState = async function (onlyIfNotBusy) {
 /** @return {Promise<string>} error message, empty if successful */
 ATDevice.setWifiActive = async function (active) {
     return getErrorText(await ATDevice.sendAtCmdWithResultForce(C.AT_CMD_WIFI, active ? 'on' : 'off'));
+}
+
+/**
+ * Switches the access point off which hosts this page. Afterwards the device is not connected any more.
+ * @return {Promise<string>} error message, empty if successful
+ */
+ATDevice.switchOffOwnWifi = async function () {
+    let failed = L.translate('The Wi-Fi could not be switched off, because there is no connection to the device. It is switched off automatically after 10 minutes without connection. // Das WLAN konnte nicht ausgeschaltet werden, weil keine Verbindung zum Gerät besteht. Es wird nach 10 Minuten ohne Verbindung automatisch ausgeschaltet.');
+    if (!_connected || !_communicator.isOpen()) return failed;
+    if (_savingPlanned) await ATDevice.save(); // last change of the user
+    let error = getErrorText(await ATDevice.sendAtCmdWithResultForce(C.AT_CMD_WIFI, 'off', {timeout: 1500})); // no answer: the connection has already ended
+    if (error) return error;
+    stopTestingConnection();
+    await _communicator.close();
+    return '';
 }
 
 /** @return {string} error message for the user if the device refused a command, otherwise an empty string */

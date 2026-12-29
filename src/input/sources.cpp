@@ -287,6 +287,8 @@ void ignoreFirstButton()
   firstButtonTime = millis();
 }
 
+bool isFirstButtonIgnored() { return firstButtonIgnored; }
+
 void initSources()
 {
   startSource(&buttonSource);

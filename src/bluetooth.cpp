@@ -17,6 +17,9 @@
 */
 
 #include "bluetooth.h"
+#ifdef FLIPMOUSE
+  #include "btmodule.h"
+#endif
 
 #ifndef FLIPMOUSE   // necessary for RP Pico boards
   // TBD: find out / prevent this redfinition problem !?
@@ -280,8 +283,6 @@
   
   #define BT_MINIMUM_SENDINTERVAL 20     // reduce mouse reports in BT mode (in milliseconds) !
   
-  static char macaddress[] = "00 00 00 00 00 00";  // len: 18
-  uint8_t bt_connected = 0;
   
   uint8_t bt_available = 0;
   uint8_t activeKeyCodes[6];
@@ -336,6 +337,7 @@
       //according to:
       //https://learn.adafruit.com/introducing-bluefruit-ez-key-diy-bluetooth-hid-keyboard/sending-keys-via-serial
   
+      beginBTModuleMessage();
       Serial_AUX.write((uint8_t)0xFD);
   
       //stuffing...
@@ -424,6 +426,7 @@
     DEBUG_OUT.println(activeKeyCodes[5], HEX);
   #endif
   
+    beginBTModuleMessage();
     Serial_AUX.write((uint8_t)0xFD);            //raw HID
     Serial_AUX.write((uint8_t)activeModifierKeys);    //modifier keys
     Serial_AUX.write((uint8_t)0x00);
@@ -589,82 +592,13 @@
     //start the AUX serial port 115200 8N1
     ///@note FM2 uses 9k6, ESP32 firmware must detect board and baud rate setting
     Serial_AUX.begin(115200);
-    
+
     resetBTModule(0);  // start ESP32 module!
     delay (500);
     Serial_AUX.flush();
     
     bt_available = 1;
   }
-  
-  /**
-     @name detectBTResponse
-     @param int c: incoming character from BT module
-     @return outgoming character (value for c is propagated)
-  
-     detects certain replies from the BT module (eg. if a paired connection was returned after sendind $GC)
-  */
-  int detectBTResponse (int c)
-  {
-    #define STATE_FIND_MESSAGE 0
-    #define STATE_GET_ARGUMENT 1
-    
-    static char messageConnected[] = "CONNECTED:";
-    static unsigned int checkpos=0;
-    static int state=STATE_FIND_MESSAGE;
-  
-    switch (state) {
-      case  STATE_FIND_MESSAGE:    
-            if (c==messageConnected[checkpos++]) {
-              if (checkpos == strlen(messageConnected)) {
-                state=STATE_GET_ARGUMENT;
-                checkpos=0;
-              }
-            }
-            else checkpos=0;
-            break;
-      case  STATE_GET_ARGUMENT:
-            macaddress[checkpos++]=(char)c;
-            if (checkpos>=sizeof(macaddress)-1) {
-              checkpos=0;
-              bt_connected=1;
-              state=STATE_FIND_MESSAGE;
-            }
-            break;
-     //TBD: Eventually assign a BLE device to one profile, MAC addresses are accessible via "$GP" (read) / "$SW" (select device)
-  
-    }
-    return(c);  
-  }
-  
-  /**
-     @name updateBTConnectionState
-     @return none
-  
-     periodically polls the BT modue for connections
-  */
-  void updateBTConnectionState () {
-    NB_DELAY_START(btconnection,2000)    
-      if (isBluetoothAvailable()) {
-        Serial_AUX.write("$GC\n");
-        bt_connected=0;  // will be updated in case the BT-module sends back connection/mac address
-      }
-    NB_DELAY_END
-  }
-  
-  
-  /**
-     @name isBluetoothConnected
-     @param none
-     @return true, if the BT module is connected (paired) false if not
-  
-     This method returns true, if the BT module is currently paired to a host device
-     False will be returned otherwise
-  */
-  bool isBluetoothConnected() {
-    return(bt_connected);
-  }
-  
   
   /**
      @name setBTName
@@ -676,6 +610,7 @@
   */
   void setBTName(char * BTName) {
     //set module name for BT advertising
+    beginBTModuleMessage();
     Serial_AUX.print("$NAME ");
     Serial_AUX.println(BTName);  
   }
@@ -688,6 +623,7 @@
   
   */
   void unpairAllBT() {
+    beginBTModuleMessage();
     Serial_AUX.println("$DP");
   }
   
@@ -732,7 +668,6 @@
     //update start
     if(addonUpgrade == BTMODULE_UPGRADE_START)
     {
-      Serial_AUX.end();
       Serial_AUX.begin(500000); //switch to higher speed...
       Serial.flush();
       Serial_AUX.flush();
@@ -754,6 +689,7 @@
           Serial_AUX.begin(115200); //switch to lower speed...   // NOTE: changed for RP2040! 
           Serial.flush();
           Serial_AUX.flush();
+          restartedBTModule();
           return;
         }
       }
@@ -781,6 +717,7 @@
               Serial_AUX.begin(115200); //switch to lower speed...  // NOTE: changed for RP2040! 
               Serial.flush();
               Serial_AUX.flush();
+              restartedBTModule();
               } else readstate_f=0;
             break;
           default: 
@@ -822,6 +759,7 @@
     }
    
     digitalWrite (6, LOW);
+    restartedBTModule();
   }
   
   
@@ -834,6 +772,7 @@
   */
   void sendBTJoystickReport()
   {
+    beginBTModuleMessage();
     Serial_AUX.write((uint8_t)0xFD); //raw HID report
     Serial_AUX.write((uint8_t)0x00); //stuffing
     Serial_AUX.write((uint8_t)0x01); //joystick interface
@@ -854,7 +793,7 @@
     if (axis < 0 || axis > 5) return;  // if invalid axis, do nothing
 
     // map the axis to int8
-    int8_t mapped_value = map(axis, 0, 1023, -127, 127);
+    int8_t mapped_value = map(constrain(value, 0, 1023), 0, 1023, -127, 127);
         
     // update the report bytes
     joystickReport[axis] = mapped_value;
@@ -900,7 +839,7 @@
   void joystickBTHat(int val)
   {
     if(val < 0) joystickReport[6] = 0;
-    if(val >= 0 && val <= 360) joystickReport[6] = map(val,0,360,1,8);
+    if(val >= 0 && val <= 360) joystickReport[6] = (val % 360) / 45 + 1;  // 1: up, 2: up-right, ... 8: up-left
     
     sendBTJoystickReport();
   }

@@ -5,7 +5,8 @@
   Module: accesspoint.h - Wi-Fi access point for configuring the device without USB connection
 
   The device creates its own Wi-Fi network and hosts the web GUI, e.g. for tablets which can't use the GUI via USB. Phones and computers open
-  the web GUI automatically after connecting to this network ("captive portal", see webserver.h and dns.h). Not available for the FlipMouse.
+  the web GUI automatically after connecting to this network ("captive portal", see webserver.h and dns.h).
+  For the FlipMouse, this is done by its Bluetooth module, only the first group of functions is available there (see btmodule.h).
 
   The access point is only active on request: if button 1 is pressed while the device is switched on, or by AT WF, which can also be used as
   action of an input. It is switched off again if no web GUI has been connected for some time. Bluetooth remains active.

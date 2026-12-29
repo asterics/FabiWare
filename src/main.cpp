@@ -64,6 +64,7 @@
 #include "actions.h"
 #include "input/sources.h"
 #include "pairings.h"
+#include "btmodule.h"
 #include <hardware/watchdog.h>
 
 
@@ -178,9 +179,7 @@ void setup() {
   initGPIO();
   initIR();
   initSources();           // buttons are available immediately, other sources as soon as the sensors were detected
-  #ifndef FLIPMOUSE
-    checkAccessPointButton();   // button 1 is pressed: start the Wi-Fi access point
-  #endif
+  checkAccessPointButton();   // button 1 is pressed: start the Wi-Fi access point
   loadDefaultTriggers();
   initStorage();   // initialize storage if necessary
   initAudio();
@@ -229,11 +228,7 @@ void loop() {
       performAddonUpgrade();
       return;   // in upgrade mode, no other functions or commands are processed!
     }
-    updateBTConnectionState(); // check if BT is connected (for pairing indication LED animation)
-    // if incoming data from BT-addOn: forward it to host serial interface
-    while (Serial_AUX.available() > 0) {
-      Serial.write(detectBTResponse(Serial_AUX.read()));
-    }
+    updateBTModule();   // process messages of the BT-addOn: connection state, web GUI via Wi-Fi
   #endif
   
   receiveCommands();    // AT commands via USB or from the web GUI hosted by the device
@@ -264,8 +259,8 @@ void loop() {
     updateTones();    // mode indication via audio signals (buzzer)
     #ifndef FLIPMOUSE
       updatePairings(millis());   // preferred and blocked Bluetooth devices
-      updateAccessPoint(millis());
     #endif
+    updateAccessPoint(millis());
   NB_DELAY_END //lastInteraction
 
   #ifdef RP2350  // low power / battery support only available for RP2350

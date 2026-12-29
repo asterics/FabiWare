@@ -122,19 +122,21 @@
           AT RS           resets FABI settings and restores default configuration (deletes EEPROM and restores the default profile)
           AT RE           perform a reboot (SW-reset)
 
-    Paired Bluetooth devices (not supported by FlipMouse), <address> as printed by AT BP list:
+    Paired Bluetooth devices, <address> as printed by AT BP list (FlipMouse: needs firmware v0.5.0 of the Bluetooth module):
 
           AT BP list               prints all paired devices (JSON)
           AT BP pair               pairing mode: disconnects the current device and refuses all known devices, until a new one was paired (max. 2 minutes)
+                                   (FlipMouse: up to 3 devices can be connected, only the oldest one is disconnected if there is no free connection)
           AT BP pair stop          ends the pairing mode
           AT BP remove <address>   removes a pairing
           AT BP log                prints the last Bluetooth events (time in ms, event, value), for troubleshooting
           AT BP prefer <address>   preferred device: after the start and after the end of a connection, other devices have to wait 10 seconds
                                    (only one device can be preferred; if another one is currently connected, it is disconnected)
+                                   (FlipMouse: only this device receives mouse and keyboard actions while it is connected)
           AT BP block <address>    a blocked device can't connect any more
           AT BP allow <address>    normal device: neither preferred nor blocked
 
-    Wi-Fi access point which hosts the web GUI (not supported by FlipMouse):
+    Wi-Fi access point which hosts the web GUI (FlipMouse: needs firmware v0.5.0 of the Bluetooth module):
 
           AT WF                    starts or stops the access point, e.g. as action of a button
           AT WF state              prints state, network name and address of the web GUI (JSON)
@@ -271,25 +273,22 @@
   /* timing */                                                                   \
   X(AD, UINT) X(LP, UINT) X(MP, UINT) X(TO, UINT)                                \
   /* learn mode */                                                               \
-  X(LM, UINT)
+  X(LM, UINT)                                                                    \
+  /* Bluetooth pairings, Wi-Fi */                                                \
+  X(BP, STRING) X(WF, STRING)
 
 #ifdef FLIPMOUSE
 #define AT_COMMANDS_BT_ADDON(X) \
   /* BT-Housekeeping / FM-Only */        \
   X(BC, STRING) X(BR, UINT) X(UG, NONE)
-#define AT_COMMANDS_FABI(X)
 #else
 #define AT_COMMANDS_BT_ADDON(X)
-#define AT_COMMANDS_FABI(X) \
-  /* Bluetooth pairings, Wi-Fi */         \
-  X(BP, STRING) X(WF, STRING)
 #endif
 
 enum atCommands {
   #define COMMAND_ID(name, type) CMD_##name,
   AT_COMMANDS(COMMAND_ID)
   AT_COMMANDS_BT_ADDON(COMMAND_ID)
-  AT_COMMANDS_FABI(COMMAND_ID)
   #undef COMMAND_ID
   NUM_COMMANDS
 };

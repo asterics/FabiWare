@@ -1,7 +1,7 @@
 import { h, Component } from '../../../lib/preact.min.js';
 import htm from '../../../lib/htm.min.js';
 import { ATDevice } from "../../communication/ATDevice.js";
-import { dialogUtil } from "../../util/dialogUtil.js";
+import { MainView } from "../views/MainView.js";
 import { HelpButton } from "./HelpButton.js";
 import { L } from "../../lquery.js";
 
@@ -52,9 +52,7 @@ class WifiAccess extends Component {
 
     async toggle() {
         let active = this.state.wifi.wifi;
-        if (active && C.GUI_IS_ON_DEVICE && !await dialogUtil.confirm(L.translate('This page is connected via Wi-Fi. Do you really want to switch it off and end the connection? // Diese Seite ist über WLAN verbunden. Möchten Sie es wirklich ausschalten und die Verbindung beenden?'))) {
-            return;
-        }
+        if (active && MainView.isConnectedViaWifi()) return MainView.instance.disconnect(); // asks the user
         this.change(() => ATDevice.setWifiActive(!active));
     }
 

@@ -39,7 +39,7 @@ const CUSTOM = {
 
 const VARIANTS = {
     fabi: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'wifi', 'audio'], sources: [BUTTONS(5), PRESSURE, STICK('InternalADC')] },
-    flipmouse: { device: 'Flipmouse', board: 'ARDUINO_NANO_RP2040_CONNECT', buttons: 3, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-addon'], sources: [BUTTONS(3), PRESSURE, STICK('NAU7802')] },
+    flipmouse: { device: 'Flipmouse', board: 'ARDUINO_NANO_RP2040_CONNECT', buttons: 3, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-addon', 'bt-pairings', 'wifi'], sources: [BUTTONS(3), PRESSURE, STICK('NAU7802')] },
     buttons: { device: 'FABI', board: 'Raspberry_Pi_Pico_W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'wifi', 'audio'], sources: [BUTTONS(5)] },
     custom: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'wifi', 'audio'], sources: [BUTTONS(5), PRESSURE, CUSTOM] }
 };
@@ -68,6 +68,7 @@ class MockCommunicator {
             { address: '1-C0FFEE123456', name: 'Tablet', rule: 'prefer', connected: false, stored: true },
             { address: '1-D00000000001', name: '', rule: 'block', connected: false, stored: true }
         ];
+        this.multipleHosts = variant.features.includes('bt-addon'); // several connections at the same time
         this.wifi = { wifi: false, name: 'FABI-ABCD', address: 'http://10.1.1.1', connected: false, timeout: 0 };
         this.profileNr = 0;
         this.triggers = {}; // conditions -> action, of the current profile
@@ -188,11 +189,17 @@ class MockCommunicator {
     }
 
     /** simplified version of src/pairings.cpp */
+    getPairings() {
+        if (!this.multipleHosts) return this.pairings;
+        let preferred = this.pairings.find(d => d.connected && d.rule === 'prefer');
+        return this.pairings.map(d => Object.assign({ active: d.connected && (!preferred || d === preferred) }, d));
+    }
+
     pairing(param) {
-        if (!param || param === 'list') return JSON.stringify({ devices: this.pairings, max: 16, pairing: !!this.pairingMode, oldKey: this.oldKey || '' });
+        if (!param || param === 'list') return JSON.stringify({ devices: this.getPairings(), max: this.multipleHosts ? 15 : 16, pairing: !!this.pairingMode, oldKey: this.oldKey || '' });
         if (param === 'pair' || param === 'pair stop') {
             this.pairingMode = param === 'pair';
-            if (this.pairingMode) this.pairings.forEach(d => d.connected = false);
+            if (this.pairingMode && !this.multipleHosts) this.pairings.forEach(d => d.connected = false);
             return 'OK';
         }
         let [action, address] = param.split(' ');
@@ -204,7 +211,7 @@ class MockCommunicator {
         }
         if (action === 'prefer') {
             this.pairings.filter(d => d.rule === 'prefer').forEach(d => d.rule = 'allow');
-            this.pairings.filter(d => d !== device).forEach(d => d.connected = false);
+            if (!this.multipleHosts) this.pairings.filter(d => d !== device).forEach(d => d.connected = false);
         }
         if (action === 'block') device.connected = false;
         device.rule = action;

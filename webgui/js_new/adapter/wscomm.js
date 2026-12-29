@@ -25,6 +25,8 @@ function WebSocketCommunicator() {
         _connection = await openSocket(receive, connectionLost).catch(() => openStream(receive, connectionLost));
     };
 
+    this.isOpen = () => !!_connection;
+
     this.close = async function () {
         _closed = true;
         if (_connection) _connection.close();

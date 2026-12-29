@@ -4,6 +4,7 @@ import { ATDevice } from "../../communication/ATDevice.js";
 import { FaIcon } from "../components/FaIcon.js";
 import { firmwareUtil } from "../../util/firmwareUtil.js";
 import { helpUtil } from "../../util/helpUtil.js";
+import { dialogUtil } from "../../util/dialogUtil.js";
 import { ProfileTestModeDialog } from "../components/ProfileTestModeDialog.js";
 import { FirmwareUpdateModal } from "../modals/FirmwareUpdateModal.js";
 import { VirtualDevice } from "../components/VirtualDevice.js";
@@ -30,7 +31,8 @@ class MainView extends Component {
             profiles: [],
             connected: true,
             menuOpen: false,
-            errorCode: null
+            errorCode: null,
+            wifiOff: false // Wi-Fi of the device, which hosts this page, was switched off by the user
         }
 
         L('html')[0].lang = L.getLang();
@@ -70,6 +72,7 @@ class MainView extends Component {
     }
 
     initATDevice() {
+        if (this.switchingOffWifi) return;
         let thiz = this;
         if (!C.GUI_IS_ON_DEVICE || this.state.errorCode === C.ERROR_CONNECTION_REPLACED) {
             this.setState({
@@ -164,11 +167,44 @@ class MainView extends Component {
     }
 
     async disconnect() {
-        window.location.reload();
+        if (!MainView.isConnectedViaWifi()) {
+            window.location.reload();
+            return;
+        }
+        if (!await dialogUtil.confirm(L.translate('Do you really want to switch off the Wi-Fi of the device and end the connection? To open this page again later, keep button 1 pressed while switching on the device, until two rising tones are played. // Möchten Sie das WLAN des Geräts wirklich ausschalten und die Verbindung beenden? Um diese Seite später wieder zu öffnen, Taster 1 beim Einschalten des Geräts gedrückt halten, bis zwei ansteigende Töne zu hören sind.'))) {
+            return;
+        }
+        this.switchingOffWifi = true; // the connection must not be established again
+        let error = await ATDevice.switchOffOwnWifi().catch(e => e + '');
+        this.switchingOffWifi = false;
+        if (error) {
+            if (!this.state.connected) this.initATDevice(); // could have been lost meanwhile
+            dialogUtil.alert(error);
+            return;
+        }
+        this.setState({
+            showScreen: SCREENS.CONNECTION,
+            wifiOff: true,
+            errorCode: null,
+            currentView: {}
+        });
+    }
+
+    connectAgain() {
+        this.setState({ wifiOff: false });
+        this.initATDevice();
     }
 
     /** this page is hosted by the device: connects automatically, except if another browser is used now */
     renderWifiConnection() {
+        if (this.state.wifiOff) return html`
+            <div class="row mb-4" role="status">
+                <strong class="col-12">${L.translate('The Wi-Fi of the device is switched off. // Das WLAN des Geräts ist ausgeschaltet.')}</strong>
+                <span class="col-12">${L.translate('You can close this page now. To use it again, keep button 1 pressed while switching on the device, until two rising tones are played. Then connect with the Wi-Fi of the device. // Sie können diese Seite jetzt schließen. Um sie wieder zu verwenden, Taster 1 beim Einschalten des Geräts gedrückt halten, bis zwei ansteigende Töne zu hören sind. Danach mit dem WLAN des Geräts verbinden.')}</span>
+            </div>
+            <div class="row">
+                <div class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3"><button onclick="${() => this.connectAgain()}">${L.translate('Connect again // Wieder verbinden')}</button></div>
+            </div>`;
         return this.state.errorCode === C.ERROR_CONNECTION_REPLACED ? html`
             <div class="row">
                 <div class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3"><button onclick="${() => this.initATDevice()}">${L.translate('Continue here // Hier weitermachen')}</button></div>
@@ -180,6 +216,7 @@ class MainView extends Component {
         let state = this.state;
         let profileColor = (ATDevice.getConfig(C.AT_CMD_SET_COLOR) + '').replace('0x', '#');
         let links = C.GUI_IS_ON_DEVICE ? [] : C.ADDITIONAL_LINKS || []; // no internet connection
+        let disconnectLabel = MainView.isConnectedViaWifi() ? L.translate('Switch off Wi-Fi and disconnect // WLAN ausschalten und Verbindung trennen') : L.translate('disconnect // Verbindung trennen');
         let connectionLabel = state.connected ? L.translate('connected // verbunden') : L.translate('not connected // nicht verbunden');
 
         return html`
@@ -290,7 +327,7 @@ class MainView extends Component {
                     <span class="sr-only">${L.translate('connection status // Verbindungsstatus')}</span>
                     <span class="connection-icon ${state.connected ? 'connected' : ''}" aria-hidden="true" title="${connectionLabel}"></span>
                     <span class="connection-label" aria-live="assertive" role="status">${connectionLabel}</span>
-                    <button onclick="${() => { this.disconnect() }}" title="${L.translate('disconnect // Verbindung trennen')}">
+                    <button onclick="${() => { this.disconnect() }}" title="${disconnectLabel}" aria-label="${disconnectLabel}">
                         ${html`<${FaIcon} icon="fas unlink"/>`}
                     </button>
                 </div>
@@ -328,6 +365,11 @@ class MainView extends Component {
         ${MainView.style}`;
     }
 }
+
+/** @return {boolean} true if this page was opened via the access point of the device */
+MainView.isConnectedViaWifi = function () {
+    return C.GUI_IS_ON_DEVICE && !C.GUI_IS_MOCKED_VERSION;
+};
 
 MainView.init = function () {
     render(html`<${MainView}/>`, document.getElementById('content'));

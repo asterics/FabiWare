@@ -39,6 +39,7 @@
 #define SEND_BUFFER_SIZE  1400       // one network packet
 #define RECEIVE_BUFFER_SIZE 512
 #define STREAM_ID_LENGTH    16
+#define STOP_DELAY          100       // ms, for sending the last data before Wi-Fi is switched off
 
 #define LOG_ENTRIES 40
 #define LOG_LENGTH  80
@@ -607,6 +608,11 @@ void startWebServer(uint16_t port, const char *address)
 void stopWebServer()
 {
   if (!server) return;
+  if (webSocket.open) {            // the web GUI should still receive the answer to the command which has switched off Wi-Fi
+    uint32_t start = millis();
+    while (!sendBuffer() && (millis() - start < STOP_DELAY)) delay(1);
+    delay(STOP_DELAY);
+  }
   closeSocket("Wi-Fi off");
   for (struct Connection &c : connections) if (c.state != CONNECTION_FREE) freeConnection(&c);
   while (server->hasClient()) server->accept().stop(1);

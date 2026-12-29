@@ -4,7 +4,8 @@
 
   Module: webserver.h - hosts the web GUI and exchanges AT commands with it
 
-  Small web server for one user (not for the FlipMouse):
+  Small web server for one user. For the FlipMouse, this is done by its Bluetooth module: only the last group of functions is available there, for
+  exchanging AT commands with the web GUI (see btmodule.h).
   - the web GUI is part of the firmware, as a single compressed page (see scripts/pack_webgui.py)
   - requests for any other server are redirected to this page. Together with dns.h, this is a "captive portal": phones and computers open
     the web GUI automatically after connecting to the network.

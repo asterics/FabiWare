@@ -23,6 +23,10 @@
     !serve 8124      starts the web server (http://127.0.0.1:8124), the program runs in real time from now on
                      (another address for the browser can be added, if requests are forwarded: !serve 8124 10.1.1.1)
     # comment
+  Only FLipMouse (compiled with -DFLIPMOUSE), its Bluetooth module is replaced. Everything it receives is printed as "ESP <line>":
+    !esp <line>      the module sends a line
+    !espversion 0.5  the module answers to $ID with this version from now on (at the start: 0.5.0). "none": no answer
+    !connect 8125    connects the serial interface of the module with this TCP port of the PC, e.g. an emulated ESP32. The program runs in real time
   Program argument "nosensors" simulates a device without sensors
 */
 #include "../../src/FabiWare.h"
@@ -40,10 +44,16 @@
 #include "../../src/accesspoint.h"
 #include "../../src/webserver.h"
 #include "../../src/dns.h"
+#include "../../src/btmodule.h"
 #include <vector>
 #include <LittleFS.h>
 #include <poll.h>
 #include <functional>
+#include <deque>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include <sys/socket.h>
 
 uint32_t simulatedTime = 0;
 int simulatedPins[64];
@@ -65,7 +75,12 @@ static bool sensors = true;
 
 // --- drivers ---
 #define LOG(...) do { printf("HID "); printf(__VA_ARGS__); printf("\r\n"); } while (0)
-int8_t input_map[NUMBER_OF_PHYSICAL_BUTTONS] = {1, 2, 3, 4, 5};
+int8_t input_map[NUMBER_OF_PHYSICAL_BUTTONS] = {
+  1, 2, 3,
+  #if NUMBER_OF_PHYSICAL_BUTTONS > 3
+    4, 5
+  #endif
+};
 uint8_t dragRecordingState; int16_t dragRecordingX, dragRecordingY;
 void keyboardPrint(char *t) { LOG("write %s", t); }
 void keyboardReleaseAll() {}
@@ -85,7 +100,9 @@ void release_all_keys() {}
 void release_all() { stop_IR_command(); }
 void printKeyboardLayout() { Serial.println("en_US"); }
 int8_t setKeyboardLayout(char *) { return 1; }
-bool isBluetoothConnected() { return false; }
+#ifndef FLIPMOUSE
+  bool isBluetoothConnected() { return false; }
+#endif
 void record_IR_command(char *) {}
 void play_IR_command(char *n) { LOG("ir play %s", n); }
 void hold_IR_command(char *n) { LOG("ir hold %s", n); }
@@ -101,9 +118,10 @@ pressureSensor_type_t getPressureSensorType() { return sensors ? PRESSURE_DPS310
 bool buttonSensorAvailable() { return false; }
 void startSensorCalibration() { LOG("calibrate"); }
 void setSensorBoard(int) {}
+static bool showDisplay = false;            // see !tones
 void displayUpdate() {}
 void displayClear() {}
-void displayMessage(char *) {}
+void displayMessage(char *t) { if (showDisplay) LOG("display %s", t); }
 void pauseDisplayUpdates(uint8_t) {}
 void initBlink(uint8_t, uint8_t) {}
 void updateLeds() {}
@@ -132,6 +150,7 @@ void pwm_set_enabled(uint32_t, bool on) {   // frequency, start time and duratio
   toneStart = simulatedTime;
 }
 
+#ifndef FLIPMOUSE
 // --- Bluetooth hosts, reported as "BT ..." ---
 static std::vector<HostAddress> pairings;     // kept after a restart, but not after flashing the firmware
 static bool rootKeyCreated = false;           // like pairings
@@ -226,24 +245,88 @@ void apStop() { printf("WIFI off at %u\r\n", simulatedTime); }
 bool apPoweredOn() { return poweredOn; }
 uint16_t apDeviceNumber() { return 0xABCD; }
 
+#else
+// --- Bluetooth module of the FLipMouse ---
+static bool poweredOn = true;
+bool apPoweredOn() { return poweredOn; }
+AuxSerial Serial_AUX;
+static std::deque<uint8_t> fromModule;
+static std::string toModule, moduleVersion = "0.5.0";
+static int moduleSocket = -1;
+static double sendTime = 0;                        // when everything was sent with 115200 baud
+
+static void moduleSends(const char *text) { for (; *text; text++) fromModule.push_back(*text); fromModule.push_back('\r'); fromModule.push_back('\n'); }
+void AuxSerial::begin(unsigned long) {}
+int AuxSerial::available() {
+  uint8_t data[4096];
+  ssize_t n = (moduleSocket >= 0) ? recv(moduleSocket, data, sizeof(data), MSG_DONTWAIT) : 0;
+  for (ssize_t i = 0; i < n; i++) fromModule.push_back(data[i]);
+  return fromModule.size();
+}
+int AuxSerial::peek() { return available() ? fromModule.front() : -1; }
+int AuxSerial::read() { int c = peek(); if (c >= 0) fromModule.pop_front(); return c; }
+bool AuxSerial::idle() { return simulatedTime >= sendTime; }
+void AuxSerial::flush() {}
+void AuxSerial::send() {}
+size_t AuxSerial::write(const uint8_t *data, size_t length) {
+  sendTime = max(sendTime, (double)simulatedTime) + length * 10 / 115.2;
+  if (moduleSocket >= 0) {
+    for (size_t sent = 0; sent < length; ) { ssize_t n = ::send(moduleSocket, data + sent, length - sent, 0); if (n < 0) exit(1); sent += n; }
+    return length;
+  }
+  for (size_t i = 0; i < length; i++) {
+    if (data[i] == '\r') continue;
+    if (data[i] != '\n') { toModule += data[i]; continue; }
+    if (toModule == "$ID") { if (moduleVersion != "none") moduleSends(("ESP32miniBT_v" + moduleVersion).c_str()); }
+    else if (toModule != "$GC") printf("ESP %s\r\n", toModule.c_str());
+    toModule = "";
+  }
+  return length;
+}
+bool isBluetoothAvailable() { return true; }
+void resetBTModule(int) { LOG("reset module"); fromModule.clear(); restartedBTModule(); }
+void unpairAllBT() { beginBTModuleMessage(); Serial_AUX.println("$DP"); }
+
+static void connectModule(int port) {
+  moduleSocket = socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in address = {};
+  address.sin_family = AF_INET; address.sin_port = htons(port); address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  if (connect(moduleSocket, (sockaddr *)&address, sizeof(address))) { perror("connect"); exit(1); }
+  int on = 1;
+  setsockopt(moduleSocket, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
+  restartedBTModule();
+  realTime = true;
+}
+#endif
+
 // --- main loop, see src/main.cpp ---
 static void boot() {
   profileSettings = defaultProfileSettings;
-  stopAccessPoint();
+  #ifdef FLIPMOUSE
+    fromModule.clear();
+    restartedBTModule();
+  #else
+    stopAccessPoint();
+  #endif
   checkAccessPointButton();
   loadDefaultTriggers();
   initStorage();
   if (!loadLastActiveProfile()) loadProfile(0, false);
-  host.state = BT_DISCONNECTED;
-  restorePairings();
-  rootKeyCreated = true;
-  initPairings();
+  #ifndef FLIPMOUSE
+    host.state = BT_DISCONNECTED;
+    restorePairings();
+    rootKeyCreated = true;
+    initPairings();
+  #endif
 }
 
 static int deadzone(int v, int dz) { return v > dz ? v - dz : (v < -dz ? v + dz : 0); }
 
 static void loop() {
   runAlarms();
+  #ifdef FLIPMOUSE
+    updateBTModule();
+  #endif
   Serial.polled = true;
   receiveCommands();
   Serial.polled = false;
@@ -263,7 +346,9 @@ static void loop() {
     handleUserInteraction();
     reportValues();
     updateTones();
-    updatePairings(simulatedTime);
+    #ifndef FLIPMOUSE
+      updatePairings(simulatedTime);
+    #endif
     updateAccessPoint(simulatedTime);
   }
   simulatedTime++;
@@ -319,6 +404,12 @@ int main(int argc, char **argv) {
     else if (!strcmp(line, "!ready")) currentSensorDataCore1.initDone = true;
     else if (!strcmp(line, "!reboot")) boot();
     else if (!strcmp(line, "!wakeup")) { poweredOn = false; boot(); poweredOn = true; }
+    else if (!strcmp(line, "!tones")) showTones = showDisplay = true;
+    #ifdef FLIPMOUSE
+    else if (!strncmp(line, "!esp ", 5)) { moduleSends(line + 5); run(5); }
+    else if (!strncmp(line, "!espversion ", 12)) moduleVersion = line + 12;
+    else if (!strncmp(line, "!connect ", 9)) connectModule(atoi(line + 9));
+    #else
     else if (!strncmp(line, "!dns ", 5)) {
       static const uint8_t address[4] = {PORTAL_ADDRESS};
       std::vector<uint8_t> data(512);         // on the heap: access beyond the end is detected
@@ -333,7 +424,6 @@ int main(int argc, char **argv) {
     }
     else if (!strcmp(line, "!flash")) { pairings.clear(); rootKeyCreated = false; boot(); }
     else if (!strncmp(line, "!bt ", 4)) bluetoothCommand(line + 4);
-    else if (!strcmp(line, "!tones")) showTones = true;
     else if (!strncmp(line, "!serve ", 7)) {
       char address[24];
       snprintf(address, sizeof(address), "127.0.0.1:%d", atoi(line + 7));
@@ -342,6 +432,7 @@ int main(int argc, char **argv) {
       startWebServer(atoi(line + 7), address);
       realTime = true;
     }
+    #endif
     else if (!strncmp(line, "!file ", 6)) {
       char *text = strchr(line + 6, ' ');
       *text++ = 0;

@@ -29,6 +29,7 @@
 #include "sensors.h"
 #include "actions.h"
 #include "pairings.h"
+#include "btmodule.h"
 #include <hardware/watchdog.h>
 
 /**
@@ -40,7 +41,6 @@ const struct atCommandType atCommands[] PROGMEM = {
   #define COMMAND_ENTRY(name, type) {#name, PARTYPE_##type},
   AT_COMMANDS(COMMAND_ENTRY)
   AT_COMMANDS_BT_ADDON(COMMAND_ENTRY)
-  AT_COMMANDS_FABI(COMMAND_ENTRY)
   #undef COMMAND_ENTRY
 };
 
@@ -557,19 +557,19 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       if ((par1 >= 0) && (par1 <= (GUIDE_TONES_SEQUENCE | GUIDE_TONES_LONGPRESS))) globalSettings.guideTones = par1;
       break;
 
-    #ifndef FLIPMOUSE
-      case CMD_BP:
-        pairingCommand(keystring);
-        break;
-      case CMD_WF:
-        performAccessPointCommand(keystring);
-        break;
-    #endif
+    case CMD_BP:
+      pairingCommand(keystring);
+      break;
+
+    case CMD_WF:
+      performAccessPointCommand(keystring);
+      break;
 
     #ifdef FLIPMOUSE
       case CMD_BC:
         if (isBluetoothAvailable()) {
           
+          beginBTModuleMessage();
           Serial_AUX.write(keystring);
           Serial_AUX.write('\n'); //terminate command
           
@@ -578,10 +578,15 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
         }
         break;
       case CMD_UG:
+        if (console.selected() == PORT_MASK(PORT_WEB)) {    // the module can't receive its own firmware this way
+          console.println("E: only possible via USB");
+          break;
+        }
         //we set this flag here, flushing & disabling serial port is done in loop()
         addonUpgrade = BTMODULE_UPGRADE_START;
         console.println("Starting upgrade for BT addon!");
         // Command for upgrade sent to ESP - triggering reset into factory reset mode
+        beginBTModuleMessage();
         Serial_AUX.println("$UG");
         // delaying to ensure that UART command is sent and received
         delay(500);

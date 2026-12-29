@@ -35,8 +35,7 @@ bool isBluetoothConnected();
 
 #ifdef FLIPMOUSE    // from here, the code is only relevant for the FlipMouse with Arduino Nano 2040 Connect + ESP32 (using our BLE Hid implementation)
 
-  //RX/TX3 are used to communicate with an addon board (mounted on AUX header)
-  #define Serial_AUX Serial2
+  #include "aux_serial.h"      // serial connection to the ESP32, see also btmodule.h
   
   /** BT module upgrade: inactive/idle */
   #define BTMODULE_UPGRADE_IDLE 0
@@ -94,24 +93,6 @@ bool isBluetoothConnected();
   
   */
   void initBluetooth();
-  
-  
-  /**
-     @name detectBTResponse
-     @param int c: incoming character from BT module
-     @return outgoming character (value for c is propagated)
-  
-     detects certain replies from the BT module (eg. if a paired connection was returned after sendind $GC)
-  */
-  int detectBTResponse (int c);
-  
-  /**
-     @name updateBTConnectionState
-     @return none
-  
-     periodically polls the BT modue for connections
-  */
-  void updateBTConnectionState ();
   
   
   /**

@@ -20,6 +20,7 @@
 #include "parser.h"
 #include "sensors.h"
 #include "actions.h"
+#include "btmodule.h"
 #include "input/sources.h"
 #include "input/triggers.h"
 #include <LittleFS.h>
@@ -272,7 +273,11 @@ void reportCapabilities()
   console.print(","); printHex("pid", desc->idProduct);
 
   // sensor detection takes some time after startup: ask again later if this is false
-  console.print(",\"ready\":"); console.print(sourcesReady() ? "true" : "false");
+  bool infoReady = sourcesReady();
+  #ifdef FLIPMOUSE
+    infoReady = infoReady && btModuleReady();
+  #endif
+  console.print(",\"ready\":"); console.print(infoReady ? "true" : "false");
 
   FSInfo fs_info;
   if (LittleFS.begin() && LittleFS.info(fs_info)) {
@@ -289,6 +294,7 @@ void reportCapabilities()
   #ifdef FLIPMOUSE
     if (isBluetoothAvailable()) console.print(",\"bt\"");
     console.print(",\"bt-addon\"");
+    if (btModuleHasWifi()) console.print(",\"bt-pairings\",\"wifi\"");
   #else
     console.print(",\"bt\",\"bt-pairings\",\"wifi\"");
   #endif

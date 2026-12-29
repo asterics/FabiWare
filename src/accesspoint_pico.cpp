@@ -15,14 +15,17 @@
 */
 
 #include "FabiWare.h"
+#include "accesspoint.h"
+#include <hardware/watchdog.h>
+
+bool apPoweredOn() { return !watchdog_caused_reboot(); }
+
 #ifndef FLIPMOUSE
 
-#include "accesspoint.h"
 #include "webserver.h"
 #include <WiFi.h>
 #include <pico/cyw43_arch.h>
 #include <pico/unique_id.h>
-#include <hardware/watchdog.h>
 #include <lwip/netif.h>
 #include <lwip/ip.h>
 
@@ -123,8 +126,6 @@ void apStop()
   webLog("%lu waiting packets were fetched", (unsigned long)fetchedPackets);
   cyw43_arch_disable_ap_mode();
 }
-
-bool apPoweredOn() { return !watchdog_caused_reboot(); }
 
 uint16_t apDeviceNumber()
 {

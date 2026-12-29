@@ -45,7 +45,7 @@ void applyOrientation()
 static void checkUnpairing()
 {
   static int checkPairing = 0;
-  if (digitalRead(input_map[0]) == LOW) {
+  if ((digitalRead(input_map[0]) == LOW) && !isFirstButtonIgnored()) {     // (starts Wi-Fi if pressed at power-up)
     checkPairing++;
     if (checkPairing == 800) {   // approx 4 sec.
       makeTone(TONE_BT_PAIRING, 0);
