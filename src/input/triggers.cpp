@@ -40,6 +40,7 @@ struct Tracker {
   bool active;          // gesture not decided yet
   bool atNode;          // gesture was started as continuation of a sequence (else: at the root)
   uint8_t count;        // number of presses until now
+  uint8_t longReached;  // number of long press times which have already passed, see triggerLongPressReached()
   uint16_t serial;      // value of nodeSerial at the start of the gesture
   uint32_t downSince;
   uint32_t upSince;
@@ -339,6 +340,22 @@ static int findLong(struct Node n, uint8_t x, uint32_t held)
   return result;
 }
 
+// number of different long press times which are not longer than the given time
+static uint8_t countLongTimes(struct Node n, uint8_t x, uint32_t held)
+{
+  uint8_t count = 0;
+  uint16_t last = 0;
+  while (true) {
+    uint16_t next = 0;
+    FOR_NEXT_STEPS(n, x, i, s)
+      if ((s->gesture == GESTURE_LONG) && (longTime(s) <= held) && (longTime(s) > last) && (!next || (longTime(s) < next)))
+        next = longTime(s);
+    if (!next) return count;
+    last = next;
+    count++;
+  }
+}
+
 static bool longerPressExists(struct Node n, uint8_t x, uint32_t held)
 {
   FOR_NEXT_STEPS(n, x, i, s) if ((s->gesture == GESTURE_LONG) && (longTime(s) > held)) return true;
@@ -434,6 +451,11 @@ static void evaluate(uint8_t x, uint32_t now, bool force)
     int step = -1;
     bool wait = false;
     if (t->count == 1) {
+      uint8_t reached = down ? countLongTimes(n, x, held) : 0;
+      if (reached > t->longReached) {
+        t->longReached = reached;
+        triggerLongPressReached(reached);
+      }
       step = findLong(n, x, held);
       wait = down && longerPressExists(n, x, held);
     }
@@ -451,6 +473,7 @@ static void evaluate(uint8_t x, uint32_t now, bool force)
 
     if ((step < 0) && atNode) {             // does not continue the sequence: treat it as first step
       t->atNode = false;
+      t->longReached = 0;
       commitNode();
       if (gen != generation) return;
       continue;
@@ -517,6 +540,7 @@ static void handlePress(uint8_t x, uint32_t now)
     t->atNode = atNode;
     t->serial = nodeSerial;
     t->count = 1;
+    t->longReached = 0;
   }
   t->downSince = now;
   evaluate(x, now, false);

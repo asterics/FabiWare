@@ -52,6 +52,13 @@ in the list, in the learn function and in the visualization. If the class also i
 creates a tab with live values and sliders. A setting additionally needs its AT command in `commands.cpp` and a line in
 `printCurrentProfile()`.
 
+### Two cores
+
+Core 1 reads the sensors (`loop1()` in `src/main.cpp`), core 0 does everything else. While flash memory is erased or written, core 1 is
+stopped, up to several 100 ms. If this happened during a transfer with a sensor, it would fail, or the values of both axes of the stick
+would be mixed up. Therefore every function which writes files (or uses `Wire1` on core 0) needs an object of the class `SensorAccess`
+(`src/sensors.h`): it waits until core 1 has finished reading. The simulator stops with an error message if this was forgotten.
+
 ### Adding a command
 
 Add it to the list `AT_COMMANDS` in `src/commands.h` (two letters and the type of the parameter) and describe it in the comment above.
@@ -73,8 +80,12 @@ of the file is the position in the list: moving and deleting renames files, and 
 | `util/triggerUtil.js` | notation of triggers (identical to the firmware), readable text, conversion of `AT BM` |
 | `util/learnDetector.js` | finds the trigger that matches a recorded activity |
 | `ui/views/TabProfiles.js` | list of profiles: activate, move, rename, delete, upload and download |
-| `ui/views/TabActions.js` | list of actions ("when ... then ...") |
-| `ui/components/LearnPanel.js`, `TriggerEditor.js` | two ways to define a trigger: do it on the device, or select from lists |
+| `ui/views/TabActions.js` | list of actions ("when ... then ..."), grouped by sensors |
+| `ui/modals/ActionEditModal.js` | dialog for one action with the sections "when" and "do this" |
+| `ui/components/LearnPanel.js`, `TriggerEditor.js` | two ways to define a trigger: do it on the device (Auto-Learn mode), or select from lists after stopping this mode |
+| `ui/components/ActionLearnPanel.js`, `util/actionDetector.js` | records keyboard, mouse or gamepad and finds the matching action |
+| `ui/components/HelpButton.js` | question mark next to a setting, shows an explanation |
+| `ui/components/PositionVisualization.js` | live view of the stick with automatic scaling and the maximum values |
 | `ui/modals/SetupWizard.js`, `util/calibrationUtil.js` | setup wizard: procedure, and calculation of the settings |
 | `ui/views/TabSensor.js` | generic tab for sensors without a special view |
 
@@ -82,7 +93,17 @@ of the file is the position in the list: moving and deleting renames files, and 
 
 ### Setup wizard
 
-The wizard measures what the user is able to do and calculates thresholds for sip and puff, the deadzone and the press times.
+The wizard measures what the user is able to do and calculates thresholds for sip and puff, the settings of the stick and the press times.
+The settings of the stick depend on its use (`getStickSettings()`):
+
+* actions: the deadzone is half of the maximum movement of the user; the weaker direction of each axis counts
+* mouse: small deadzone; sensitivity according to the maximum movement, acceleration according to the steadiness of the user,
+  aiming at the speed of the preset "moderate"
+* joystick: small deadzone; sensitivity so that the maximum movement results in full deflection
+
+The speed presets of the stick tab ("slow", "moderate", "fast") are defined in `C.STICK_SPEED_PRESETS`.
+"moderate" is also used by the wizard (`MOUSE_REFERENCE`) and for new profiles (`defaultProfileSettings` in `src/main.cpp`), change them together.
+
 It can be opened in the tabs of the stick, sip/puff and timings. A new part consists of entries in `PARTS` and `STEPS`
 (`SetupWizard.js`) and a calculation in `calibrationUtil.js`.
 
@@ -107,13 +128,15 @@ The panel "Simulated device" contains all inputs, so everything including the le
 `sh test/run.sh` runs all tests on a PC in less than a minute (needs `g++` and, for the tests of the GUI, `node`):
 
 * `test/host/test_triggers.cpp`: trigger detection with simulated time
+* `test/host/test_force.cpp`: driver of the force sensor with a simulated sensor, pauses and failed transfers
 * `test/host/simulator.cpp`: the firmware itself, only the hardware drivers are replaced (`test/host/stubs`). It can also be used
   manually, the commands are described at the top of the file. `KEEP_SIMULATOR=/tmp/simulator sh test/run.sh` keeps the program.
 * `test/webgui/device.test.mjs`, `serial.test.mjs`: the GUI modules communicating with the simulated firmware
 * `test/webgui/profiles.test.mjs`: storage of profiles, e.g. moving, renaming, full storage, interrupted changes
 * `test/webgui/calibration.test.mjs`: simulated users (e.g. very weak, slow or trembling) do the setup wizard, afterwards the
   simulated firmware has to detect all of their sips and puffs using the calculated settings
-* `test/webgui/tones.test.mjs`: tones of the buzzer while a sequence is performed (the simulator reports them after `!tones`)
+* `test/webgui/actions.test.mjs`: recording of actions with keyboard, mouse and gamepad; the firmware has to know all key names of the GUI
+* `test/webgui/tones.test.mjs`: tones of the buzzer for sequences and long presses (the simulator reports them after `!tones`)
 * `test/conditions.txt`: notation of triggers, used for testing both firmware and GUI. Add new notations here first.
 
 These tests do not cover the hardware drivers, USB/Bluetooth output and real signal levels.

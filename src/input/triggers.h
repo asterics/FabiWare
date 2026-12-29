@@ -91,6 +91,7 @@ extern bool triggerActionIsHold(uint8_t cmd);       // does this command hold so
 extern void triggerSequenceDone(uint8_t trigger);   // a trigger with more than one step was completed
 extern void triggerSequenceStep(uint8_t steps);     // this number of steps was completed, further ones are possible
 extern void triggerSequenceCancelled();             // the sequence was not continued and no action is performed
+extern void triggerLongPressReached(uint8_t number); // an input is held and the n-th of its long press times has passed (1 = shortest)
 
 /**
    trigger table

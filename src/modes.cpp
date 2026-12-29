@@ -28,6 +28,18 @@
 */
 void handleMovement(); 
 
+void applyOrientation()
+{
+  int x = currentState.xRaw, y = currentState.yRaw;
+  switch (profileSettings.ro) {
+    case 90:  currentState.xRaw = -y; currentState.yRaw = x;  break;
+    case 180: currentState.xRaw = -x; currentState.yRaw = -y; break;
+    case 270: currentState.xRaw = y;  currentState.yRaw = -x; break;
+  }
+  if (profileSettings.fx) currentState.xRaw = -currentState.xRaw;
+  if (profileSettings.fy) currentState.yRaw = -currentState.yRaw;
+}
+
 #ifdef FLIPMOUSE
 /** A very long press of the internal button unpairs all BT hosts */
 static void checkUnpairing()

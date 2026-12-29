@@ -19,5 +19,9 @@ g++ $FLAGS -o "$OUT/simulator" "$OUT"/*.o
 g++ $FLAGS -o "$OUT/test_triggers" test/host/test_triggers.cpp src/input/inputs.cpp src/input/triggers.cpp
 "$OUT/test_triggers"
 
+# force sensor
+g++ $FLAGS -Wno-unused-parameter -DFABI -Itest/host/stubs -o "$OUT/test_force" test/host/test_force.cpp src/sensors/Force_NAU7802.cpp
+"$OUT/test_force"
+
 if [ -n "$KEEP_SIMULATOR" ]; then cp "$OUT/simulator" "$KEEP_SIMULATOR"; fi
 if command -v node >/dev/null; then SIMULATOR="$OUT/simulator" node --test --no-warnings test/webgui/*.mjs; else echo "node not found: tests of the WebGUI skipped"; fi

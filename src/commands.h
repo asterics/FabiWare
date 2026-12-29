@@ -90,12 +90,15 @@
     Cursor control / force sensor settings:
 
           AT CA           calibration of zeropoint
-          AT AX <uint>    acceleration x-axis  (0-100)
-          AT AY <uint>    acceleration y-axis  (0-100)
+          AT AX <uint>    acceleration x-axis  (0-255)
+          AT AY <uint>    acceleration y-axis  (0-255)
           AT DX <uint>    deadzone x-axis  (0-1000)
           AT DY <uint>    deadzone y-axis  (0-1000)
           AT MS <uint>    maximum speed  (0-100)
           AT AC <uint>    acceleration time (0-100)
+          AT RO <uint>    orientation: rotates the stick (0,90,180,270)
+          AT FX <uint>    flip x: swap left and right (0=off, 1=on; applied after the rotation)
+          AT FY <uint>    flip y: swap up and down (0=off, 1=on; applied after the rotation)
           AT SB <uint>    select a sensorboard (profile-ID), adjusts signal processing parameters (0-3)
 
       Sip and Puff settings:
@@ -107,7 +110,7 @@
 
     Housekeeping and storage commands:
     
-          AT SA <string>  save current settings and triggers as profile of given name (up to 13 characters, e.g. "AT SA mouse1")
+          AT SA <string>  save current settings and triggers as profile of given name (up to 40 characters, e.g. "AT SA mouse1")
           AT LO <string>  load the profile of given name (e.g. "AT LO mouse1"), without name: next profile
           AT LA           load all profiles (displays names and profileSettings of all stored profiles)
           AT LI           list numbers and names of all profiles
@@ -139,7 +142,7 @@
           AT AL           audio list: list all available audio files
           AT AV <uint>    audio volume: audio volume (0-200 %)
           AT AB <uint>    audio buzzer mode: 0=off, 1=height, 2=height and count (of the profile number)
-          AT AS <uint>    audio guide for trigger sequences: 0=muted, 1=tones for each step, completion and cancellation (needs AT AB 1 or 2)
+          AT AS <uint>    audio guide for triggers: 0=muted, 1=tones for the steps of trigger sequences, 2=tone when a long press time has passed, 3=both (needs AT AB 1 or 2)
 
     Time and threshold settings:
           AT AD <int>     time threshold for automatic dwell-click (e.g. "AT DW 700" creates a left click 700 ms after mouse movement, 0=disable)
@@ -181,6 +184,7 @@
     KEY_SHIFT   KEY_CTRL       KEY_ALT         KEY_RIGHT_ALT   KEY_GUI      KEY_RIGHT_GUI
     KEY_SLASH   KEY_BACKSLASH  KEY_LEFT_BRACE  KEY_RIGHT_BRACE KEY_QUOTE    KEY_TILDE    
     KEY_MINUS   KEY_SEMICOLON  KEY_EQUAL       KEY_COMMA       KEY_PERIOD   KEY_MENU
+    KEY_PLUS    KEY_ASTERISK   KEY_DOT         KEY_COLON       KEY_HASH
     
     KEYPAD_1        KEYPAD_2       KEYPAD_3        KEYPAD_4         KEYPAD_5        KEYPAD_6   
     KEYPAD_7        KEYPAD_8       KEYPAD_9        KEYPAD_0         KEYPAD_SLASH    KEYPAD_MINUS    KEYPAD_PLUS
@@ -240,6 +244,7 @@
   X(MM, UINT) X(SW, NONE)                                                        \
   X(AX, UINT) X(AY, UINT) X(DX, UINT) X(DY, UINT)                                \
   X(MS, UINT) X(AC, UINT) X(RO, UINT) X(SB, UINT)                                \
+  X(FX, UINT) X(FY, UINT)                                                        \
   /* audio feedback */                                                           \
   X(AT, STRING) X(AP, STRING) X(AR, STRING) X(AL, NONE)                          \
   X(AV, UINT) X(AB, UINT) X(AS, UINT)                                            \

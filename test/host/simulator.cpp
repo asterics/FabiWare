@@ -38,6 +38,7 @@ char moduleName[] = MODULE_NAME;
 alarm_pool_t *app_alarm_pool;
 uint8_t addonUpgrade;
 struct CurrentSensorDataCore1 currentSensorDataCore1;
+recursive_mutex_t sensorAccessMutex;
 struct CurrentState currentState;
 struct ProfileSettings profileSettings;
 uint8_t workingmem[WORKINGMEM_SIZE];
@@ -134,6 +135,7 @@ static void loop() {
     currentState.xRaw = currentSensorDataCore1.xRaw;
     currentState.yRaw = currentSensorDataCore1.yRaw;
     currentState.pressure = currentSensorDataCore1.pressure;
+    applyOrientation();
     currentState.x = deadzone(currentState.xRaw, profileSettings.dx);
     currentState.y = deadzone(currentState.yRaw, profileSettings.dy);
     currentState.force = sqrt(currentState.x * currentState.x + currentState.y * currentState.y);
@@ -184,6 +186,7 @@ int main(int argc, char **argv) {
     else if (!strncmp(line, "!file ", 6)) {
       char *text = strchr(line + 6, ' ');
       *text++ = 0;
+      SensorAccess access;
       File f = LittleFS.open(line + 6, "w");
       for (char *l = strtok(text, "|"); l; l = strtok(NULL, "|")) f.println(l);
       f.close();

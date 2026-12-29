@@ -29,6 +29,9 @@ public:
   ForceSample readForce() override;
   void calibrate() override;
 private:
+  bool selectChannel(uint8_t channel);
   int drdy_;
   uint8_t channel_ = 0;
+  bool ignoreNext_ = false;
+  uint32_t thisCall_ = 0, previousCall_ = 0;   // us
 };

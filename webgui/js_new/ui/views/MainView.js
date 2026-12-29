@@ -154,6 +154,8 @@ class MainView extends Component {
 
     render() {
         let state = this.state;
+        let profileColor = (ATDevice.getConfig(C.AT_CMD_SET_COLOR) + '').replace('0x', '#');
+        let connectionLabel = state.connected ? L.translate('connected // verbunden') : L.translate('not connected // nicht verbunden');
 
         return html`
         <div class="top-layer-center ${state.showScreen === SCREENS.FIRMWARE_UPDATE ? '' : 'd-none'}">
@@ -242,42 +244,25 @@ class MainView extends Component {
         </div>
         
         <header class="container-fluid p-0 mt-4 ${state.showScreen === SCREENS.MAIN ? '' : 'd-none'}">
-            <div class="row">
-                <h1 id="mainHeading" tabindex="-1" class="col col-md-6">${L.translate('{?} Configuration // {?} Konfiguration', C.CURRENT_DEVICE)}</h1>
-                <div class="d-md-inline-block col-md-3">
-                    <div class="row">
-                        <label class="col-12" for="selectProfiles" dangerouslySetInnerHTML="${{ __html: L.translate('Select Profile // Profil auswählen') }}"></label>
-                    </div>
-                    <div class="row">
-                        <div class="col-10">
-                            <select id="selectProfiles" class="col-12" value="${state.currentProfile}" onchange="${(event) => ATDevice.setProfile(event.target.value)}">
-                                ${state.profiles.map((profile) => html`
-                                    <option value="${profile}">${profile}</option>
-                                 `)}
-                            </select>
-                        </div>
-                        <div class="col-2 ${ATDevice.getConfig(C.AT_CMD_DEVICE_MODE) !== 1 ? '' : 'd-none'}">
-                            <img width="20" src="img/bt.svg" title="${L.translate('Current profile uses Bluetooth // Aktuelles Profil verwendet Bluetooth')}"/>
-                        </div>
-                    </div>
+            <div class="page-header">
+                <h1 id="mainHeading" tabindex="-1">${L.translate('{?} Configuration // {?} Konfiguration', C.CURRENT_DEVICE)}</h1>
+                <div class="active-profile">
+                    <label for="selectProfiles">${L.translate('Active profile: // Aktives Profil:')}</label>
+                    <select id="selectProfiles" title="${state.currentProfile}" value="${state.currentProfile}" onchange="${(event) => ATDevice.setProfile(event.target.value)}">
+                        ${state.profiles.map((profile) => html`
+                            <option value="${profile}">${profile}</option>
+                         `)}
+                    </select>
+                    <span class="profile-color ${profileColor ? '' : 'd-none'}" style="background-color: ${profileColor}" title="${L.translate('Color of the active profile // Farbe des aktiven Profils')}"></span>
+                    <img class="${ATDevice.getConfig(C.AT_CMD_DEVICE_MODE) !== 1 ? '' : 'd-none'}" src="img/bt.svg" title="${L.translate('Current profile uses Bluetooth // Aktuelles Profil verwendet Bluetooth')}"/>
                 </div>
-                <div class="col col-md-3">
+                <div class="connection-state">
                     <span class="sr-only">${L.translate('connection status // Verbindungsstatus')}</span>
-                    <div class="justify-content-end align-items-center ${state.connected ? 'd-flex' : 'd-none'}">
-                        <span aria-hidden="true" title="connected" style="font-size: 2em">${'\u2713'}</span>
-                        <span aria-live="assertive" role="status" class="d-none d-md-block ml-2">${L.translate(' connected //  verbunden')}</span>
-                        <button class="px-2 ml-3 mb-0" style="width: unset" onclick="${() => { this.disconnect() }}" title="${L.translate('disconnect // Verbindung trennen')}">
-                            ${html`<${FaIcon} icon="fas times"/>`}
-                        </button>
-                    </div>
-                    <div class="justify-content-end align-items-center ${state.connected ? 'd-none' : 'd-flex'}">
-                        <span aria-hidden="true" title="not connected" style="font-size: 2em">${'\u2717'}</span>
-                        <span aria-live="assertive" role="status" class="d-none d-md-block ml-2">${L.translate('not connected // nicht verbunden')}</span>
-                        <button class="px-2 ml-3 mb-0" style="width: unset" onclick="${() => { this.disconnect() }}" title="${L.translate('disconnect // Verbindung trennen')}">
-                            ${html`<${FaIcon} icon="fas times"/>`}
-                        </button>
-                    </div>
-                    
+                    <span class="connection-icon ${state.connected ? 'connected' : ''}" aria-hidden="true" title="${connectionLabel}"></span>
+                    <span class="connection-label" aria-live="assertive" role="status">${connectionLabel}</span>
+                    <button onclick="${() => { this.disconnect() }}" title="${L.translate('disconnect // Verbindung trennen')}">
+                        ${html`<${FaIcon} icon="fas unlink"/>`}
+                    </button>
                 </div>
             </div>
             <div class="container-fluid">

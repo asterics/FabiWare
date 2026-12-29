@@ -7,14 +7,18 @@ import {ATDevice} from "../../communication/ATDevice.js";
 import {InputMacro} from "../components/InputMacro.js";
 import {ActionButton} from "../components/ActionButton.js";
 import {FaIcon} from "../components/FaIcon.js";
+import {ActionLearnPanel} from "../components/ActionLearnPanel.js";
 import {LearnPanel} from "../components/LearnPanel.js";
 import {TriggerEditor} from "../components/TriggerEditor.js";
 import {triggerUtil} from "../../util/triggerUtil.js";
 
 const html = htm.bind(h);
 
+const SECTION_WHEN = 'WHEN';
+const SECTION_THEN = 'THEN';
+
 /**
- * Dialog for creating or changing a trigger: "When" (conditions) and "Then" (action)
+ * Dialog for creating or changing a trigger. It has two sections: "When" (conditions) and "Then" (action)
  * props.profile: name of the profile
  * props.trigger: existing trigger to edit, see ATDevice.getTriggers() (optional)
  * props.steps: preselected conditions for a new trigger (optional)
@@ -34,7 +38,10 @@ class ActionEditModal extends Component {
         this.state = {
             steps: steps,
             trigger: props.trigger, // existing trigger which is edited
-            learning: !!props.learn,
+            section: steps.length > 0 ? SECTION_THEN : SECTION_WHEN,
+            learning: !!props.learn, // detection of the input at the device
+            recording: false, // detection of the action with keyboard, mouse or gamepad
+            recordCount: 0,
             shouldChangeMode: false,
             errorMessage: ''
         }
@@ -126,7 +133,26 @@ class ActionEditModal extends Component {
             this.state.trigger = existing;
             this.initAction(existing.action);
         }
-        this.setState({steps: steps, learning: false, errorMessage: ''});
+        this.setState({steps: steps, learning: false, errorMessage: '', section: SECTION_THEN});
+    }
+
+    /** @param action AT command which was detected by ActionLearnPanel */
+    recorded(action) {
+        let atCmd = C.AT_CMDS_ACTIONS.filter(atCmd => atCmd.cmd === action.substring(0, C.LENGTH_AT_CMD_PREFIX - 1))[0];
+        this.selectActionCategory(atCmd.category, true);
+        this.setState({
+            atCmd: atCmd,
+            atCmdSuffix: action.substring(C.LENGTH_AT_CMD_PREFIX),
+            atCmdSelectedByUser: true,
+            selectOptions: [],
+            hasChanges: true,
+            recording: false,
+            recordCount: this.state.recordCount + 1 // input fields have to show the new value
+        });
+    }
+
+    selectSection(section) {
+        this.setState({section: section, learning: false, recording: false});
     }
 
     /** @return true if the stick has to be used for actions (instead of mouse movement) for this trigger, but is not */
@@ -174,7 +200,7 @@ class ActionEditModal extends Component {
     }
 
     saveButtonsDisabled() {
-        if (this.state.learning || this.state.steps.length === 0 || this.isBlockedByStick()) {
+        if (this.state.learning || this.state.recording || this.state.steps.length === 0 || this.isBlockedByStick()) {
             return true;
         }
         if (this.state.trigger && !this.state.hasChanges) { // only conditions were changed
@@ -198,138 +224,153 @@ class ActionEditModal extends Component {
             return html`<${LearnPanel} key="${'learn' + state.shouldChangeMode}" ignoredFirst="${ATDevice.getConfig(C.AT_CMD_STICK_MODE, props.profile) !== C.STICK_MODE_ALT.value && !state.shouldChangeMode ? this.getStickInputs() : []}"
                 onresult="${(steps) => this.learned(steps)}" oncancel="${() => this.setState({learning: false})}" onusestick="${() => this.setState({shouldChangeMode: true})}"/>`;
         }
+        return html`
+            <${TriggerEditor} steps="${state.steps}" onchange="${(steps) => this.setState({steps: steps, errorMessage: ''})}"/>
+            <button class="small-button button-magic" onclick="${() => this.setState({learning: true})}"><${FaIcon} icon="fas magic"/>${L.translate('Detect: do it on the device // Erkennen: am Gerät vormachen')}</button>`;
+    }
+
+    /** hints regarding the conditions, visible in both sections */
+    renderHints(props) {
+        let state = this.state;
+        if (state.learning || state.steps.length === 0) return '';
         let conditions = triggerUtil.format(state.steps);
         let others = ATDevice.getTriggers(props.profile).filter(trigger => !state.trigger || trigger.conditions !== state.trigger.conditions);
         let existing = others.filter(trigger => trigger.conditions === conditions)[0];
         let describe = (trigger) => triggerUtil.describe(trigger.steps, ATDevice.getInputLabel, L.translate);
         let shorter = others.filter(trigger => triggerUtil.isPrefix(trigger.steps, state.steps))[0];
-        let mode = C.STICK_MODES.filter(mode => mode.value === ATDevice.getConfig(C.AT_CMD_STICK_MODE, props.profile))[0] || C.STICK_MODE_MOUSE;
         return html`
-            <${TriggerEditor} steps="${state.steps}" onchange="${(steps) => this.setState({steps: steps, errorMessage: ''})}"/>
-            <button class="small-button" onclick="${() => this.setState({learning: true})}"><${FaIcon} icon="fas magic"/>${L.translate('Detect: do it on the device // Erkennen: am Gerät vormachen')}</button>
             ${!existing ? '' : html`<div class="hint"><${FaIcon} icon="fas exclamation-triangle"/>${L.translate('Already used for "{?}", will be replaced. // Bereits verwendet für "{?}", wird ersetzt.', L.getReadableATCMD(existing.action))}</div>`}
             ${!shorter ? '' : html`<div class="hint"><${FaIcon} icon="far clock"/>${L.translate('"{?}" also has an action. It will be performed only if this combination is not continued in time. // "{?}" hat ebenfalls eine Aktion. Diese wird nur ausgeführt, wenn die Kombination nicht rechtzeitig fortgesetzt wird.', describe(shorter))}</div>`}
             ${!this.isBlockedByStick() ? '' : html`
                 <div class="hint"><${FaIcon} icon="fas exclamation-triangle"/>
-                    ${L.translate('Stick is currently used for: // Stick wird derzeit verwendet für:')} <strong>${L.translate(mode.label)}</strong>.${' '}
+                    ${L.translate('Stick is currently used for: // Stick wird derzeit verwendet für:')} <strong>${L.translate(ATDevice.getStickMode(props.profile).label)}</strong>.${' '}
                     <a href="javascript:;" onclick="${() => this.setState({shouldChangeMode: true})}">${L.translate('Use stick for actions instead // Stick stattdessen für Aktionen verwenden')}</a>
                 </div>`}`;
     }
 
+    renderActionOptions() {
+        let state = this.state;
+        let toOption = atCmd => html`<option value="${atCmd.cmd}">${L.translate(atCmd.label)}</option>`;
+        if (state.showCategory !== ActionEditModal.ALL_CATEGORIES) return state.possibleAtCmds.map(toOption);
+        return C.AT_CMD_CATEGORIES.map(category => html`
+            <optgroup label="${L.translate(category.label)}">${state.possibleAtCmds.filter(atCmd => atCmd.category === category.constant).map(toOption)}</optgroup>`);
+    }
+
+    /** input field for the parameter of the selected action */
+    renderParameter() {
+        let state = this.state;
+        let atCmd = state.atCmd;
+        let row = (field) => html`
+            <div class="row">
+                <label for="inputParam" class="col-md-4">${L.translate(atCmd.shortLabel || atCmd.label)}</label>
+                <div class="col-md-8">${field}</div>
+            </div>`;
+        switch (atCmd.input) {
+            case C.INPUTFIELD_TYPE_TEXT:
+                return row(html`<input id="inputParam" value="${state.atCmdSuffix}" oninput="${(event) => this.setAtCmdSuffix(event.target.value)}" type="text" class="col-12" placeholder="${L.translate('Input text // Text eingeben')}"/>`);
+            case C.INPUTFIELD_TYPE_NUMBER:
+                return row(html`<input id="inputParam" value="${state.atCmdSuffix}" type="number" oninput="${(event) => this.setAtCmdSuffix(event.target.value)}" class="col-12"
+                    placeholder="${L.translate('Input number // Zahl eingeben') + (atCmd.minValue !== undefined ? ` [${atCmd.minValue}-${atCmd.maxValue}]` : '')}" min="${atCmd.minValue}" max="${atCmd.maxValue}"/>`);
+            case C.INPUTFIELD_TYPE_SELECT:
+                return html`
+                    ${row(html`
+                        <select id="inputParam" class="col-12" value="${state.atCmdSuffix || state.selectOptions[0]}" onchange="${(event) => this.setAtCmdSuffix(event.target.value)}" disabled="${state.selectOptions.length === 0}">
+                            ${state.selectOptions.length === 0 ? html`<option value="" disabled selected>${L.translate('(empty) // (leer)')}</option>` : ''}
+                            ${state.selectOptions.map(option => html`<option value="${option}">${option}</option>`)}
+                        </select>`)}
+                    ${atCmd.category !== C.AT_CMD_CAT_IR ? '' : html`
+                        <details open="${state.selectOptions.length === 0}">
+                            <summary>${L.translate('Record or delete IR commands // IR-Kommandos aufnehmen oder löschen')}</summary>
+                            <${ManageIR} irCmds="${state.selectOptions}" onchange="${(newName) => this.updateIrSelect(newName)}"/>
+                        </details>`}`;
+            case C.INPUTFIELD_TYPE_KEYBOARD:
+                return html`<${InputKeyboard} key="${'keyboard' + state.recordCount}" value="${state.atCmdSuffix}" onchange="${(value) => this.setAtCmdSuffix(value)}"/>`;
+            case C.INPUTFIELD_TYPE_MACRO:
+                return html`<${InputMacro} value="${state.atCmdSuffix}" onchange="${(value) => this.setAtCmdSuffix(value)}"/>`;
+        }
+        return '';
+    }
+
+    renderThen() {
+        let state = this.state;
+        if (state.recording) {
+            return html`<${ActionLearnPanel} onresult="${(action) => this.recorded(action)}" oncancel="${() => this.setState({recording: false})}"/>`;
+        }
+        let categoryElements = [{value: ActionEditModal.ALL_CATEGORIES, label: 'All // Alle'}].concat(C.AT_CMD_CATEGORIES.map(cat => ({value: cat.constant, label: cat.label})));
+        return html`
+            <button class="learn-button button-magic" onclick="${() => this.setState({recording: true})}">
+                <${FaIcon} icon="fas magic"/>${L.translate('Learn action: do it with keyboard, mouse or gamepad // Aktion lernen: mit Tastatur, Maus oder Gamepad vormachen')}
+            </button>
+            <${RadioFieldset} legend="Or select an action: // Oder eine Aktion auswählen:" onchange="${(value) => this.selectActionCategory(value)}" elements="${categoryElements}" value="${state.showCategory}"/>
+            <div class="row">
+                <label for="actionSelect" class="col-md-4">${L.translate('Action // Aktion')}</label>
+                <div class="col-md-8">
+                    <select id="actionSelect" class="col-12" value="${state.atCmd.cmd}" onchange="${(event) => {this.setState({atCmdSelectedByUser: true}); this.setAtCmd(event.target.value)}}">
+                        ${this.renderActionOptions()}
+                    </select>
+                </div>
+            </div>
+            ${this.renderParameter()}`;
+    }
+
+    renderSectionTab(section, title, summary, placeholder) {
+        let selected = this.state.section === section;
+        return html`
+            <button role="tab" id="${'dialogTab' + section}" aria-selected="${selected}" aria-controls="dialogSection" class="dialog-tab ${selected ? 'selected' : ''}" onclick="${() => this.selectSection(section)}">
+                <span>${title}</span>
+                <strong class="${summary ? '' : 'dialog-tab-empty'}">${summary || placeholder}</strong>
+            </button>`;
+    }
+
     render(props) {
         let state = this.state;
-        let categoryElements = C.AT_CMD_CATEGORIES.map(cat => {return {value: cat.constant, label: cat.label}});
-        categoryElements = [{value: ActionEditModal.ALL_CATEGORIES, label: 'All categories // Alle Kategorien'}].concat(categoryElements);
+        let isWhen = state.section === SECTION_WHEN;
+        let when = triggerUtil.describe(state.steps, ATDevice.getInputLabel, L.translate);
+        let hasAction = state.atCmd.cmd !== C.AT_CMD_NO_CMD;
+        let then = hasAction ? L.getReadableATCMD(state.atCmd.cmd) + (state.atCmd.input && state.atCmdSuffix ? ' ' + state.atCmdSuffix : '') : '';
 
         return html`
             <div class="modal-mask">
                 <div class="modal-wrapper">
-                    <div class="modal-container" role="dialog" aria-modal="true">
-                        <a class="close-button" href="javascript:void(0);" title="${L.translate('Close // Schließen')}" onclick="${() => props.closeHandler()}">X</a>
+                    <div class="modal-container" role="dialog" aria-modal="true" aria-labelledby="actionHeader">
                         <div class="modal-header">
-                            <h1 name="header">
-                                <span>${state.trigger ? L.translate('Edit action // Aktion bearbeiten') : L.translate('New action // Neue Aktion')}</span>
-                                <span> (Profile: ${props.profile})</span>
+                            <h1 id="actionHeader">
+                                ${state.trigger ? L.translate('Edit action // Aktion bearbeiten') : L.translate('New action // Neue Aktion')}
+                                <small> ${L.translate('Profile "{?}" // Profil "{?}"', props.profile)}</small>
                             </h1>
+                            <a class="close-button" href="javascript:void(0);" title="${L.translate('Close // Schließen')}" onclick="${() => props.closeHandler()}">X</a>
                         </div>
-    
-                        <div class="modal-body container-fluid p-0">
-                            <h2>${L.translate('1. When ... // 1. Wenn ...')}</h2>
-                            <div class="mb-5">${this.renderWhen(props)}</div>
-                            <div class="${state.learning ? 'd-none' : ''}">
-                                <h2>${L.translate('2. ... do this // 2. ... mache das')}</h2>
-                                <div class="filter-buttons mb-4">
-                                    ${html`<${RadioFieldset} legend="Show action categories: // Zeige Aktions-Kategorien:" onchange="${(value) => this.selectActionCategory(value)}" elements="${categoryElements}" value="${state.showCategory}"/>`}
-                                </div>
-                                <div class="row">
-                                    <label for="actionSelect" class="col-md-4">${L.translate('Select action // Aktion auswählen')}</label>
-                                    <div class="col-md-8">
-                                        <select id="actionSelect" class="col-12" value="${state.atCmd.cmd}" onchange="${(event) => {this.setState({atCmdSelectedByUser: true}); this.setAtCmd(event.target.value)}}">
-                                            ${state.possibleAtCmds.map(atCmd => html`<option value="${atCmd.cmd}">${L.translate(atCmd.label)}</option>`)}
-                                        </select>
-                                    </div>
-                                </div>
-                                ${(() => {
-                                    switch (state.atCmd.input) {
-                                        case C.INPUTFIELD_TYPE_TEXT:
-                                            return html`
-                                                <div class="row">
-                                                    <label for="inputText" class="col-md-4">${L.translate(state.atCmd.shortLabel || state.atCmd.label)}</label>
-                                                    <div class="col-md-8">
-                                                        <input id="inputText" value="${state.atCmdSuffix}" oninput="${(event) => this.setAtCmdSuffix(event.target.value)}" type="text" class="col-12" placeholder="${L.translate('Input text // Text eingeben')}"/>
-                                                    </div>
-                                                </div>`;
-                                        case C.INPUTFIELD_TYPE_NUMBER:
-                                            return html`
-                                                <div class="row">
-                                                    <label for="inputText" class="col-md-4">${L.translate(state.atCmd.shortLabel || state.atCmd.label)}</label>
-                                                    <div class="col-md-8">
-                                                        <input id="inputText" value="${state.atCmdSuffix}" type="number" oninput="${(event) => this.setAtCmdSuffix(event.target.value)}" class="col-12"
-                                                               placeholder="${L.translate('Input number // Zahl eingeben') + (state.atCmd.minValue !== undefined ? ` [${state.atCmd.minValue}-${this.state.atCmd.maxValue}]` : '')}"
-                                                               min="${state.atCmd.minValue}" max="${state.atCmd.maxValue}"/>
-                                                    </div>
-                                                </div>`;
-                                        case C.INPUTFIELD_TYPE_SELECT:
-                                            return html`
-                                                <div class="row">
-                                                    <label for="inputText" class="col-md-4">${L.translate(state.atCmd.shortLabel || state.atCmd.label)}</label>
-                                                    <div class="col-md-8">
-                                                        <select class="col-12" value="${state.atCmdSuffix || state.selectOptions[0]}" onchange="${(event) => this.setAtCmdSuffix(event.target.value)}" disabled="${state.selectOptions.length === 0}">
-                                                            ${state.selectOptions.length === 0 ? html`<option value="" disabled selected>${L.translate('(empty) // (leer)')}</option>` : ''}
-                                                            ${state.selectOptions.map(option => html`<option value="${option}">${option}</option>`)}
-                                                        </select>
-                                                    </div>
-                                                </div>`;
-                                        case C.INPUTFIELD_TYPE_KEYBOARD:
-                                            return html`<${InputKeyboard} value="${state.atCmdSuffix}"  onchange="${(value) => this.setAtCmdSuffix(value)}"/>`;
-                                        case C.INPUTFIELD_TYPE_MACRO:
-                                            return html`<${InputMacro} value="${state.atCmdSuffix}"  onchange="${(value) => this.setAtCmdSuffix(value)}"/>`;
-                                    }
-                                })()}
-                                ${(() => {
-                                    if (state.atCmd.category === C.AT_CMD_CAT_IR && state.atCmd.input === C.INPUTFIELD_TYPE_SELECT) {
-                                            return html`<${ManageIR} irCmds="${state.selectOptions}" onchange="${(newName) => this.updateIrSelect(newName)}"/>`;
-                                    }
-                                })()}
-                            </div>
+                        <div class="dialog-tabs" role="tablist">
+                            ${this.renderSectionTab(SECTION_WHEN, L.translate('1. When ... // 1. Wenn ...'), when, L.translate('(select input) // (Eingabe auswählen)'))}
+                            ${this.renderSectionTab(SECTION_THEN, L.translate('2. ... do this // 2. ... mache das'), then, L.translate('(select action) // (Aktion auswählen)'))}
                         </div>
-    
-                        <div class="modal-footer mt-5">
+                        <div class="modal-body" id="dialogSection" role="tabpanel" aria-labelledby="${'dialogTab' + state.section}">
+                            ${isWhen ? this.renderWhen(props) : this.renderThen()}
+                            ${this.renderHints(props)}
+                        </div>
+                        <div class="modal-footer">
                             ${state.errorMessage ? html`<div class="hint" role="alert"><${FaIcon} icon="fas exclamation-triangle"/>${state.errorMessage}</div>` : ''}
-                            <div class="row">
-                                <div class="col">
-                                    <button onclick="${() => props.closeHandler()}">
-                                        ${html`<${FaIcon} icon="fas times"/>`}
-                                        ${L.translate('Cancel // Abbrechen')}
-                                    </button>
-                                </div>
-                                <div class="col">
+                            <div class="dialog-buttons">
+                                ${state.trigger ? html`
+                                    <button onclick="${() => this.delete()}" disabled="${state.learning || state.recording}">
+                                        <${FaIcon} icon="far trash-alt"/>${L.translate('Delete // Löschen')}
+                                    </button>` : ''}
+                                <button onclick="${() => props.closeHandler()}"><${FaIcon} icon="fas times"/>${L.translate('Cancel // Abbrechen')}</button>
+                                ${isWhen && !hasAction ? html`
+                                    <button class="button-primary" onclick="${() => this.selectSection(SECTION_THEN)}" disabled="${state.learning || state.steps.length === 0}">
+                                        ${L.translate('Next: select action // Weiter: Aktion auswählen')}
+                                    </button>` : html`
+                                    ${ATDevice.getProfiles().length < 2 ? '' : html`
+                                        <${ActionButton} onclick="${() => this.save(true)}" label="Save for all profiles // Für alle Profile speichern"
+                                            progressLabel="Saving to all profiles... // Speichern für alle Profile..." disabled="${this.saveButtonsDisabled()}" faIcon="far clone"/>`}
                                     <button onclick="${() => this.save()}" disabled="${this.saveButtonsDisabled()}" class="button-primary">
-                                        ${html`<${FaIcon} icon="fas save" invert="true"/>`}
-                                        ${L.translate('Save // Speichern')}
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="row">
-                                <div class="col-6">
-                                    ${state.trigger ? html`
-                                        <button onclick="${() => this.delete()}" disabled="${state.learning}">
-                                            <${FaIcon} icon="far trash-alt"/>${L.translate('Delete action // Aktion löschen')}
-                                        </button>` : ''}
-                                </div>
-                                <div class="col-6">
-                                    ${html`<${ActionButton} onclick="${() => this.save(true)}"
-                                        label="Save for all profiles // Für alle Profile speichern"
-                                        progressLabel="Saving to all profiles... // Speichern für alle Profile..." 
-                                        disabled="${this.saveButtonsDisabled()}"
-                                        faIcon="far clone"/>`}
-                                </div>
+                                        <${FaIcon} icon="fas save" invert="true"/>${L.translate('Save // Speichern')}
+                                    </button>`}
                             </div>
                         </div>
                     </div>
                 </div>
-            </div>
-            `
+            </div>`;
     }
 }
 

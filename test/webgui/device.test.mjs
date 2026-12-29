@@ -25,6 +25,7 @@ test('AT ID describes the device', options, () => {
     assert.strictEqual(starting.ready, false);
     let info = getInfo(run([...START, 'AT ID']));
     assert.strictEqual(info.ready, true);
+    assert.deepStrictEqual(info.profiles, {max: 10, maxNameLength: 40});
     assert.deepStrictEqual(info.sources.map(s => s.type), ['buttons', 'pressure', 'stick']);
     for (let source of info.sources) {
         for (let key of ['id', 'label', 'hw', 'inputs', 'channels', 'params']) assert.ok(source[key], key);
@@ -107,6 +108,24 @@ test('stick moves the mouse, but not while it is used for a trigger', options, (
     let moved = (...script) => run([...START, 'AT TR clear', 'AT TR strongsip > up : KW x', ...script]).filter(l => l === 'HID mouse move').length > 0;
     assert.ok(moved(...press('up', 300, 500)));
     assert.ok(!moved(...press('strongsip', 300, 200), ...press('up', 300, 500)));
+});
+
+test('mounting position: rotation is applied first, then flip x / y', options, () => {
+    let directions = {up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0]};
+    let nameOf = ([x, y]) => Object.keys(directions).find(d => directions[d][0] === x && directions[d][1] === y);
+    let rotate = {0: ([x, y]) => [x, y], 90: ([x, y]) => [0 - y, x], 180: ([x, y]) => [0 - x, 0 - y], 270: ([x, y]) => [y, 0 - x]};
+    for (let ro of [0, 90, 180, 270]) {
+        for (let [fx, fy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+            let lines = run([...START, 'AT TR clear', 'AT MM 0', `AT RO ${ro}`, `AT FX ${fx}`, `AT FY ${fy}`, ...Object.keys(directions).map(d => `AT TR ${d} : KW ${d}`),
+                ...Object.keys(directions).flatMap(d => press(d, 100, 500)), 'AT SA turned', 'AT NE', '!reboot', ...START, 'AT LO turned', 'AT LA']);
+            let expected = Object.values(directions).map(rotate[ro]).map(([x, y]) => 'write ' + nameOf([(fx ? 0 - x : x) + 0, (fy ? 0 - y : y) + 0]));
+            assert.deepStrictEqual(hid(lines), expected, `${ro} ${fx} ${fy}`);
+            let stored = lines.slice(lines.lastIndexOf('Profile:turned'));
+            assert.ok(stored.includes(`AT FX ${fx}`) && stored.includes(`AT FY ${fy}`));
+        }
+    }
+    let params = getInfo(run([...START, 'AT ID'])).sources.find(s => s.id === 'stick').params.map(p => p.cmd);
+    assert.ok(params.includes('FX') && params.includes('FY'));
 });
 
 test('hold actions are released', options, () => {

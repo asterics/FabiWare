@@ -124,10 +124,10 @@ void triggerActionEnd(uint8_t index)
   }
 }
 
-// audio guide for trigger sequences, can be muted independently of other tones
+// audio guide for triggers, can be muted independently of other tones
 static void sequenceTone(uint8_t kind, uint8_t param)
 {
-  if (globalSettings.sequenceTones) makeTone(kind, param);
+  if (globalSettings.guideTones & GUIDE_TONES_SEQUENCE) makeTone(kind, param);
 }
 
 void triggerSequenceDone(uint8_t index)
@@ -144,6 +144,11 @@ void triggerSequenceStep(uint8_t steps)
 void triggerSequenceCancelled()
 {
   sequenceTone(TONE_SEQUENCE_CANCEL, 0);
+}
+
+void triggerLongPressReached(uint8_t number)
+{
+  if (globalSettings.guideTones & GUIDE_TONES_LONGPRESS) makeTone(TONE_LONGPRESS, number);
 }
 
 

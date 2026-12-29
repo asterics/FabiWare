@@ -19,10 +19,11 @@ static int failures = 0, checks = 0;
 
 void onInputEdge(uint8_t i, bool active, uint32_t t) { triggerEdge(i, active, t); }
 bool triggerActionIsHold(uint8_t cmd) { return cmd == HOLD; }
-static std::string sequence_;   // feedback for the user: number of completed steps, D = done, X = cancelled
+static std::string sequence_;   // feedback for the user: number of completed steps, D = done, X = cancelled, L<n> = time of the n-th long press has passed
 void triggerSequenceDone(uint8_t) { sequence_ += "D"; }
 void triggerSequenceStep(uint8_t steps) { sequence_ += std::to_string(steps); }
 void triggerSequenceCancelled() { sequence_ += "X"; }
+void triggerLongPressReached(uint8_t number) { sequence_ += "L" + std::to_string(number); }
 void triggerActionBegin(uint8_t t) {
   log_ += std::string(log_.empty() ? "" : " ") + "+" + triggerParam(t);
   if (triggers[t].action.cmd == LOAD_PROFILE) { clearTriggers(); addTrigger("press(b1)", CLICK, 0, "NEW"); addTrigger("press(b2)", CLICK, 0, "NEW2"); }
@@ -215,7 +216,22 @@ int main() {
   down("b1", 300); tap("b2"); tap("b2"); up("b1", 2000); expectSequence("last step is repeated", "1DD");
   down("b1", 3000); expectSequence("held: still waiting", "1"); up("b1", 2000); expectSequence("released", "X");
   setup(); add("long(b1) > release(b1)", "S");
-  down("b1", 1500); expectSequence("long press is recognised while holding", "1"); up("b1", 1000); expectSequence("release", "D");
+  down("b1", 1500); expectSequence("long press is recognised while holding", "L11"); up("b1", 1000); expectSequence("release", "D");
+
+  // --- feedback for long presses
+  setup(); add("b1", "A"); add("long(b1)", "L"); add("long(b1,2500)", "M"); add("long(b1,4000)", "N"); add("long(b2,300)", "O"); add("b3", "P");
+  tap("b1", 900); expectSequence("released too early", "");
+  down("b1", 995); expectSequence("time has not passed yet", ""); run(10); expectSequence("first long press", "L1");
+  run(1000); expectSequence("only once", ""); run(500); expectSequence("second long press", "L2"); up("b1"); expect("second one is performed", "+M -M");
+  sequence_ = ""; tap("b1", 5000); expectSequence("all long presses", "L1L2L3");
+  tap("b3", 5000); expectSequence("input without long press", "");
+  tap("b2", 1000); tap("b2", 1000); expectSequence("again for every press", "L1L1");
+  pauseTriggers(true); tap("b1", 5000); expectSequence("learn mode", ""); pauseTriggers(false);
+  setup(); add("long(b1)", "L"); add("long(b1) > b2", "S"); add("long(b1,1000)", "T");
+  tap("b1", 1500); run(1000); expectSequence("same time is indicated once", "L11");
+  setup(); add("b1 > long(b2,500)", "S"); add("b1 > long(b2,1500)", "T"); add("long(b2)", "L");
+  tap("b1"); tap("b2", 2000); expectSequence("long press as continuation", "1L1L2D");
+  tap("b1"); tap("b2", 200); run(1000); expectSequence("released too early: cancelled", "1X");
 
   // --- random input must never leave anything pressed
   setup(); srand(1);

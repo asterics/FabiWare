@@ -20,6 +20,7 @@
 #include "infrared.h"
 #include "reporting.h"
 #include "parser.h"
+#include "sensors.h"
 #include "input/triggers.h"
 #include "tone.h"
 
@@ -36,6 +37,8 @@
 
 //
 //  Helper functions
+//
+//  All functions which write to the flash memory need SensorAccess, see sensors.h
 //
 
 static void profilePath(char *path, uint8_t nr) { snprintf(path, MAX_PATH_LEN, PROFILE_FOLDER "/%02u", nr); }
@@ -129,12 +132,18 @@ int8_t findProfile(const char *name)
 
 bool validProfileName(const char *name)
 {
-  size_t len = strlen(name);
-  return (len > 0) && (len <= MAX_PROFILENAME_LEN) && (name[0] != ' ') && (name[len - 1] != ' ');
+  size_t len = strlen(name), characters = 0;
+  for (size_t i = 0; i < len; i++) {
+    uint8_t c = name[i];
+    if ((c < ' ') || (c == 0x7f)) return false;
+    if ((c & 0xC0) != 0x80) characters++;     // all other bytes continue a UTF-8 character
+  }
+  return (len > 0) && (len < PROFILENAME_BUFFER) && (characters <= MAX_PROFILENAME_LEN) && (name[0] != ' ') && (name[len - 1] != ' ');
 }
 
 static enum StorageResult saveProfileNumber(uint8_t nr)
 {
+  SensorAccess access;
   char path[MAX_PATH_LEN];
   profilePath(path, nr);
   if (storageFull() || !writeFile(path, printCurrentProfile) || !writeFile(GLOBALS_FILE, printGlobalSettings)) return STORAGE_ERR_FULL;
@@ -184,6 +193,7 @@ bool loadProfile(uint8_t nr, bool playTone)
 
 void saveLastActiveProfile()
 {
+  SensorAccess access;
   File f = LittleFS.open(LASTPROFILE_FILE, "w");
   if (!f) return;
   f.print(currentState.actProfile);
@@ -208,6 +218,7 @@ static void activeProfileMoved(uint8_t nr)
 
 enum StorageResult moveProfile(int from, int to)
 {
+  SensorAccess access;
   int count = profileCount();
   if ((from < 0) || (to < 0) || (from >= count) || (to >= count)) return STORAGE_ERR_NOT_FOUND;
   if (from == to) return STORAGE_OK;
@@ -265,6 +276,7 @@ static bool rewriteProfile(uint8_t nr, const char *newTitle, const char *from, c
 
 enum StorageResult renameProfile(int nr, const char *name)
 {
+  SensorAccess access;
   int count = profileCount();
   if ((nr < 0) || (nr >= count)) return STORAGE_ERR_NOT_FOUND;
   if (!validProfileName(name)) return STORAGE_ERR_NAME;
@@ -284,6 +296,7 @@ enum StorageResult renameProfile(int nr, const char *name)
 
 enum StorageResult deleteProfile(const char *name)
 {
+  SensorAccess access;
   char path[MAX_PATH_LEN];
   int8_t nr = findProfile(name);
   if (nr < 0) return STORAGE_ERR_NOT_FOUND;
@@ -303,6 +316,7 @@ enum StorageResult deleteProfile(const char *name)
 
 void deleteAllProfiles()
 {
+  SensorAccess access;
   char path[MAX_PATH_LEN];
   for (uint8_t i = 0; i < MAX_PROFILES; i++) {
     profilePath(path, i);
@@ -373,6 +387,7 @@ static void renameFormerFiles()
 
 void initStorage()
 {
+  SensorAccess access;
   LittleFS.begin();
 
   if (!LittleFS.exists(REVISION_FILE)) {
@@ -421,6 +436,7 @@ static int8_t findIRCommand(const char *name)
 
 bool deleteIRCommand(const char *name)
 {
+  SensorAccess access;
   char path[MAX_PATH_LEN], pathTo[MAX_PATH_LEN];
   int8_t nr = findIRCommand(name);
   if (nr < 0) return false;
@@ -438,6 +454,7 @@ bool deleteIRCommand(const char *name)
 
 void deleteAllIRCommands()
 {
+  SensorAccess access;
   char path[MAX_PATH_LEN];
   for (uint8_t i = 0; i < MAX_IRCOMMANDS; i++) {
     irPath(path, i);
@@ -447,6 +464,7 @@ void deleteAllIRCommands()
 
 void saveIRCommand(const char *name, uint16_t *timings, uint16_t edges)
 {
+  SensorAccess access;
   char path[MAX_PATH_LEN];
   int8_t nr = findIRCommand(name);
   if (nr < 0) nr = irCommandCount();

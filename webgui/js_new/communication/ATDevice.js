@@ -423,22 +423,42 @@ ATDevice.copyConfigToAllProfiles = async function (configConstants, sourceProfil
     if (!configConstants || configConstants.length === 0) {
         return;
     }
-    let originalProfile = ATDevice.getCurrentProfile();
     sourceProfile = sourceProfile || ATDevice.getCurrentProfile();
-    let sourceProfileObject = _profiles.filter(profileObject => profileObject.name === sourceProfile)[0];
+    let sourceConfig = ATDevice.getProfileConfig(sourceProfile);
+    let values = {};
+    configConstants.forEach(constant => values[constant] = sourceConfig[constant]);
+    return ATDevice.setConfigOfOtherProfiles(() => values, sourceProfile, skipInitialSave);
+}
+
+/** changes and saves a setting of all profiles, which is stored by the device separately for each profile */
+ATDevice.setConfigOfAllProfiles = async function (atCmd, value) {
+    setConfigInternal(atCmd, value + '');
+    await ATDevice.sendATCmd(atCmd, value);
+    return ATDevice.copyConfigToAllProfiles([atCmd]);
+}
+
+/**
+ * changes and saves settings of all profiles except one
+ * @param getValues function which gets the name of a profile and returns its new values {AT command: value}
+ * @param excludedProfile name of the profile which is not changed
+ * @param skipInitialSave if true, unsaved changes of the current profile are not saved before
+ */
+ATDevice.setConfigOfOtherProfiles = async function (getValues, excludedProfile, skipInitialSave) {
+    let originalProfile = ATDevice.getCurrentProfile();
     if (!skipInitialSave) {
         ATDevice.save();
     }
     ATDevice.parseLiveData = false;
     for (let profileObject of _profiles) {
-        if (profileObject.name !== sourceProfile) {
+        if (profileObject.name !== excludedProfile) {
+            let values = getValues(profileObject.name);
             await ATDevice.sendAtCmdWithResult(C.AT_CMD_LOAD_PROFILE, profileObject.name);
             let profileChanged = false;
-            for (let constant of configConstants) {
-                if (profileObject.config[constant] !== sourceProfileObject.config[constant]) {
+            for (let constant of Object.keys(values)) {
+                if (profileObject.config[constant] !== values[constant]) {
                     profileChanged = true;
-                    setConfigValue(profileObject.config, constant, sourceProfileObject.config[constant]);
-                    await sendConfig(constant, sourceProfileObject.config[constant]);
+                    setConfigValue(profileObject.config, constant, values[constant]);
+                    await sendConfig(constant, values[constant]);
                 }
             }
             if (profileChanged) {
@@ -680,26 +700,29 @@ ATDevice.setProfile = async function (profile, dontSendToDevice) {
     return promise;
 };
 
-/** @return the beginning of the text which can be stored on the device as name of a profile */
-function limitProfileName(text, maxLength) {
-    let chars = Array.from(text.trim()).slice(0, maxLength || C.MAX_LENGTH_PROFILENAME);
-    while (new TextEncoder().encode(chars.join('')).length > C.MAX_BYTES_PROFILENAME) {
-        chars.pop();
-    }
-    return chars.join('').trim();
+/** @return {number} maximum number of characters of a profile name */
+ATDevice.getMaxProfileNameLength = function () {
+    let info = ATDevice.getDeviceInfo().profiles;
+    return info ? Math.min(info.maxNameLength, C.MAX_LENGTH_PROFILENAME) : C.MAX_BYTES_PROFILENAME_FORMER;
 }
 
-/** @return {string} the given name, or a similar one if it is already used or too long */
+function isProfileNameTooLong(name) {
+    return Array.from(name).length > ATDevice.getMaxProfileNameLength()
+        || (!ATDevice.getDeviceInfo().profiles && new TextEncoder().encode(name).length > C.MAX_BYTES_PROFILENAME_FORMER);
+}
+
+/** @return {string} the given name, or a similar one if it is already used, too long or contains invalid characters */
 ATDevice.getFreeProfileName = function (name, usedNames) {
-    let result = limitProfileName(name) || 'profile';
-    for (let i = 1; usedNames.includes(result); i++) {
-        let postfix = ` (${i})`;
-        result = limitProfileName(name || 'profile', C.MAX_LENGTH_PROFILENAME - postfix.length) + postfix;
-        while (new TextEncoder().encode(result).length > C.MAX_BYTES_PROFILENAME) {
-            result = Array.from(result.slice(0, -postfix.length)).slice(0, -1).join('') + postfix;
-        }
+    let chars = Array.from((name || '').replace(C.INVALID_PROFILENAME_CHARS, ' ').trim() || 'profile');
+    for (let i = 0; ; i++) {
+        let postfix = i ? ` (${i})` : '';
+        let length = chars.length;
+        let result;
+        do {
+            result = chars.slice(0, length--).join('').trim() + postfix;
+        } while (isProfileNameTooLong(result));
+        if (!usedNames.includes(result)) return result;
     }
-    return result;
 }
 
 /**
@@ -710,8 +733,14 @@ ATDevice.getFreeProfileName = function (name, usedNames) {
 ATDevice.checkProfileName = function (name, currentName) {
     name = (name || '').trim();
     if (!name) return L.translate('Please enter a name. // Bitte einen Namen eingeben.');
-    if (name !== limitProfileName(name)) return L.translate('This name is too long. // Dieser Name ist zu lang.');
-    if (name !== currentName && ATDevice.getProfiles().includes(name)) return L.translate('This name is already used by another profile. // Dieser Name wird bereits von einem anderen Profil verwendet.');
+    if (name === currentName) return '';
+    let invalid = name.match(C.INVALID_PROFILENAME_CHARS);
+    if (invalid) {
+        let list = Array.from(new Set(invalid)).map(c => c < ' ' || c === '\u007f' ? L.translate('control characters // Steuerzeichen') : c).join('  ');
+        return L.translate('Not allowed in names: // In Namen nicht erlaubt:') + ' ' + list;
+    }
+    if (isProfileNameTooLong(name)) return L.translate('This name is too long (maximum: {?} characters). // Dieser Name ist zu lang (maximal {?} Zeichen).', ATDevice.getMaxProfileNameLength());
+    if (ATDevice.getProfiles().includes(name)) return L.translate('This name is already used by another profile. // Dieser Name wird bereits von einem anderen Profil verwendet.');
     return '';
 }
 
@@ -1111,8 +1140,24 @@ ATDevice.rotate = function () {
     ATDevice.planSaving();
 };
 
+/** @return true if the device can swap left / right and up / down (not supported by older firmware) */
+ATDevice.canFlipStick = function () {
+    return ATDevice.getSources('stick').some(source => source.params.some(param => 'AT ' + param.cmd === C.AT_CMD_FLIP_X));
+};
+
+/** @param atCmd C.AT_CMD_FLIP_X or C.AT_CMD_FLIP_Y */
+ATDevice.toggleFlip = function (atCmd) {
+    return ATDevice.setConfig(atCmd, ATDevice.getConfig(atCmd) === 1 ? 0 : 1, 0);
+};
+
 ATDevice.calibrate = function () {
     ATDevice.sendAtCmdForce('AT CA');
+};
+
+/** @return what the stick is used for in the given profile (default: current one), see C.STICK_MODES */
+ATDevice.getStickMode = function (profile) {
+    let value = ATDevice.getConfig(C.AT_CMD_STICK_MODE, profile);
+    return C.STICK_MODES.filter(mode => mode.value === value)[0] || C.STICK_MODE_MOUSE;
 };
 
 ATDevice.setStickMode = function (index) {

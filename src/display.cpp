@@ -22,8 +22,12 @@
 #include "SSD1306Ascii.h"
 #include "SSD1306AsciiWire.h"
 #include "display.h"
+#include "fonts/Adafruit5x7.h"
+#include "sensors.h"
 
 #define SCREEN_ADDRESS 0x3C
+#define DISPLAY_BIG_CHARS  10   // double sized characters which fit into one line
+#define DISPLAY_LINE_CHARS 20   // small characters per line
 
 #define SCREEN_INT (1<<0)
 #define SCREEN_EXT (1<<1)
@@ -96,6 +100,7 @@ void displayClear(void) {
 */
 void displayMessage(char * msg) {
   if (!displayAvailable) return;
+  SensorAccess access;    // the display can be connected to the same I2C bus
   displayClear();
   for(int i = 0; i<countDisplay; i++) {
     oleds[i]->set2X();
@@ -103,6 +108,32 @@ void displayMessage(char * msg) {
     oleds[i]->print(msg);  
   }
 
+}
+
+/**
+   @name displayProfileName
+   @brief prints the name of the active profile: short names double sized, long names in two lines of small letters
+   (above and below the battery status)
+   @return none
+*/
+static void displayProfileName(SSD1306AsciiWire *oled) {
+  const char *name = profileSettings.profileName;
+  oled->setFont(Adafruit5x7);         // our own font contains battery symbols instead of ! " # $ % &
+  if (strlen(name) <= DISPLAY_BIG_CHARS) {
+    oled->set2X();
+    oled->setCursor(5,1);
+    oled->print(name);
+  } else {
+    uint8_t count = 0;
+    oled->set1X();
+    oled->setCursor(5,0);
+    for (; *name; name++) {
+      if ((uint8_t)*name >= 0x80) continue;     // not available in this font
+      if (count++ == DISPLAY_LINE_CHARS) oled->setCursor(5,2);
+      oled->write(*name);
+    }
+  }
+  oled->setFont(Adafruit5x7_mod);
 }
 
 /**
@@ -114,11 +145,10 @@ void displayMessage(char * msg) {
 */
 void displayUpdate(void) {
   if ((!displayAvailable) || (displayPaused)) return;
+  SensorAccess access;
   displayClear();
   for(int i = 0; i<countDisplay; i++) {
-    oleds[i]->set2X();
-    oleds[i]->setCursor(5,1);
-    oleds[i]->print(profileSettings.profileName);  
+    displayProfileName(oleds[i]);  
     oleds[i]->set1X();
 
     // display modes for FLipPad
@@ -185,6 +215,7 @@ void batteryDisplay(bool refresh){
 
   // only draw if we have a change or a refresh was explicitly requested!
   if (refresh || (oldIconState != iconState)) {
+    SensorAccess access;
     for(int i = 0; i<countDisplay; i++) {
       oleds[i]->set1X();
       oleds[i]->clear(105, 128, 1, 1);

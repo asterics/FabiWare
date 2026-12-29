@@ -86,7 +86,7 @@ class InputMacro extends Component {
             this.optionsFnCache[optionsFn] = possibleValues;
             if (!atCmdObject) {
                 return L.translate('unknown command // unbekannter Befehl');
-            } else if(inputType === C.INPUTFIELD_TYPE_KEYBOARD && atCmdValue.length > 0 && atCmdValue.indexOf('KEY_') !== 0) {
+            } else if(inputType === C.INPUTFIELD_TYPE_KEYBOARD && atCmdValue.length > 0 && !/^KEY(PAD)?_/.test(atCmdValue)) {
                 return L.translate(`parameter must start with "KEY_" // Parameter muss mit "KEY_" beginnen`);
             } else if(inputType === C.INPUTFIELD_TYPE_SELECT && atCmdValue.length > 0 && possibleValues.length === 0 && inputCategory === C.AT_CMD_CAT_IR) {
                 return L.translate(`no infrared commands stored on device // keine Infrarot-Kommandos am Gerät gespeichert`);

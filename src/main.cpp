@@ -77,10 +77,10 @@ char moduleName[]=MODULE_NAME;   //   device name for ID string & BT-pairing
 const struct ProfileSettings defaultProfileSettings = {      // default profileSettings values, for type definition see FabiWare.h
   "default",                        // initial profile name
   1,                                // stickMode: Mouse cursor movement active
-  40, 40, 20, 20, 50, 20,           // accx, accy, deadzone x, deadzone y, maxspeed, acceleration time
+  140, 140, 20, 20, 40, 10,         // accx, accy, deadzone x, deadzone y, maxspeed, acceleration time
   400, 600, 3,                      // threshold sip, threshold puff, wheel step,
   800, 10,                          // threshold strong puff, threshold strong sip
-  0,                                // orientation
+  0, 0, 0,                          // orientation, flip x, flip y
   1,                                // bt-mode 1: USB, 2: Bluetooth, 3: both (2 & 3 need BT support)
   2,                                // default sensorboard profile ID 2 (for FlipMouse sensorboard/NAU7802)
   0x0000FF,                         // default profile color: blue
@@ -93,7 +93,7 @@ const struct ProfileSettings defaultProfileSettings = {      // default profileS
 */
 struct GlobalSettings globalSettings {
   .buzzerMode=1,    // enable tone output via internal buzzer (1=tone height)
-  .sequenceTones=1, // enable tones for the steps of trigger sequences
+  .guideTones=GUIDE_TONES_SEQUENCE, // enable tones for the steps of trigger sequences
   .audioVolume=100,  // audio volume (0-200%, only applicable if AUDIO_SIGNAL_PIN defined)
   .thresholdAutoDwell=0,     // threshold time for automatic dwell-click (0=disabled)
   .thresholdLongPress=DEFAULT_LONG_PRESS_TIME,     // threshold time for button long-press
@@ -133,6 +133,7 @@ void setup() {
 
   // prepare synchronization of sensor data exchange between cores
   mutex_init(&(currentSensorDataCore1.sensorDataMutex));
+  recursive_mutex_init(&sensorAccessMutex);
 	
   // create a seperate alarm pool for audio and IR (the default one is already crowded, maybe by BT-stack?)
 	// Note/Todo: figure out why the alarm pool fills up and needs to be this big (?)
@@ -251,17 +252,7 @@ void loop() {
     currentState.I2CButtonStates=currentSensorDataCore1.I2CButtonStates;
     mutex_exit(&(currentSensorDataCore1.sensorDataMutex));
 
-    // apply rotation if needed
-    switch (profileSettings.ro) {
-      int32_t tmp;
-      case 90: tmp=currentState.xRaw;currentState.xRaw=-currentState.yRaw;currentState.yRaw=tmp;
-              break;
-      case 180: currentState.xRaw=-currentState.xRaw;currentState.yRaw=-currentState.yRaw;
-                break;
-      case 270: tmp=currentState.xRaw;currentState.xRaw=currentState.yRaw;currentState.yRaw=-tmp;
-                break;
-    }
-
+    applyOrientation();                           // consider the mounting position
     calculateDirection(&currentState);            // calculate angular direction / force form x/y sensor data
     applyDeadzone(&currentState, &profileSettings);  // calculate updated x/y/force values according to deadzone
     handleUserInteraction();                    // handle all mouse / joystick / button activities
@@ -315,6 +306,7 @@ void setup1() {
   Wire1.setSCL(PIN_WIRE1_SCL_);
   Wire1.begin();
   Wire1.setClock(400000);  // use 400kHz I2C clock
+  Wire1.setTimeout(500);   // longer than this core can be stopped by the other one (while flash memory is erased)
 
   //check the I2C bus for active devices, add to array
   i2cDevices = testI2Cdevices(&Wire1);
@@ -344,15 +336,19 @@ void loop1() {
     return; // if going to sleep, skip sensor updates
   }
 
-  // check if there is a message from the other core (sensorboard change, profile ID)
-  if (rp2040.fifo.available()) {
-      setSensorBoard(rp2040.fifo.pop());  
-  }
-  readForce();      // update force sensor data
-  readPressure();   // update pressure sensor data 
-  readButtons();    // update button sensor data (form generic I2C button board if available)
+  {
+    SensorAccess access;    // the other core does not write to the flash memory meanwhile
 
-  checkSensorCalibration();  // perform sensor calibration if necessary
+    // check if there is a message from the other core (sensorboard change, profile ID)
+    if (rp2040.fifo.available()) {
+        setSensorBoard(rp2040.fifo.pop());  
+    }
+    readForce();      // update force sensor data
+    readPressure();   // update pressure sensor data 
+    readButtons();    // update button sensor data (form generic I2C button board if available)
+
+    checkSensorCalibration();  // perform sensor calibration if necessary
+  }
 
   // reset if sensors don't deliver data for several seconds (interface hangs?)
   if (!checkSensorWatchdog()) {
@@ -369,6 +365,7 @@ void loop1() {
   NB_DELAY_START(i2cscan, 1000)
     //check only if we are NOT using SDA/SCL as GPIOs...
     if(!currentState.useI2CasGPIO) {
+      SensorAccess access;
       testI2Cdevices(&Wire1, true);  // reset if something changed
     }
   NB_DELAY_END

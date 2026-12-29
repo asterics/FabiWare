@@ -113,8 +113,8 @@ class TabSipPuff extends Component {
     let state = this.state;
 
     return html`
-    <h2>${L.translate('Sip/Puff configuration (profile "{?}") // Saug- / Pustesteuerung (Profil "{?}")', ATDevice.getCurrentProfile())}</h2>
-    <${SetupWizardButton} parts="${['pressure']}"/>
+    <h2 class="sr-only">${L.translate('Sip/Puff configuration (profile "{?}") // Saug- / Pustesteuerung (Profil "{?}")', ATDevice.getCurrentProfile())}</h2>
+    <div class="tab-header"><${SetupWizardButton} parts="${['pressure']}"/></div>
     <span id="pressureLiveA11yLabel" class="sr-only">${L.translate('Current pressure value // Aktueller WertDruck')}</span>
     <span id="pressureLiveA11y" aria-describedby="pressureLiveA11yLabel" class="onlyscreenreader" role="status"
         aria-live="off" accesskey="w" tabindex="-1">${state.valueA11y}</span>

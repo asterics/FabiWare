@@ -68,6 +68,8 @@ void printCurrentProfile(Stream *S)
   S->print("AT AC "); S->println(profileSettings.ac);
   S->print("AT MM "); S->println(profileSettings.stickMode);
   S->print("AT RO "); S->println(profileSettings.ro);
+  S->print("AT FX "); S->println(profileSettings.fx);
+  S->print("AT FY "); S->println(profileSettings.fy);
   S->print("AT SB "); S->println(profileSettings.sb);
   //IR timeout only if not default value
   if(get_IR_timeout() != IR_EDGE_TIMEOUT_US) {
@@ -95,7 +97,7 @@ void printGlobalSettings(Stream *S)
 {
   S->print("AT AV "); S->println(globalSettings.audioVolume);
   S->print("AT AB "); S->println(globalSettings.buzzerMode);
-  S->print("AT AS "); S->println(globalSettings.sequenceTones);
+  S->print("AT AS "); S->println(globalSettings.guideTones);
   S->print("AT AD "); S->println(globalSettings.thresholdAutoDwell);
   S->print("AT LP "); S->println(globalSettings.thresholdLongPress);
   S->print("AT MP "); S->println(globalSettings.thresholdMultiPress);
@@ -267,7 +269,11 @@ void reportCapabilities()
     Serial.print("}");
   }
 
-  Serial.print(",\"features\":[\"usb\",\"ir\",\"buzzer\"");
+  Serial.print(",\"profiles\":{"); printNumber("max", MAX_PROFILES);
+  Serial.print(","); printNumber("maxNameLength", MAX_PROFILENAME_LEN);
+  Serial.print("}");
+
+  Serial.print(",\"features\":[\"usb\",\"ir\",\"buzzer\",\"longpress-tones\"");
   #ifdef FLIPMOUSE
     if (isBluetoothAvailable()) Serial.print(",\"bt\"");
     Serial.print(",\"bt-addon\"");

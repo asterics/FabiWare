@@ -353,12 +353,6 @@ html {
   margin-left: 91.666667%;
 }
 
-@media (min-width: 350px) {
-  #selectProfiles{
-    width: 12em;
-  }
-}
-
 @media (min-width: 576px) {
   .col-sm {
     -ms-flex-preferred-size: 0;
@@ -558,10 +552,6 @@ html {
   }
   .offset-sm-11 {
     margin-left: 91.666667%;
-  }
-  
-  #selectProfiles{
-    width: 12em;
   }
 }
 
@@ -766,10 +756,6 @@ html {
   .offset-md-11 {
     margin-left: 91.666667%;
   }
-  
-  #selectProfiles{
-    width: 12em;
-  }
 }
 
 @media (min-width: 992px) {
@@ -971,9 +957,6 @@ html {
   }
   .offset-lg-11 {
     margin-left: 91.666667%;
-  }
-  #selectProfiles{
-    width: 12em;
   }
 }
 

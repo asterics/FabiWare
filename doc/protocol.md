@@ -73,14 +73,18 @@ press(strongsip)
 
 The value 0 selects the default. These settings are the same for all profiles.
 
-**Tones:** while a trigger with several steps is performed, the buzzer tells the user what the device is doing. `AT AS 0` mutes
-these tones, `AT AS 1` (default) enables them, for all profiles. They also need an active buzzer (`AT AB 1` or `AT AB 2`).
+**Tones:** while a trigger is performed, the buzzer tells the user what the device is doing. `AT AS <uint>` selects the tones for all
+profiles: 0 = none, 1 = trigger sequences (default), 2 = long presses, 3 = both. They also need an active buzzer (`AT AB 1` or `AT AB 2`).
 
-| Tone | Meaning |
-|---|---|
-| short, higher with every step | step recognised, the device waits for the next one |
-| 300 or 400 Hz | the trigger is complete, its action is performed |
-| two low tones | not continued in time (or by another input), no action is performed |
+| Tone | Meaning | `AT AS` |
+|---|---|---|
+| short, higher with every step | step of a sequence recognised, the device waits for the next one | 1, 3 |
+| 300 or 400 Hz | the sequence is complete, its action is performed | 1, 3 |
+| two low tones | sequence not continued in time (or by another input), no action is performed | 1, 3 |
+| 1175, 1397, 1760, 2093 Hz | an input is held and its first, second, ... long press time has passed | 2, 3 |
+
+The tones for long presses help to release an input at the right time, e.g. if `long(b1)` and `long(b1,3000)` are used. Only times which are used by
+the triggers of this input are indicated. If a step or the end of a sequence is recognised at the same moment, only the tone of the sequence is played (`AT AS 3`).
 
 There are no low tones if the action of a shorter trigger is performed instead. The tones of strong sip and puff and
 of profile changes are independent of this setting.
@@ -104,6 +108,20 @@ GUI convert the button numbers to triggers. The profile is stored in the new for
 | n+9 ... n+12 | `press(strongsip) > ` up, down, left, right |
 | n+13 ... n+16 | `press(strongpuff) > ` up, down, left, right |
 
+## Mounting position of the stick: AT RO, AT FX, AT FY
+
+If the device is not mounted upright, the directions of the stick can be adapted. The settings belong to the profile.
+
+| Command | Meaning |
+|---|---|
+| `AT RO <angle>` | rotates the directions: 0, 90, 180 or 270 degrees |
+| `AT FX <0/1>` | 1: swaps left and right |
+| `AT FY <0/1>` | 1: swaps up and down |
+
+The rotation is applied first, so `AT FX 1` always swaps what the user sees as left and right. This affects the mouse cursor, the
+joystick, the inputs `up`, `down`, `left`, `right` and the values in the live reports. The web GUI only shows the buttons for flipping
+if `AT ID` contains `FX` and `FY` in the `params` of the stick.
+
 ## Profiles
 
 A profile (called "slot" in former versions) contains all settings and triggers. The device stores up to 10 profiles. They are
@@ -120,7 +138,9 @@ numbered from 0 in the order in which `AT NE` activates them.
 | `AT RN <number> <name>` | renames a profile. Actions of all profiles which load it (`AT LO`, also in macros) are adapted |
 | `AT DE <name>` | deletes a profile. If it was active, the next one becomes active (or the last one). Without a name: deletes all profiles |
 
-Names have 1 to 13 bytes (UTF-8), without spaces at the beginning or end. Each name can only be used once. The active profile stays
+Names have 1 to 40 characters (UTF-8) without control characters and without spaces at the beginning or end. Special characters like
+`.!-&+*: ()` are possible, but `;` and `\` need a backslash in macros (`AT MA`), therefore the GUI does not accept them (and also not
+`//`, which separates languages). Each name can only be used once. The active profile stays
 active when profiles are moved or renamed, and voice messages are moved together with their profile.
 
 `SA`, `LO`, `MV`, `RN` and `DE` answer `OK` or an error, in which case nothing was changed:
@@ -129,7 +149,7 @@ active when profiles are moved or renamed, and voice messages are moved together
 |---|---|
 | `E: not found` | there is no profile with this name or number |
 | `E: name already exists` | another profile has this name |
-| `E: invalid name` | empty, too long, or spaces at the beginning or end |
+| `E: invalid name` | empty, too long, control characters, or spaces at the beginning or end |
 | `E: storage full` | 10 profiles are stored, or the flash memory is full |
 
 A profile that was stored by a former version contains `AT BM` commands until it is saved again.
@@ -141,7 +161,8 @@ The answer is one line containing a JSON object (shortened and wrapped here):
 ```json
 {"device":"FABI", "version":"v4.0.0", "protocol":3, "board":"...", "vid":"0x2E8A", "pid":"0xF10F", "ready":true,
  "storage":{"total":1048576,"used":355},
- "features":["usb","ir","buzzer","bt","audio"],
+ "profiles":{"max":10,"maxNameLength":40},
+ "features":["usb","ir","buzzer","longpress-tones","bt","audio"],
  "trigger":{"maxSteps":5,"maxTriggers":48,"maxCount":5,"bmButtons":5,"gestures":["press","long","release"]},
  "sources":[
   {"id":"pressure", "type":"pressure", "label":"Sip and puff // Saug-Puste-Steuerung", "hw":"DPS310",
@@ -154,6 +175,7 @@ The answer is one line containing a JSON object (shortened and wrapped here):
 | Property | Meaning |
 |---|---|
 | `ready` | `false`: the detection of the sensors is not finished, ask again after a short time |
+| `profiles` | maximum number of profiles, maximum number of characters of a name (missing in former versions: 13 bytes) |
 | `features` | optional functions of the device; the GUI only shows matching settings |
 | `trigger` | limits of `AT TR`; `bmButtons` is the number of physical buttons used for converting `AT BM` |
 | `sources` | detected sensors, only these are listed |

@@ -44,6 +44,8 @@ static IPressureSensor * gPressure = nullptr;
 static IForceSensor    * gForce = nullptr;
 static IButtonSensor   * gButtons = nullptr;
 
+recursive_mutex_t sensorAccessMutex;
+
 // Global structure for passing sensor data to other core
 struct CurrentSensorDataCore1 currentSensorDataCore1 {        
   .xRaw=0, .yRaw=0, .pressure=512, 

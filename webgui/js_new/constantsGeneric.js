@@ -15,8 +15,9 @@ C.CURRENT_DEVICE = C.CURRENT_DEVICE || null;   // is set in index.html based on 
 C.UNIFIED_GUI_MIN_FIRMWARE_VERSION = '4.0.0'; // devices with older versions need a firmware update to be used with this GUI
 C.LEGACY_GUI_MAX_FIRMWARE_VERSION = '3.7.0'; // devices with a version below have their own (legacy) GUI
 C.MAX_NUMBER_PROFILES = 10;
-C.MAX_LENGTH_PROFILENAME = 11; // characters
-C.MAX_BYTES_PROFILENAME = 13; // limit of the device (UTF-8)
+C.MAX_LENGTH_PROFILENAME = 40; // characters
+C.MAX_BYTES_PROFILENAME_FORMER = 13; // limit of devices which don't report a maximum length (UTF-8)
+C.INVALID_PROFILENAME_CHARS = /[;\\\u0000-\u001f\u007f]|\/\//g; // separators of macros (see AT MA) and translations, control characters
 
 // Device VID / PID filters for connection via USB (defines visible devices in connection dialog)
 C.USB_DEVICE_FILTERS = [
@@ -169,6 +170,16 @@ C.STICK_MODE_JOYSTICK_3 = {
     label: 'Joystick 3 // Joystick 3'
 };
 C.STICK_MODES = [C.STICK_MODE_MOUSE, C.STICK_MODE_ALT, C.STICK_MODE_JOYSTICK_1, C.STICK_MODE_JOYSTICK_2, C.STICK_MODE_JOYSTICK_3];
+
+// Speed of the mouse cursor. "moderate" is also used by the firmware for new profiles (defaultProfileSettings in src/main.cpp)
+// and by the setup wizard (MOUSE_REFERENCE in calibrationUtil.js).
+// The deadzone is not included, because it depends on the user and not on the desired speed.
+C.STICK_SPEED_PRESETS = [
+    {id: 'slow', label: 'slow // langsam', sensitivity: 10, maxSpeed: 15, acceleration: 60},
+    {id: 'moderate', label: 'moderate // mittel', sensitivity: 140, maxSpeed: 40, acceleration: 10},
+    {id: 'fast', label: 'fast // schnell', sensitivity: 200, maxSpeed: 70, acceleration: 20}
+];
+C.MAX_DEADZONE = 500;
 
 
 // Events for refreshing views / configuration changes

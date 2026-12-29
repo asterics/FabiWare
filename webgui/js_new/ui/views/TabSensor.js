@@ -31,7 +31,7 @@ class TabSensor extends Component {
         let values = (this.state.liveData.values || {})[source.id] || [];
         let active = this.state.liveData.inputs || [];
         return html`
-            <h2>${L.translate(source.label)} (Profile "${ATDevice.getCurrentProfile()}")</h2>
+            <h2 class="sr-only">${L.translate(source.label)} (Profile "${ATDevice.getCurrentProfile()}")</h2>
             <p>${L.translate('Sensor: // Sensor:')} ${source.hw}</p>
             ${source.channels.map((channel, i) => {
                 let value = values[i] || 0;

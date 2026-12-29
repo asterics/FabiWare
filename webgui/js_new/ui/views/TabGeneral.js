@@ -2,6 +2,7 @@ import { h, Component, render } from '../../../lib/preact.min.js';
 import htm from '../../../lib/htm.min.js';
 import { ATDevice } from "../../communication/ATDevice.js";
 import { FaIcon } from "../components/FaIcon.js";
+import { HelpButton } from "../components/HelpButton.js";
 import { L } from "../../lquery.js";
 import { firmwareUtil } from "../../util/firmwareUtil.js";
 import { FirmwareUpdateModal } from "../modals/FirmwareUpdateModal.js";
@@ -9,6 +10,23 @@ import { Slider } from "../components/Slider.js";
 
 const html = htm.bind(h);
 let unknown = L.translate('(unknown) // (unbekannt)')
+
+const SENSOR_GAINS = ['high // hoch', 'medium // mittel', 'low // gering']; // index is the value of AT SB
+const OTHER_SENSOR_GAINS = { // can't be selected, only shown if the device already uses one of them
+    3: 'very low // sehr gering', 4: 'high (SMD) // hoch (SMD)', 5: 'medium (SMD) // mittel (SMD)', 6: 'low (SMD) // gering (SMD)', 7: 'very low (SMD) // sehr gering (SMD)'
+};
+
+const GUIDE_TONES = [ // index is the value of AT AS
+    'None // Keine', 'Tones for combinations // Töne bei Kombinationen',
+    'Tones for indicating long press times // Töne zum Anzeigen der Zeiten für langes Drücken', 'Both // Beide'
+];
+const GUIDE_TONES_HELP = 'Tones for combinations guide through inputs like "Button 1, then button 2": a short tone for each step, another one if the combination is complete, two low tones if it was not continued in time. // Töne bei Kombinationen führen durch Eingaben wie "Taster 1, dann Taster 2": ein kurzer Ton für jeden Schritt, ein weiterer, wenn die Kombination vollständig ist, und zwei tiefe Töne, falls sie nicht rechtzeitig fortgesetzt wurde.'.split(' // ');
+const LONG_PRESS_TONES_HELP = 'Tones for long press times: a tone as soon as an input was pressed long enough for its action. If there are several times for the same input, every further one has a higher tone. // Töne für langes Drücken: ein Ton, sobald eine Eingabe lange genug für ihre Aktion gedrückt wurde. Gibt es für dieselbe Eingabe mehrere Zeiten, ist der Ton bei jeder weiteren höher.'.split(' // ');
+
+const SENSOR_GAIN_HELP = 'Determines how strongly the stick reacts to force. High: small forces are sufficient, suitable for weak movements. Low: more force is needed, suitable for strong movements.\nThe stick is calibrated after every change, so please don\'t touch it for a moment. Afterwards the other stick settings should be checked, e.g. with the setup wizard in the stick tab.'
+    + ' // Legt fest, wie stark der Stick auf Kraft reagiert. Hoch: geringe Kraft reicht aus, geeignet für schwache Bewegungen. Gering: mehr Kraft ist nötig, geeignet für starke Bewegungen.\nNach jeder Änderung wird der Stick kalibriert, daher bitte kurz nicht berühren. Danach sollten die anderen Einstellungen des Sticks überprüft werden, z.B. mit dem Assistenten im Stick-Tab.';
+const TEST_MODE_HELP = 'Useful if you operate this page with the device itself: changed settings are not applied immediately, so an unsuitable setting can\'t make the device unusable.\nA bar at the bottom of the page allows you to test the changed profile: the test starts after the countdown, and when the test duration is over, the former settings are active again. Changes are only kept if you save them there.'
+    + ' // Nützlich, wenn Sie diese Seite mit dem Gerät selbst bedienen: geänderte Einstellungen werden nicht sofort übernommen, daher kann eine unpassende Einstellung das Gerät nicht unbenutzbar machen.\nIn einer Leiste am unteren Rand der Seite kann das geänderte Profil getestet werden: der Test startet nach dem Countdown, und nach Ablauf der Test-Dauer sind wieder die bisherigen Einstellungen aktiv. Änderungen bleiben nur erhalten, wenn Sie sie dort speichern.';
 
 class TabGeneral extends Component {
 
@@ -26,7 +44,9 @@ class TabGeneral extends Component {
             btVersion: unknown,
             keyboardLayout: ATDevice.getConfig(C.AT_CMD_KEYBOARD_LAYOUT),
             buzzerMode: ATDevice.getConfig(C.AT_CMD_BUZZER_MODE),
-            sequenceTones: ATDevice.getConfig(C.AT_CMD_SEQUENCE_TONES) !== 0, // enabled by default
+            guideTones: ATDevice.getConfig(C.AT_CMD_GUIDE_TONES),
+            audioVolume: ATDevice.getConfig(C.AT_CMD_AUDIO_VOLUME),
+            changing: null, // AT command of the setting which is currently applied to all profiles
             newBtVersion: unknown,
             newBtVersionUrl: '',
             btUpgradeProgress: null,
@@ -134,117 +154,124 @@ class TabGeneral extends Component {
         ATDevice.restoreDefaultConfiguration();
     };
 
+    async changeAllProfiles(atCmd, value) {
+        this.setState({ changing: atCmd });
+        try {
+            await ATDevice.setConfigOfAllProfiles(atCmd, value);
+        } finally {
+            this.setState({ changing: null });
+        }
+    }
+
+    /**
+     * One line: name of the setting on the left, the element for changing it on the right
+     * @param id of the element which changes the setting, empty if it is only shown
+     * @param help (optional) see HelpButton
+     */
+    renderRow(id, label, content, help) {
+        return html`
+            <div class="settings-row">
+                <div>
+                    ${id ? html`<label for="${id}">${L.translate(label)}</label>` : html`<span>${L.translate(label)}</span>`}
+                    ${help ? html`<${HelpButton} text="${help}" topic="${label}"/>` : ''}
+                </div>
+                <div>${content}</div>
+            </div>`;
+    }
+
+    /** @param atCmd a setting which is stored separately for each profile, but always changed for all of them */
+    renderProgress(atCmd) {
+        return html`<div role="status">${this.state.changing === atCmd ? html`<small>${L.translate('Applying to all profiles... // Anwenden auf alle Profile...')}</small>` : ''}</div>`;
+    }
+
+    /** the gain depends on the hardware of the stick, therefore it is the same for all profiles */
+    renderSensorGain() {
+        if (!ATDevice.getSources('stick').some(source => source.hw === 'NAU7802')) return '';
+        let gain = ATDevice.getConfig(C.AT_CMD_SENSORBOARD);
+        return this.renderRow('selectSensorGain', 'Sensor gain setting: // Sensor-Verstärkung:', html`
+            <select id="selectSensorGain" value="${gain}" disabled="${!!this.state.changing}" onchange="${(event) => this.changeAllProfiles(C.AT_CMD_SENSORBOARD, event.target.value)}">
+                ${SENSOR_GAINS.map((label, value) => html`<option value="${value}">${L.translate(label)}</option>`)}
+                ${OTHER_SENSOR_GAINS[gain] ? html`<option value="${gain}">${L.translate(OTHER_SENSOR_GAINS[gain])}</option>` : ''}
+            </select>
+            ${this.renderProgress(C.AT_CMD_SENSORBOARD)}`, SENSOR_GAIN_HELP);
+    }
+
+    renderGuideTones() {
+        let state = this.state;
+        let longPress = ATDevice.hasFeature('longpress-tones'); // not supported by older firmware versions
+        let help = [0, 1].map(lang => GUIDE_TONES_HELP[lang] + (longPress ? '\n' + LONG_PRESS_TONES_HELP[lang] : '')).join(' // ');
+        return this.renderRow('selectGuideTones', 'Additional tones: // Zusätzliche Töne:', html`
+            <select id="selectGuideTones" value="${state.guideTones + ''}" disabled="${state.buzzerMode + '' === '0'}"
+                onchange="${(event) => {
+                    this.setState({ guideTones: event.target.value });
+                    ATDevice.setConfig(C.AT_CMD_GUIDE_TONES, event.target.value);
+                }}">
+                ${GUIDE_TONES.slice(0, longPress ? 4 : 2).map((label, value) => html`<option value="${value}">${L.translate(label)}</option>`)}
+            </select>`, help);
+    }
+
     render() {
         let state = this.state;
 
         return html`
         
-        <h2>${L.translate('Global settings // Allgemeine Einstellungen')}</h2>
-        <div class="row">
-            <div class="col-sm-6 col-lg-5">
-                <label for="keyboard-language-layout" style="margin-right: 2em;"><h3>${L.translate('Keyboard layout selection: // Keyboardlayout Auswahl:')}</h3></label>    
-                <select 
-                    id="keyboard-language-layout" 
-                    value="${state.keyboardLayout || ''}" 
-                    onchange="${(event) => {
-                        const newLayout = event.target.value;
-                        this.setState({ keyboardLayout: newLayout });
-                        ATDevice.setConfig(C.AT_CMD_KEYBOARD_LAYOUT, newLayout);
-                    }}">
-                    <option value="es_ES">${L.translate('Spanish // Spanisch')}</option>  
-                    <option value="en_US">${L.translate('English // Englisch')}</option>   
-                    <option value="de_DE">${L.translate('German // Deutsch')}</option>
-                    <option value="fr_FR">${L.translate('French // Französisch')}</option>  
-                    <option value="it_IT">${L.translate('Italian // Italienisch')}</option>  
-                    <option value="sv_SE">${L.translate('Swedish // Schwedisch')}</option>   
-                    <option value="da_DK">${L.translate('Danish // Dänisch')}</option>
-                </select>
-            </div>
-        </div>
+        <h2 class="sr-only">${L.translate('Global settings // Allgemeine Einstellungen')}</h2>
+        <p>${L.translate('These settings are valid for all profiles. // Diese Einstellungen gelten für alle Profile.')}</p>
+        ${this.renderRow('keyboard-language-layout', 'Keyboard layout selection: // Keyboardlayout Auswahl:', html`
+            <select
+                id="keyboard-language-layout"
+                value="${state.keyboardLayout || ''}"
+                disabled="${!!state.changing}"
+                onchange="${(event) => {
+                    const newLayout = event.target.value;
+                    this.setState({ keyboardLayout: newLayout });
+                    this.changeAllProfiles(C.AT_CMD_KEYBOARD_LAYOUT, newLayout);
+                }}">
+                <option value="es_ES">${L.translate('Spanish // Spanisch')}</option>
+                <option value="en_US">${L.translate('English // Englisch')}</option>
+                <option value="de_DE">${L.translate('German // Deutsch')}</option>
+                <option value="fr_FR">${L.translate('French // Französisch')}</option>
+                <option value="it_IT">${L.translate('Italian // Italienisch')}</option>
+                <option value="sv_SE">${L.translate('Swedish // Schwedisch')}</option>
+                <option value="da_DK">${L.translate('Danish // Dänisch')}</option>
+            </select>
+            ${this.renderProgress(C.AT_CMD_KEYBOARD_LAYOUT)}`)}
+        ${this.renderSensorGain()}
+        ${this.renderRow('buzzer-mode-selection', 'Audio-Buzzer mode: // Funktion des Summers (Buzzer):', html`
+            <select
+                id="buzzer-mode-selection"
+                value="${state.buzzerMode + ''}"
+                onchange="${(event) => {
+                    const newBuzzerMode = event.target.value;
+                    this.setState({ buzzerMode: newBuzzerMode });
+                    ATDevice.setConfig(C.AT_CMD_BUZZER_MODE, newBuzzerMode);
+                }}">
+                <option value="0">${L.translate('Disabled // Nicht verwendet')}</option>
+                <option value="1">${L.translate('Tone height // Tonhöhe')}</option>
+                <option value="2">${L.translate('Tone height and count // Tonhöhe und Anzahl')}</option>
+            </select>`, 'The tone height (and count) indicates the current profile. // Die Tonhöhe (und Anzahl) zeigt das aktuelle Profil an.')}
+        ${this.renderGuideTones()}
+        ${this.renderRow('audio-volume-slider', 'Audio volume for voice messages: // Lautstärke für Sprachnachrichten:', html`
+            <${Slider} id="audio-volume-slider" min="0" max="200" value="${state.audioVolume}"
+                oninput="${(volume) => { this.setState({ audioVolume: volume }); this.debouncedSetAudioVolume(volume); }}"/>`)}
 
-        <div class="row">
-            <div class="col-sm-6 col-lg-5">
-                <label for="buzzer-mode-selection" style="margin-right: 2em;"><h3>${L.translate('Audio-Buzzer mode: // Funktion des Summers (Buzzer):')}</h3></label>    
-                <select 
-                    id="buzzer-mode-selection" 
-                    aria-describedby="buzzer-mode-help"
-                    value="${state.buzzerMode + ''}" 
-                    onchange="${(event) => {
-                        const newBuzzerMode = event.target.value;
-                        this.setState({ buzzerMode: newBuzzerMode });
-                        ATDevice.setConfig(C.AT_CMD_BUZZER_MODE, newBuzzerMode);
-                    }}">
-                    <option value="0">${L.translate('Disabled // Nicht verwendet')}</option>  
-                    <option value="1">${L.translate('Tone height // Tonhöhe')}</option>   
-                    <option value="2">${L.translate('Tone height and count // Tonhöhe und Anzahl')}</option>
-                </select>
-            </div>
-            <div class="col-12">
-                <small id="buzzer-mode-help">${L.translate('The tone height (and count) indicates the current profile. // Die Tonhöhe (und Anzahl) zeigt das aktuelle Profil an.')}</small>
-            </div>
-            <div class="col-12 mt-3 mb-4">
-                <input id="sequenceTones" type="checkbox" class="mr-2" aria-describedby="sequence-tones-help" checked="${state.sequenceTones}" disabled="${state.buzzerMode + '' === '0'}"
-                    onchange="${(event) => {
-                        this.setState({ sequenceTones: event.target.checked });
-                        ATDevice.setConfig(C.AT_CMD_SEQUENCE_TONES, event.target.checked ? 1 : 0);
-                    }}"/>
-                <label for="sequenceTones" class="d-inline">${L.translate('Tones for combinations // Töne bei Kombinationen')}</label>
-                <div><small id="sequence-tones-help">${L.translate('Guides through combinations like "Button 1, then button 2": a short tone for each step, another one if the combination is complete, two low tones if it was not continued in time. // Führt durch Kombinationen wie "Taster 1, dann Taster 2": ein kurzer Ton für jeden Schritt, ein weiterer, wenn die Kombination vollständig ist, und zwei tiefe Töne, falls sie nicht rechtzeitig fortgesetzt wurde.')}</small></div>
-            </div>
-        </div>
+        <h2 class="mt-5">${L.translate('Profile test mode // Profil-Testmodus')}</h2>
+        ${this.renderRow('safeMode', 'Enable profile test mode: // Profil-Testmodus aktivieren:', html`
+            <input id="safeMode" type="checkbox" onchange="${(event) => ATDevice.setProfileTestModeOptions({ enabled: event.target.checked })}" checked="${ATDevice.isProfileTestMode()}"/>`, TEST_MODE_HELP)}
+        ${this.renderRow('testCountdown', 'Countdown before test [s]: // Countdown vor Test [s]:', html`
+            <${Slider} id="testCountdown" oninput="${(value) => ATDevice.setProfileTestModeOptions({ countdownSeconds: parseInt(value) })}"
+                min="1" max="120" value="${ATDevice.getProfileTestModeOptions().countdownSeconds}"/>`)}
+        ${this.renderRow('testDuration', 'Test duration [s]: // Test-Dauer [s]:', html`
+            <${Slider} id="testDuration" oninput="${(value) => ATDevice.setProfileTestModeOptions({ testSeconds: parseInt(value) })}"
+                min="1" max="600" value="${ATDevice.getProfileTestModeOptions().testSeconds}"/>`)}
 
-        <div class="row">
-            <div class="col-sm-6 col-lg-5">
-                <label for="audio-volume-slider" style="margin-right: 2em;"><h3>${L.translate('Audio volume for voice messages: // Lautstärke für Sprachnachrichten:')}</h3></label>  
-                <${Slider} id="audio-volume-slider" oninput="${(volume) => this.debouncedSetAudioVolume(volume)}"
-                           min="0" max="200" value="${ATDevice.getConfig(C.AT_CMD_AUDIO_VOLUME)}"/>
-            </div>
-        </div>
-
-
-
-
-        <h2>${L.translate('Profile test mode // Profil-Testmodus')}</h2>
-         <div class="row">
-            <div class="col-12">
-                <input id="safeMode" type="checkbox" class="mr-2" onchange="${(event) => ATDevice.setProfileTestModeOptions({ enabled: event.target.checked })}" checked="${ATDevice.isProfileTestMode()}"/>
-                <label for="safeMode">${L.translate('Enable profile test mode // Profil-Testmodus aktivieren')}</label>
-            </div>
-        </div>
-        <div class="row mt-4">
-            <div class="col-sm-6 col-lg-5">
-                <${Slider} label="Countdown before Test [s] // Countdown vor Test [s]" oninput="${(value) => ATDevice.setProfileTestModeOptions({ countdownSeconds: parseInt(value) })}"
-                           min="1" max="120" value="${ATDevice.getProfileTestModeOptions().countdownSeconds}"/>
-            </div>
-        </div>
-        <div class="row">
-            <div class="col-sm-6 col-lg-5">
-                <${Slider} label="Test duration [s] // Test-Dauer [s]" oninput="${(value) => ATDevice.setProfileTestModeOptions({ testSeconds: parseInt(value) })}"
-                           min="1" max="600" value="${ATDevice.getProfileTestModeOptions().testSeconds}"/>
-            </div>
-        </div>
-        
         <h2 class="mt-5">${L.translate('Firmware Update and Device Features // Firmware Aktualisierung und Gerätefunktionen ')}</h2>
         <div class="container-fluid p-0">
-            <div class="row">
-                <span class="col col-md-3">${L.translate('Detected Device: // Erkanntes Gerät:')}</span>   
-                <span class="col col-md-6"> <span>${C.CURRENT_DEVICE}</span> </span>
-            </div>
-
-            <div class="row">
-                <span class="col col-md-3">${L.translate('Features and Sensors: // Funktionen und Sensoren:')}</span>   
-                <span class="col col-md-6"> <span class="${this.state.versionSuffix ? '' : 'd-none'}"> ${this.state.versionSuffix}</span> </span>
-            </div>
-
-            <div class="row">
-                <span class="col col-md-3">${L.translate('Installed device firmware version: // Installierte Geräte-Firmware Version:')}</span>   
-                <span class="col col-md-6"> <span>${this.state.mainVersion}</span> </span>
-            </div>
-
-            <div class="row">
-                <span class="col col-md-3">${L.translate('Available device firmware version: // Verfügbare Geräte-Firmware Version:')}</span>   
-                <a rel="noreferrer" href="${this.state.newMainVersionUrl}" target="_blank" class="col col-md-3"> ${this.state.newMainVersion}</a>
-            </div>
+            ${this.renderRow('', 'Detected device: // Erkanntes Gerät:', C.CURRENT_DEVICE)}
+            ${this.renderRow('', 'Features and sensors: // Funktionen und Sensoren:', state.versionSuffix || '')}
+            ${this.renderRow('', 'Installed device firmware version: // Installierte Geräte-Firmware Version:', state.mainVersion)}
+            ${this.renderRow('', 'Available device firmware version: // Verfügbare Geräte-Firmware Version:', html`
+                <a rel="noreferrer" href="${state.newMainVersionUrl}" target="_blank">${state.newMainVersion}</a>`)}
             <div class="row mt-3">
                 <div class="col-12 col-md-4">
                     <button class="col-12" onclick="${() => this.updateFirmware()}">

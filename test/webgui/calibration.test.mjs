@@ -100,21 +100,80 @@ test('efforts: weak ones, wrong direction and short bumps', () => {
 test('stick: deadzone is between trembling and intended movements', options, () => {
     let rest = calibrationUtil.getStickRest([{x: 3, y: -8}, {x: -14, y: 12}, {x: 9, y: 2}]);
     assert.deepStrictEqual(rest, {x: 14, y: 12});
-    let detector = new DirectionDetector(rest);
+    let detector = new DirectionDetector(rest, 1);
     for (let [x, y] of [[5, 5], [10, -90], [260, 20], [0, 0], [0, 240], [12, 3], [-250, -40]]) detector.add(x, y);
     assert.ok(!detector.isFinished()); // stick is still at the left
     detector.add(0, 0);
     assert.ok(detector.isFinished());
-    let deadzones = calibrationUtil.getDeadzones(rest, detector.peaks);
+    let deadzones = calibrationUtil.getDeadzones(rest, detector.getPeaks());
     assert.deepStrictEqual(deadzones, {x: 22, y: 19, warning: 'sequence'});
     assert.strictEqual(calibrationUtil.getDeadzones(rest, {up: 300, down: 300, left: 300, right: 300}).warning, '');
     assert.strictEqual(calibrationUtil.getDeadzones({x: 40, y: 40}, {up: 60, down: 60, left: 60, right: 60}).warning, 'weak');
     assert.strictEqual(calibrationUtil.getDeadzones(rest).x, 22); // movements were skipped
+    assert.deepStrictEqual(calibrationUtil.getDeadzones(rest, {up: 300, down: 200, left: 90, right: 120}, true), {x: 45, y: 100, warning: ''}); // for actions
 
     let run = (dx, dy) => spawnSync(SIMULATOR, [], {input: ['!ready', '!wait 600', 'AT MM 0', 'AT TR clear', 'AT TR up : KW up', 'AT TR left : KW left', `AT DX ${dx}`, `AT DY ${dy}`,
         '!stick -14 -12', '!wait 900', '!stick 0 0', '!wait 900', '!stick 5 -90', '!wait 300', '!stick 0 0', '!wait 900'].join('\n') + '\n', encoding: 'utf8'}).stdout.split('\r\n').filter(l => l.startsWith('HID write'));
     assert.deepStrictEqual(run(deadzones.x, deadzones.y), ['HID write up']);
     assert.ok(run(5, 5).length > 1); // too small: trembling performs actions
+});
+
+/** @return movements of the stick from the center and back, values every 25 ms; angle in degrees (0 = right, 90 = down) */
+function getMovement(angle, strength, noise, rand) {
+    let samples = [];
+    for (let i = 0; i <= 24; i++) {
+        let level = strength * Math.min(1, i / 6, (24 - i) / 6);
+        let radians = angle * Math.PI / 180;
+        samples.push([level * Math.cos(radians) + (rand() * 2 - 1) * noise, level * Math.sin(radians) + (rand() * 2 - 1) * noise]);
+    }
+    return samples.concat(Array.from({length: 8}, () => [(rand() * 2 - 1) * noise, (rand() * 2 - 1) * noise]));
+}
+
+test('stick: every direction has to be used several times, typical movements count', () => {
+    const ANGLES = {right: 0, down: 90, left: 180, up: 270};
+    for (let seed = 1; seed <= 50; seed++) {
+        let rand = random(seed * 7919);
+        let noise = 2 + seed % 12;
+        let detector = new DirectionDetector({x: noise, y: noise}, 3);
+        let move = (direction, strength, deviation) => getMovement(ANGLES[direction] + (rand() * 2 - 1) * (deviation || 0), strength, noise, rand).forEach(([x, y]) => detector.add(x, y));
+        let info = 'seed ' + seed;
+        // any order, never exactly the same strength and direction
+        let order = Object.keys(ANGLES).flatMap(d => [d, d, d]).map(d => [rand(), d]).sort((a, b) => a[0] - b[0]).map(entry => entry[1]);
+        order.forEach((direction, i) => {
+            assert.ok(!detector.isFinished(), info);
+            assert.strictEqual(Object.values(detector.getCounts()).reduce((a, b) => a + b), i, info);
+            move(direction, 200 * (0.85 + rand() * 0.3), 30);
+        });
+        assert.ok(detector.isFinished(), info);
+        assert.deepStrictEqual(detector.getCounts(), {up: 3, down: 3, left: 3, right: 3});
+        Object.values(detector.getPeaks()).forEach(peak => assert.ok(peak > 135 && peak < 250, info + ' ' + peak));
+        // a single exceptional movement hardly changes the result
+        let before = detector.getPeaks().up;
+        move('up', 500);
+        assert.ok(Math.abs(detector.getPeaks().up - before) < 60, info);
+    }
+});
+
+test('stick: bumps, incomplete release and circles', () => {
+    let detector = new DirectionDetector({x: 5, y: 5}, 3);
+    let add = (...samples) => samples.forEach(([x, y]) => detector.add(x, y));
+    add([0, 0], [30, 0], [0, 0], [300, 0], [0, 0], [280, 20], [0, 0]);
+    assert.strictEqual(detector.getCounts().right, 2); // the first one was only a bump
+    add([310, 0], [250, 0], [180, 0], [200, 0], [290, 0]); // not released
+    assert.strictEqual(detector.getCounts().right, 2);
+    add([70, 0], [60, 0], [40, 10], [20, 25], [70, 0]); // slowly back, but not completely
+    assert.deepStrictEqual([detector.getCounts().right, detector.current], [3, null]);
+    assert.strictEqual(detector.getPeaks().right, 300);
+    assert.deepStrictEqual(detector.getPeaks().up, 0); // not used, e.g. because the step was skipped
+
+    let strong = new DirectionDetector({x: 5, y: 5}, 3);
+    [900, 210, 200, 220].forEach(x => { strong.add(x, 0); strong.add(0, 0); });
+    assert.deepStrictEqual([strong.getCounts().right, strong.getPeaks().right], [3, 215]);
+
+    let circle = new DirectionDetector({x: 5, y: 5}, 3);
+    for (let angle = 0; angle <= 3 * 360 + 80; angle += 10) circle.add(200 * Math.cos(angle * Math.PI / 180), 200 * Math.sin(angle * Math.PI / 180));
+    circle.add(0, 0);
+    assert.ok(circle.isFinished(), JSON.stringify(circle.getCounts()));
 });
 
 test('press times of slow users', options, () => {
@@ -134,4 +193,31 @@ test('press times of slow users', options, () => {
         '!press b1', '!wait 300', '!release b1', '!wait 600', '!press b1', '!wait 300', '!release b1', '!wait 1500', '!press b2', '!wait 950', '!release b2', '!wait 1500'].join('\n') + '\n', encoding: 'utf8'}).stdout.split('\r\n').filter(l => l.startsWith('HID write')).map(l => l.substring(10));
     assert.deepStrictEqual(run(multiPress, longPress), ['double', 'short']);
     assert.deepStrictEqual(run(400, 800), ['single', 'single', 'long']);
+});
+
+test('stick: settings depend on its use and on the abilities of the user', () => {
+    let {STICK_FOR_ACTIONS: actions, STICK_FOR_MOUSE: mouse, STICK_FOR_JOYSTICK: joystick, getStickSettings} = calibrationUtil;
+    let steady = {x: 8, y: 6};
+    let peaks = value => ({up: value, down: value * 1.2, left: value, right: value * 1.5});
+    // actions: half of the maximum (weaker direction), nothing else
+    assert.deepStrictEqual(getStickSettings(actions, steady, peaks(200)), {deadzoneX: 100, deadzoneY: 100, warning: ''});
+    assert.deepStrictEqual(getStickSettings(actions, {x: 30, y: 30}, peaks(50)), {deadzoneX: 31, deadzoneY: 31, warning: 'weak'}); // trembling must not perform actions
+    assert.strictEqual(getStickSettings(actions, steady, {up: 0, down: 0, left: 0, right: 80}).deadzoneX, 40); // user can only use one direction
+    // mouse: strong movements -> less sensitivity
+    let strong = getStickSettings(mouse, steady, peaks(480));
+    let medium = getStickSettings(mouse, steady, peaks(260));
+    let weak = getStickSettings(mouse, steady, peaks(60));
+    assert.deepStrictEqual([strong, medium, weak].map(s => s.sensitivityX), [75, 140, 255]);
+    assert.strictEqual(medium.maxSpeed, 40);
+    assert.ok(medium.deadzoneX < 20); // small deadzone for precise movements
+    let unequal = getStickSettings(mouse, steady, {up: 160, down: 170, left: 400, right: 420});
+    assert.ok(unequal.sensitivityY > unequal.sensitivityX * 2);
+    // trembling -> less acceleration
+    assert.deepStrictEqual([5, 20, 40, 100].map(noise => getStickSettings(mouse, {x: noise, y: noise}, peaks(250)).acceleration), [12, 11, 9, 5]);
+    // joystick: maximum movement results in full deflection, see scaleJoystickAxis()
+    let result = getStickSettings(joystick, steady, peaks(400));
+    assert.ok(Math.abs((400 - result.deadzoneX) * result.sensitivityX / 50 - 512) < 30);
+    assert.deepStrictEqual([result.maxSpeed, result.acceleration], [undefined, undefined]);
+    // movements were skipped
+    assert.deepStrictEqual(Object.keys(getStickSettings(mouse, steady)), ['deadzoneX', 'deadzoneY', 'warning']);
 });

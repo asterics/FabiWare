@@ -163,7 +163,7 @@ public:
   }
   int channelValue(uint8_t channel) const override { return channel ? currentState.yRaw : currentState.xRaw; }
 
-  uint8_t paramCount() const override { return 9; }
+  uint8_t paramCount() const override { return 11; }
   const struct ParamInfo *params() const override {
     static const struct ParamInfo info[] = {
       {"MM", "Stick mode // Verwendung des Sticks", 0, 4},
@@ -174,6 +174,8 @@ public:
       {"MS", "Maximum speed // Maximale Geschwindigkeit", 0, 100},
       {"AC", "Acceleration // Beschleunigung", 0, 100},
       {"RO", "Orientation // Orientierung", 0, 270},
+      {"FX", "Flip X // X spiegeln", 0, 1},
+      {"FY", "Flip Y // Y spiegeln", 0, 1},
       {"SB", "Sensor profile // Sensor-Profil", 0, 7}};
     return info;
   }

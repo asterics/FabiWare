@@ -137,7 +137,8 @@ L.translate = function (translationKey) {
         translated = translationKey;
     }
     for (let i = 1; i < arguments.length; i++) {
-        translated = translated.replace('{?}', L.translate(arguments[i]));
+        let argument = L.translate(arguments[i]);
+        translated = translated.replace('{?}', () => argument); // function: "$" has no special meaning
     }
     return translated;
 };
@@ -175,7 +176,7 @@ L.loadScript = function (source, fallbackSource) {
 L.downloadasTextFile = function (filename, text) {
     let element = document.createElement('a');
     element.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent(text));
-    element.setAttribute('download', filename);
+    element.setAttribute('download', filename.replace(/[\\/:*?"<>|]/g, '_')); // not allowed in file names
 
     element.style.display = 'none';
     document.body.appendChild(element);

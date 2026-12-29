@@ -444,6 +444,12 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       profileSettings.ro = par1;
       displayUpdate();
       break;
+    case CMD_FX:
+      profileSettings.fx = par1 ? 1 : 0;
+      break;
+    case CMD_FY:
+      profileSettings.fy = par1 ? 1 : 0;
+      break;
     case CMD_BT:
       profileSettings.bt = par1;
       displayUpdate();
@@ -543,9 +549,9 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
 
     case CMD_AS:
 #ifdef DEBUG_OUTPUT_FULL
-      DEBUG_OUT.println("audio guide for trigger sequences");
+      DEBUG_OUT.println("audio guide for triggers");
 #endif
-      globalSettings.sequenceTones = par1 ? 1 : 0;
+      if ((par1 >= 0) && (par1 <= (GUIDE_TONES_SEQUENCE | GUIDE_TONES_LONGPRESS))) globalSettings.guideTones = par1;
       break;
 
     #ifdef FLIPMOUSE

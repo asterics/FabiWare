@@ -1,4 +1,4 @@
-// Tests the feedback of the buzzer for trigger sequences, using the firmware simulator (test/host/simulator.cpp), see test/run.sh
+// Tests the feedback of the buzzer for trigger sequences and long presses, using the firmware simulator (test/host/simulator.cpp), see test/run.sh
 import test from 'node:test';
 import assert from 'node:assert';
 import {spawnSync} from 'node:child_process';
@@ -48,10 +48,38 @@ test('tones for sequences are muted, profile changes and strong sip still have t
 });
 
 test('setting is stored, default is on', options, () => {
-    let output = run('AT AS 0', 'AT SA one', 'AT AS 1', '!reboot', 'AT LA').output;
-    let values = [...output.matchAll(/^AT AS (\d)/gm)].map(m => m[1]);
-    assert.ok(values.length > 0 && values.every(value => value === '0'));
+    for (let [stored, other] of [['0', '1'], ['2', '0'], ['3', '1']]) {
+        let output = run(`AT AS ${stored}`, 'AT SA one', `AT AS ${other}`, '!reboot', 'AT LA').output;
+        let values = [...output.matchAll(/^AT AS (\d)/gm)].map(m => m[1]);
+        assert.ok(values.length > 0 && values.every(value => value === stored));
+    }
     assert.match(run('AT SA one', 'AT LA').output, /^AT AS 1/m);
+});
+
+test('long presses: every time which has passed is indicated by a higher tone', options, () => {
+    let long = [[1175, 60], [1397, 60], [1760, 60]];
+    let triggers = ['AT TR b1 : KW a', 'AT TR long(b1) : KW b', 'AT TR long(b1,2000) : KW c', 'AT TR long(b1,3000) : KW d'];
+    let result = run(triggers, 'AT AS 2', tap('b1', 2300));
+    assert.deepStrictEqual(result.tones, long.slice(0, 2));
+    assert.ok(result.output.includes('HID write c'));
+    assert.ok(Math.abs(result.pauses[0] + 60 - 1000) <= 20, `pause ${result.pauses[0]}`);
+    assert.deepStrictEqual(run(triggers, 'AT AS 2', tap('b1', 3500)).tones, long);
+    assert.deepStrictEqual(run(triggers, 'AT AS 2', tap('b1', 500)).tones, []);
+    assert.deepStrictEqual(run(triggers, 'AT AS 1', tap('b1', 3500)).tones, []);
+    assert.deepStrictEqual(run(triggers, 'AT AS 0', tap('b1', 3500)).tones, []);
+    assert.deepStrictEqual(run(triggers, 'AT AS 2', 'AT AB 0', tap('b1', 3500)).tones, []);
+});
+
+test('tones for sequences and long presses can be selected separately', options, () => {
+    let triggers = ['AT TR b1 > b2 : KW x', 'AT TR long(b3) : KW y'];
+    let input = [tap('b1'), tap('b2', 80, 500), tap('b3', 1500)].flat();
+    let steps = [[784, 40], DONE], long = [[1175, 60]];
+    [[0, []], [1, steps], [2, long], [3, steps.concat(long)]].forEach(([value, tones]) => assert.deepStrictEqual(run(triggers, `AT AS ${value}`, input).tones, tones, `AT AS ${value}`));
+    assert.deepStrictEqual(run(triggers, 'AT AS 2', 'AT AS 4', 'AT AS -1', input).tones, long); // invalid values are ignored
+    // the end of a sequence is only indicated once
+    let sequence = 'AT TR b1 > long(b2) : KW x';
+    assert.deepStrictEqual(run(sequence, 'AT AS 3', tap('b1'), tap('b2', 1500)).tones, steps);
+    assert.deepStrictEqual(run(sequence, 'AT AS 2', tap('b1'), tap('b2', 1500)).tones, long);
 });
 
 test('strong sip has its own tone, the tone for the step follows', options, () => {

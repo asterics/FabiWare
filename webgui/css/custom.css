@@ -136,21 +136,6 @@ label {
     display: inline-block;
 }
 
-.cursorPosWrapper {
-    outline: medium solid;
-    background-color: transparent;
-    margin-bottom: 2em;
-}
-
-.full-vis-size {
-    min-height: 200px;
-    min-width: 200px;
-    height: 20vw;
-    width: 20vw;
-    max-width: 350px;
-    max-height: 350px;
-}
-
 @media (prefers-color-scheme: dark) {
 
     /* This makes it so that within posVis it is inverted. */
@@ -173,15 +158,6 @@ label {
 
 }
 
-.color-lightred {
-    background-color: #FF7B61;
-}
-
-.center-div {
-    margin-right: auto;
-    margin-left: auto;
-}
-
 .hidden {
     display: none;
 }
@@ -193,11 +169,236 @@ button.selected,
     background-color: #cceff9;
 }
 
-.button-primary.selected {
-    border-width: 0.25em;
-    border-color: #33C3F0;
-    background-color: #0D5F77;
-    box-shadow: black;
+/* button of the current tab (dark text, because white would be hard to read on orange) */
+.menubutton.selected,
+.menubutton.selected:hover,
+.menubutton.selected:focus,
+.menubutton.selected:active {
+    border: 0.25em solid #C85050;
+    color: black;
+    background-color: #f7ca77;
+}
+
+/* first row of the page: title, active profile with its color, connection state */
+.page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.8em 1.5em;
+    margin-bottom: 1.2em;
+}
+
+.page-header h1 {
+    flex: none;
+    margin: 0;
+    font-size: 2.3em;
+    line-height: 1.2;
+}
+
+.active-profile, .connection-state {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    font-size: 1.15em;
+}
+
+.active-profile {
+    min-width: 0;
+}
+
+.active-profile label, .active-profile select, .page-header button {
+    margin: 0;
+    font-size: 1em;
+}
+
+.active-profile label {
+    font-weight: normal;
+}
+
+.active-profile label, .connection-state {
+    flex: none;
+    white-space: nowrap;
+}
+
+.active-profile select, .page-header button {
+    height: 2.3em;
+    border: 1px solid #555;
+    border-radius: 4px;
+}
+
+.active-profile select {
+    width: 13em;
+    min-width: 4em;
+    padding: 0 0.5em;
+}
+
+.active-profile img {
+    flex: none;
+    height: 1.7em;
+}
+
+.profile-color {
+    flex: none;
+    width: 1.7em;
+    height: 1.7em;
+    border: 2px solid #555;
+}
+
+.page-header button {
+    width: 2.6em;
+    padding: 0;
+    line-height: 1;
+}
+
+.page-header button img {
+    margin: 0 !important;
+}
+
+/* question mark next to a label, see HelpButton.js */
+.help {
+    position: relative;
+    margin-left: 0.4em;
+}
+
+.help-button {
+    display: inline-block;
+    width: 1.7em;
+    height: 1.7em;
+    margin: 0;
+    padding: 0;
+    border: 1px solid #0D5F77;
+    border-radius: 50%;
+    line-height: 1;
+    vertical-align: middle;
+}
+
+.help-button img {
+    height: 0.9em !important;
+    margin: 0 !important;
+}
+
+.help-button:hover, .help-button[aria-expanded="true"] {
+    background-color: #cceff9;
+}
+
+.help-text {
+    position: absolute;
+    z-index: 100;
+    top: 2.2em;
+    box-sizing: border-box;
+    padding: 0.7em 1em;
+    border: 2px solid #0D5F77;
+    border-radius: 8px;
+    background-color: #f3fbfe;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.33);
+    font-weight: normal;
+    line-height: 1.5;
+    white-space: pre-line;
+}
+
+/* one setting per line: name on the left, value on the right, see TabGeneral.js */
+.settings-row {
+    display: grid;
+    grid-template-columns: minmax(0, 23em) minmax(0, 24em);
+    align-items: center;
+    gap: 0.2em 1.5em;
+    margin-bottom: 1em;
+}
+
+.settings-row label {
+    display: inline;
+    margin: 0;
+}
+
+.settings-row select {
+    width: 100%;
+    margin: 0;
+}
+
+.settings-row input {
+    margin: 0;
+}
+
+/* slider: value and track in one line, the value has enough space for 3 digits */
+.settings-row .row {
+    flex-wrap: nowrap;
+    align-items: center;
+    margin: 0;
+}
+
+.settings-row .row > span {
+    flex: 0 0 2em;
+    margin-right: 1em;
+    padding: 0;
+}
+
+.settings-row input[type=range] {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+    height: 40px; /* same as the thumb on small screens */
+    margin: 0;
+    padding: 0;
+}
+
+@media (max-width: 767px) {
+    .settings-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* the icon is used as a mask, because an image could not be colored */
+.connection-icon {
+    flex: none;
+    width: 1.5em;
+    height: 1.5em;
+    background-color: #C80000;
+    -webkit-mask: url(../lib/fa-svgs/fas/times-circle.svg) center / contain no-repeat;
+    mask: url(../lib/fa-svgs/fas/times-circle.svg) center / contain no-repeat;
+}
+
+.connection-icon.connected {
+    background-color: #1b7a2f;
+    -webkit-mask-image: url(../lib/fa-svgs/fas/check-circle.svg);
+    mask-image: url(../lib/fa-svgs/fas/check-circle.svg);
+}
+
+@media (max-width: 991px) {
+    .page-header h1 {
+        font-size: 1.7em;
+    }
+
+    .page-header {
+        gap: 0.8em 1em;
+    }
+
+    /* only the icon is visible, the text is still read by screen readers */
+    .connection-label {
+        position: absolute;
+        left: -9999px;
+    }
+}
+
+/* phone: title and connection state in the first line, active profile below */
+@media (max-width: 767px) {
+    .page-header {
+        flex-wrap: wrap;
+    }
+
+    .page-header h1 {
+        flex: 1 1 0;
+        font-size: 1.45em;
+    }
+
+    .active-profile {
+        order: 1;
+        flex: 1 0 100%;
+    }
+
+    .active-profile select {
+        flex: 1 1 0;
+        max-width: 18em;
+    }
 }
 
 .custom-radio {
@@ -215,6 +416,145 @@ button.selected,
 .btnTransparent {
     background-color: transparent;
     border: 1px solid #bbb;
+}
+
+/* live view of the stick, see PositionVisualization.js */
+#posVis {
+    width: 100%;
+    max-width: 24em;
+    margin: 0 auto;
+}
+
+#posVis svg {
+    display: block;
+    width: 100%;
+    max-width: 22em;
+    margin: 0 auto;
+}
+
+.pos-background { fill: white; stroke: black; stroke-width: 1.5; }
+.pos-orientation { fill: black; }
+.pos-axes { fill: none; stroke: black; stroke-width: 0.5; }
+.pos-max { fill: rgba(240, 150, 30, 0.25); stroke: rgba(200, 110, 0, 0.7); stroke-width: 0.8; }
+.pos-deadzone { fill: rgba(51, 195, 240, 0.3); }
+.pos-deadzone.active { fill: rgba(51, 195, 240, 0.6); }
+.pos-bars rect { fill: #FF7B61; opacity: 0.7; }
+.pos-current { fill: red; }
+
+.pos-legend {
+    margin-bottom: 0.3em;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+/* all buttons have the width of the widest one */
+.pos-buttons {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 0.6em;
+    width: fit-content;
+    margin: 0.3em auto 0 auto;
+}
+
+.pos-buttons .small-button {
+    width: 100%;
+    margin: 0;
+    line-height: 1.7em;
+}
+
+.pos-legend-color {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    margin-right: 0.4em;
+    border: 1px solid rgb(200, 110, 0);
+    border-radius: 50%;
+    background-color: rgba(240, 150, 30, 0.25);
+    vertical-align: middle;
+}
+
+.button-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6em;
+}
+
+.copy-buttons {
+    margin-top: 2em;
+}
+
+.button-row button {
+    flex: 1 1 8em;
+    height: auto;
+    min-height: 2.6em;
+    margin: 0;
+    padding: 0.3em 0.6em;
+    line-height: 1.4em;
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.copy-buttons button {
+    flex-basis: 16em;
+}
+
+/* everything which finds settings or actions by observing the user (icon: magic wand) */
+.button-magic {
+    color: #2d1b52;
+    background-color: #e6dbf9;
+    border-color: #8560c4;
+}
+
+.button-magic:hover:enabled, .button-magic:focus:enabled {
+    color: #2d1b52;
+    background-color: #d6c5f4;
+    border-color: #5b3a99;
+}
+
+/* first line of a tab: information on the left, button for the wizard or a new action on the right */
+.tab-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5em 2em;
+    margin-bottom: 1.5em;
+}
+
+.tab-header > p, .tab-header > button {
+    margin-bottom: 0;
+}
+
+.tab-header > button {
+    width: auto;
+    max-width: 100%;
+    margin-left: auto;
+}
+
+/* stick tab: button for the wizard above the live values */
+.wizard-above-display {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 1em;
+}
+
+.wizard-above-display > button {
+    width: auto;
+    max-width: 100%;
+    margin-bottom: 0;
+}
+
+/* separate values for x and y, see Slider.js */
+.slider-toggle {
+    width: auto;
+    height: auto;
+    margin: 0 0 0.2em 0;
+    padding: 0.2em 0.1em;
+    line-height: 1.4em;
+}
+
+.slider-toggle img {
+    margin: 0 0.3em !important;
 }
 
 /* actions tab, see TabActions.js */
@@ -248,12 +588,73 @@ button.selected,
     gap: 2em;
 }
 
+/* actions of one sensor, each kind of sensor has its own color (except light purple, see .button-magic) */
+.trigger-group {
+    --group-color: #fae8ee;
+    --group-border: #c2708d;
+    margin-bottom: 1em;
+    border-left: 5px solid var(--group-border);
+    border-radius: 6px;
+    background-color: var(--group-color);
+}
+
+.trigger-group-buttons { --group-color: #e4f1fa; --group-border: #4a90bf; }
+.trigger-group-pressure { --group-color: #e6f5e9; --group-border: #4f9e63; }
+.trigger-group-stick { --group-color: #fdf1dd; --group-border: #d0963a; }
+.trigger-group-not-connected { --group-color: #efefef; --group-border: #999; }
+
+.trigger-group h4 {
+    font-size: 1em;
+    margin: 0;
+    line-height: 1.4em;
+}
+
+.trigger-group-header {
+    display: flex;
+    align-items: center;
+    height: auto;
+    min-height: 2.8em;
+    margin: 0;
+    padding: 0.3em 0.5em;
+    line-height: 1.4em;
+    border: none;
+    background-color: transparent;
+    text-align: left;
+    text-transform: none;
+    letter-spacing: normal;
+    font-size: 1.1em;
+    font-weight: bold;
+}
+
+.trigger-group-header:hover, .trigger-group-header:focus-visible {
+    background-color: rgba(255, 255, 255, 0.6);
+}
+
+.trigger-group-header.highlighted {
+    background-color: #ffd28a;
+}
+
+.trigger-count {
+    margin-left: auto;
+    padding: 0 0.5em;
+    font-weight: normal;
+    color: #555;
+}
+
+.trigger-group-content {
+    padding: 0.2em 0.8em 0.6em 2.2em;
+}
+
+.trigger-group-content p {
+    margin-bottom: 0.5em;
+}
+
 .trigger-card {
     display: flex;
     flex-wrap: wrap;
     align-items: stretch;
     margin-bottom: 0.5em;
-    border: 1px solid #aaa;
+    border: 1px solid var(--group-border, #aaa);
     border-radius: 8px;
     background-color: white;
     transition: background-color 0.3s;
@@ -317,7 +718,7 @@ button.selected,
 }
 
 .unused-inputs {
-    margin-top: 1.5em;
+    margin-top: 0.3em;
 }
 
 .input-chip {
@@ -364,10 +765,15 @@ button.selected,
 }
 
 .learn-panel {
-    padding: 1.5em;
+    padding: 1em;
     border: 3px solid #33C3F0;
     border-radius: 8px;
     text-align: center;
+}
+
+.record-panel {
+    min-height: 11em;
+    user-select: none;
 }
 
 .learn-title {
@@ -410,7 +816,7 @@ button.selected,
 }
 
 /* don't cover the buttons of the edit dialog */
-body.modal-open:not(:has(.learn-panel)) .virtual-device {
+body.modal-open:not(:has(.learn-panel:not(.record-panel))) .virtual-device {
     display: none;
 }
 
@@ -425,11 +831,29 @@ body.modal-open:not(:has(.learn-panel)) .virtual-device {
     width: auto;
     max-width: 100%;
     height: auto;
-    margin-bottom: 2em;
+    margin-bottom: 1.5em;
     padding: 0.5em 1em;
     line-height: 1.6em;
     text-transform: none;
     white-space: normal;
+}
+
+/* settings and trying them out side by side, if there is enough space */
+.wizard-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(22em, 100%), 1fr));
+    gap: 0 2em;
+}
+
+.wizard-footer {
+    position: sticky;
+    bottom: 0;
+    padding-top: 0.6em;
+    background-color: white;
+}
+
+.setup-wizard .modal-container {
+    max-width: 1000px;
 }
 
 .wizard-checkbox-label {
@@ -470,9 +894,21 @@ body.modal-open:not(:has(.learn-panel)) .virtual-device {
 
 .wizard-directions {
     display: grid;
-    grid-template-columns: repeat(3, 3.2em);
+    grid-template-columns: repeat(3, 3.6em);
     justify-content: center;
     font-size: 1.2em;
+}
+
+/* arrow and number of movements */
+.wizard-directions span {
+    width: 3em;
+    padding: 0.3em 0;
+    border-radius: 0.6em;
+    line-height: 1.2;
+}
+
+.wizard-directions small {
+    display: block;
 }
 
 .wizard-directions .up { grid-area: 1 / 2; }
@@ -481,5 +917,6 @@ body.modal-open:not(:has(.learn-panel)) .virtual-device {
 .wizard-directions .down { grid-area: 3 / 2; }
 
 .wizard-result td, .wizard-result th {
-    padding: 0.3em 1em 0.3em 0;
+    padding: 0.15em 1em 0.15em 0;
+    line-height: 1.5em;
 }

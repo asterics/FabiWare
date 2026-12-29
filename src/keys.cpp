@@ -304,7 +304,16 @@ const keymap_struct keymap1 [] = {
   {"RIGHT_BRACE", ')'},
   {"QUOTE", '"'},
   {"TILDE", '~'},
-  {"MENU", KEY_MENU}
+  {"MENU", KEY_MENU},
+  {"PLUS", '+'},
+  {"ASTERISK", '*'},
+  {"DOT", '.'},
+  {"COLON", ':'},
+  {"HASH", '#'},
+  {"KP_PLUS", KEY_KP_PLUS},
+  {"KP_MINUS", KEY_KP_MINUS},
+  {"KP_ASTERISK", KEY_KP_ASTERISK},
+  {"KP_SLASH", KEY_KP_SLASH}
 };
 
 /**

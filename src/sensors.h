@@ -66,6 +66,22 @@ struct CurrentSensorDataCore1 {
 
 extern struct CurrentSensorDataCore1 currentSensorDataCore1;
 
+/**
+   @brief Exclusive access to the sensors and to Wire1, as long as the object exists (can be nested).
+   Core1 needs it for reading the sensors. Core0 needs it for using Wire1, and for writing to the flash memory:
+   core1 is stopped during erasing and writing (up to several 100 ms), which must not happen while it communicates with
+   a sensor. Otherwise the transfer fails, or the values of both axes are mixed up.
+*/
+extern recursive_mutex_t sensorAccessMutex;
+
+class SensorAccess {
+public:
+  SensorAccess()  { recursive_mutex_enter_blocking(&sensorAccessMutex); }
+  ~SensorAccess() { recursive_mutex_exit(&sensorAccessMutex); }
+  SensorAccess(const SensorAccess &) = delete;
+  SensorAccess &operator=(const SensorAccess &) = delete;
+};
+
 // expose global signal processors for NAU (X/Y) and pressure (PS)
 extern LoadcellSensor XS;
 extern LoadcellSensor YS;

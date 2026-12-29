@@ -3,6 +3,7 @@ import htm from '../../../lib/htm.min.js'
 import { ATDevice } from "../../communication/ATDevice.js";
 import { FaIcon } from "../components/FaIcon.js";
 import { ActionButton } from "../components/ActionButton.js";
+import { HelpButton } from "../components/HelpButton.js";
 import { TextModal } from "../modals/TextModal.js";
 import { secretsUtil } from "../../util/secretsUtil.js";
 
@@ -368,7 +369,7 @@ class TabProfiles extends Component {
     async colorChanged(profile, event) {
         let colorValue = event.target.value.replace('#', '0x');
         await ATDevice.setConfigForProfile(C.AT_CMD_SET_COLOR, colorValue, profile, 500);
-        this.forceUpdate();
+        window.dispatchEvent(new CustomEvent(C.EVENT_REFRESH_MAIN)); // also shown in the header of the page
     }
 
     demoSettingChanged(settingSha) {
@@ -414,8 +415,8 @@ class TabProfiles extends Component {
     renderRenameForm(profile) {
         return html`
             <form class="d-flex align-items-center mb-0" style="flex: 1; min-width: 0" onsubmit="${(event) => this.finishRenaming(event)}" onkeydown="${(event) => { if (event.key === 'Escape') this.stopRenaming(profile); }}">
-                <input id="renameInput" class="mb-0 px-1" style="min-width: 0; width: 0; flex: 1; height: 2.4em" type="text" autocomplete="off" maxlength="${C.MAX_LENGTH_PROFILENAME}" value="${this.state.renamedProfileName}"
-                    aria-label="${L.translate('New name for profile "{?}" // Neuer Name für Profil "{?}"', profile)}" oninput="${(event) => this.setState({ renamedProfileName: event.target.value })}"/>
+                <input id="renameInput" class="mb-0 px-1" style="min-width: 0; width: 0; flex: 1; height: 2.4em" type="text" autocomplete="off" maxlength="${ATDevice.getMaxProfileNameLength()}" value="${this.state.renamedProfileName}"
+                    aria-label="${L.translate('New name for profile "{?}" // Neuer Name für Profil "{?}"', profile)}" oninput="${(event) => this.setState({ renamedProfileName: event.target.value, error: event.target.value.trim() ? ATDevice.checkProfileName(event.target.value, profile) : '' })}"/>
                 <button type="submit" class="p-1 p-md-0 ml-1 mb-0" title="${L.translate('Save name // Namen speichern')}"><${FaIcon} icon="fas check"/></button>
                 <button type="button" class="p-1 p-md-0 ml-1 mb-0" onclick="${() => this.stopRenaming(profile)}" title="${L.translate('Cancel // Abbrechen')}"><${FaIcon} icon="fas times"/></button>
             </form>`;
@@ -429,11 +430,12 @@ class TabProfiles extends Component {
         let state = this.state;
         let profiles = state.profiles;
         let maxProfilesReached = this.state.profiles.length >= C.MAX_NUMBER_PROFILES;
+        let newNameError = state.newProfileName.trim() ? ATDevice.checkProfileName(state.newProfileName) : '';
         let isProfileTestMode = ATDevice.isProfileTestMode();
         let audioAvailable = C.CURRENT_DEVICE === 'FABI' ? true : false;  // TBD: dynamically read this property from device!
 
         return html`
-            <h2>${L.translate('Profile configuration // Profil-Konfiguration')}</h2>
+            <h2 class="sr-only">${L.translate('Profile configuration // Profil-Konfiguration')}</h2>
             <div class="container-fluid px-0 tab-profiles">
                 ${this.state.showWaitingPopup ? html`
                 <div class="popup-overlay">
@@ -444,11 +446,10 @@ class TabProfiles extends Component {
                 </div>
                 ` : ''}
             
-                <h3>${L.translate('Current profiles // Aktuelle Profile')}</h3>
                 <div class="row table d-none d-md-block">
                     <div class="col-sm-12 col-lg-10">
-                        <div class="row d-flex align-items-center" style="font-style: italic">
-                            <div class="col-3">
+                        <div class="row d-flex align-items-center font-weight-bold">
+                            <div class="col-3 col-lg-4">
                                 Name
                             </div>
                             <div class="col-2">
@@ -457,7 +458,7 @@ class TabProfiles extends Component {
                             <div class="col-2">
                                 ${L.translate('Connection // Verbindung')}
                             </div>
-                            <div class="col-5">
+                            <div class="col-5 col-lg-4">
                                 ${L.translate('Actions // Aktionen')}
                             </div>
                         </div>
@@ -468,11 +469,11 @@ class TabProfiles extends Component {
                         ${profiles.map((profile, index) => html`
                             <li key="${profile}" class="p-2" style="${ATDevice.getCurrentProfile() === profile ? 'background-color: #cdf8d0' : index % 2 === 0 ? 'background-color: whitesmoke' : ''}; border: 1px solid lightgray;">
                                 <div class="row d-flex align-items-center">
-                                    <div class="col-12 col-md-3 d-flex mb-4 mb-md-0">
+                                    <div class="col-12 col-md-3 col-lg-4 d-flex mb-4 mb-md-0">
                                         <span class="d-md-none col-5 col-sm-4 font-weight-bold">${L.translate('Profile: // Profil:')}</span>
                                         <span class="sr-only">${L.translate('Profile: // Profil:')}</span>
                                         ${state.renamedProfile === profile ? this.renderRenameForm(profile) : html`
-                                        <span style="${profile === ATDevice.getCurrentProfile() ? 'font-weight: bold' : ''}">
+                                        <span style="min-width: 0; overflow-wrap: anywhere; ${profile === ATDevice.getCurrentProfile() ? 'font-weight: bold' : ''}">
                                             <span style="font-weight: normal">${index + 1}. </span>
                                             <a class="${profile !== ATDevice.getCurrentProfile() ? '' : 'd-none'}" href="javascript:" onclick="${() => { ATDevice.setProfile(profile) }}" title="${L.translate('Activate profile "{?}" // Profil "{?}" aktivieren', profile)}">${profile}</a>
                                             <span class="${profile === ATDevice.getCurrentProfile() ? '' : 'd-none'}">${profile}</span><span> </span>
@@ -496,7 +497,7 @@ class TabProfiles extends Component {
                                             </span>
                                         </div>
                                     </div>
-                                    <div class="col-12 col-md-5 d-flex mb-2 mb-md-0">
+                                    <div class="col-12 col-md-5 col-lg-4 d-flex mb-2 mb-md-0">
                                         <span class="d-md-none col-5 col-sm-4">${L.translate('Actions: // Aktionen:')}</span>
                                         <div>
                                             ${ATDevice.canEditProfileList() ? this.renderEditButtons(profile, index, isProfileTestMode) : ''}
@@ -517,14 +518,17 @@ class TabProfiles extends Component {
             
                 <div class="row mt-4">
                     <div class="col-12">
-                        <label for="newProfileLabel">${L.translate('Create new profile // Neues Profil anlegen')}</label>
+                        <label for="newProfileLabel">${L.translate('Add new profile: // Neues Profil hinzufügen:')}</label>
+                        <${HelpButton} topic="Add new profile: // Neues Profil hinzufügen:"
+                            text="The currently active profile is duplicated and stored under the new name. The new profile is added at the end of the list and becomes the active one. // Das derzeit aktive Profil wird dupliziert und unter dem neuen Namen gespeichert. Das neue Profil wird am Ende der Liste hinzugefügt und ist danach aktiv."/>
                     </div>
                 </div>
                 
                 <div class="row">
                     <div class="col-sm-6 col-lg-5">
                         <input disabled="${maxProfilesReached}" id="newProfileLabel" class="col-12" value="${state.newProfileName}" oninput="${(event) => this.setState({ newProfileName: event.target.value })}" type="text" 
-                               placeholder="${!maxProfilesReached ? L.translate('insert name for new profile // Namen für neues Profil eingeben') : L.translate('Storage full, no space for more profiles. // Speicher voll, kein Platz für weitere Profile.')}" maxlength="${C.MAX_LENGTH_PROFILENAME}"/>
+                               placeholder="${!maxProfilesReached ? L.translate('insert name for new profile // Namen für neues Profil eingeben') : L.translate('Storage full, no space for more profiles. // Speicher voll, kein Platz für weitere Profile.')}" maxlength="${ATDevice.getMaxProfileNameLength()}" aria-describedby="newProfileError"/>
+                        <div id="newProfileError" role="alert">${newNameError ? html`<${FaIcon} icon="fas exclamation-triangle"/> ${newNameError}` : ''}</div>
                     </div>
                     <div class="col-sm-6 col-lg-5">
                         <button disabled="${!!ATDevice.checkProfileName(state.newProfileName) || maxProfilesReached}" onclick="${() => this.createProfile()}">
@@ -569,8 +573,17 @@ class TabProfiles extends Component {
                 </div>
                 ${audioAvailable && ATDevice.hasFeature('audio') ? this.renderVoiceKey() : ''}
 
-                <h2 class="mt-5">${L.translate('Upload profiles to device // Profile auf Gerät hochladen')}</h2>
-                <h3 class="mt-3">${L.translate('Upload profiles from file // Profile aus Datei hochladen')}</h3>
+                <h2 class="mt-5">${L.translate('Profile backups // Sicherung der Profile')}</h2>
+                <h3 class="mt-3">${L.translate('Save backup to file // Sicherung in Datei speichern')}</h3>
+                <div class="row mt-4">
+                    <div class="col-sm-6 col-lg-5">
+                        <button onclick="${() => this.downloadAllProfiles()}">
+                            ${html`<${FaIcon} icon="fas download"/>`}
+                            ${L.translate('Download backup // Sicherung herunterladen')}
+                        </button>
+                    </div>
+                </div>
+                <h3 class="mt-4">${L.translate('Restore backup from file // Sicherung aus Datei wiederherstellen')}</h3>
                 <div class="row mt-4">
                     <div class="col-sm-6 col-lg-5">
                         <label for="fileInputProfileUpload" class="button ${isProfileTestMode ? 'disabled' : ''}" title="${isProfileTestMode ? this.getDeactivatedText() : ''}">${html`<${FaIcon} icon="fas file"/>`} ${L.translate('Select file // Datei auswählen')}</label>
@@ -634,16 +647,11 @@ class TabProfiles extends Component {
                 </div>
                 
                 <div class="${state.demoSettings.length > 0 ? '' : 'd-none'}">
-                    <h3 class="mt-5">${L.translate('Upload demo settings // Demo-Einstellungen hochladen')}</h3>
+                    <h2 class="mt-5">${L.translate('Demo profiles // Demo-Profile')}</h2>
                     <div class="row mt-4">
-                        <div class="col-12">
-                            <label for="selectDemoSettings">${L.translate('Select settings // Wähle Demo-Einstellung')}</label>
-                        </div>
-                    </div>
-                    <div class="row">
                         <div class="col-sm-6 col-lg-5">
-                            <select id="selectDemoSettings" class="col-12" required onchange="${(event) => this.demoSettingChanged(event.target.value)}">
-                                <option value="" disabled selected hidden>${L.translate('(select setting preset) // (Demo-Einstellung auswählen)')}</option>
+                            <select id="selectDemoSettings" class="col-12" required aria-label="${L.translate('Demo profiles // Demo-Profile')}" onchange="${(event) => this.demoSettingChanged(event.target.value)}">
+                                <option value="" disabled selected hidden>${L.translate('(select demo profiles) // (Demo-Profile auswählen)')}</option>
                                 ${state.demoSettings.filter(s => s.name.indexOf('.set') > -1).map(setting => html`<option value="${setting.sha}">${setting.name}</option>`)}
                             </select>
                         </div>
@@ -670,21 +678,11 @@ class TabProfiles extends Component {
                     <div class="row">
                         <div class="col-sm-6 col-lg-5">
                             ${html`<${ActionButton} onclick="${() => this.applyDemoSettings()}"
-                                            label="Apply settings preset // Demo-Einstellungen anwenden"
+                                            label="Apply demo profiles // Demo-Profile anwenden"
                                             title="${isProfileTestMode ? this.getDeactivatedText() : ''}"
                                             disabled="${state.demoSettingProfiles.length === 0 || isProfileTestMode}"
                                             progressLabel="${L.translate('Uploading profiles {?}% ... // Profile hochladen {?}% ...', state.uploadProgress)}" faIcon="fas upload"/>`}
                         </div>
-                    </div>
-                </div>
-
-                <h2 class="mt-5">${L.translate('Create backup // Sicherung erstellen')}</h2>
-                <div class="row mt-4">
-                    <div class="col-sm-6 col-lg-5">
-                        <button onclick="${() => this.downloadAllProfiles()}">
-                            ${html`<${FaIcon} icon="fas download"/>`}
-                            ${L.translate('Download all profiles // Alle Profile herunterladen')}
-                        </button>
                     </div>
                 </div>
             </div>

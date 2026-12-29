@@ -28,7 +28,7 @@ const STICK = (hw) => ({
     inputs: [{ id: 'up', label: 'Stick up // Stick rauf' }, { id: 'down', label: 'Stick down // Stick runter' },
         { id: 'left', label: 'Stick left // Stick links' }, { id: 'right', label: 'Stick right // Stick rechts' }],
     channels: [{ id: 'x', label: 'horizontal', min: -1024, max: 1024 }, { id: 'y', label: 'vertical // vertikal', min: -1024, max: 1024 }],
-    params: ['MM', 'AX', 'AY', 'DX', 'DY', 'MS', 'AC', 'RO', 'SB'].map(cmd => ({ cmd: cmd, label: cmd, min: 0, max: 255 }))
+    params: ['MM', 'AX', 'AY', 'DX', 'DY', 'MS', 'AC', 'RO', 'FX', 'FY', 'SB'].map(cmd => ({ cmd: cmd, label: cmd, min: 0, max: 255 }))
 });
 const CUSTOM = {
     id: 'proximity', type: 'proximity', label: 'Proximity sensor // Näherungssensor', hw: 'VCNL4040',
@@ -38,14 +38,14 @@ const CUSTOM = {
 };
 
 const VARIANTS = {
-    fabi: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'bt', 'audio'], sources: [BUTTONS(5), PRESSURE, STICK('InternalADC')] },
-    flipmouse: { device: 'Flipmouse', board: 'ARDUINO_NANO_RP2040_CONNECT', buttons: 3, features: ['usb', 'ir', 'buzzer', 'bt', 'bt-addon'], sources: [BUTTONS(3), PRESSURE, STICK('NAU7802')] },
-    buttons: { device: 'FABI', board: 'Raspberry_Pi_Pico_W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'bt', 'audio'], sources: [BUTTONS(5)] },
-    custom: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'bt', 'audio'], sources: [BUTTONS(5), PRESSURE, CUSTOM] }
+    fabi: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'audio'], sources: [BUTTONS(5), PRESSURE, STICK('InternalADC')] },
+    flipmouse: { device: 'Flipmouse', board: 'ARDUINO_NANO_RP2040_CONNECT', buttons: 3, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-addon'], sources: [BUTTONS(3), PRESSURE, STICK('NAU7802')] },
+    buttons: { device: 'FABI', board: 'Raspberry_Pi_Pico_W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'audio'], sources: [BUTTONS(5)] },
+    custom: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'audio'], sources: [BUTTONS(5), PRESSURE, CUSTOM] }
 };
 
-const DEFAULT_SETTINGS = ['AT SC 0x00ffff', 'AT SB 2', 'AT AX 60', 'AT AY 60', 'AT DX 20', 'AT DY 20', 'AT MS 50', 'AT AC 50', 'AT TS 500', 'AT TP 525', 'AT WS 3', 'AT SP 700', 'AT SS 300', 'AT MM 1',
-    'AT RO 0', 'AT BT 1', 'AT AV 50', 'AT AB 2', 'AT AS 1', 'AT AD 0', 'AT LP 1000', 'AT MP 400', 'AT TO 750', 'AT KL en_US'];
+const DEFAULT_SETTINGS = ['AT SC 0x00ffff', 'AT SB 2', 'AT AX 140', 'AT AY 140', 'AT DX 20', 'AT DY 20', 'AT MS 40', 'AT AC 10', 'AT TS 500', 'AT TP 525', 'AT WS 3', 'AT SP 700', 'AT SS 300', 'AT MM 1',
+    'AT RO 0', 'AT FX 0', 'AT FY 0', 'AT BT 1', 'AT AV 50', 'AT AB 2', 'AT AS 1', 'AT AD 0', 'AT LP 1000', 'AT MP 400', 'AT TO 750', 'AT KL en_US'];
 const PROFILE_MOUSE = DEFAULT_SETTINGS.concat(['AT TR press(b1) : NE', 'AT TR press(b2) : KP KEY_ESC', 'AT TR press(sip) : HL', 'AT TR press(puff) : CR',
     'AT TR press(strongsip) > press(up) : KP KEY_PAGE_UP', 'AT TR press(strongsip) > press(down) : KP KEY_PAGE_DOWN', 'AT TR press(strongpuff) : CA']);
 // profile of an old firmware version
@@ -58,7 +58,7 @@ class MockCommunicator {
         let variant = VARIANTS[match ? match[1] : ''] || (C.CURRENT_DEVICE === C.AT_DEVICE_FLIPMOUSE ? VARIANTS.flipmouse : VARIANTS.fabi);
         this.info = {
             device: variant.device, version: 'v4.0.0', protocol: 3, board: variant.board, vid: '0x2E8A', pid: '0xF10F', ready: true,
-            storage: { total: 1048576, used: 24576 }, features: variant.features,
+            storage: { total: 1048576, used: 24576 }, profiles: { max: 10, maxNameLength: 40 }, features: variant.features,
             trigger: { maxSteps: 5, maxTriggers: 48, maxCount: 5, bmButtons: variant.buttons, gestures: ['press', 'long', 'release'] },
             sources: variant.sources
         };

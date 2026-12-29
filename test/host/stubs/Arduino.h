@@ -29,6 +29,10 @@ typedef int mutex_t;
 inline void mutex_init(mutex_t *) {}
 inline void mutex_enter_blocking(mutex_t *) {}
 inline void mutex_exit(mutex_t *) {}
+struct recursive_mutex_t { int count; };          // the file system checks this, see FS.h
+inline void recursive_mutex_enter_blocking(recursive_mutex_t *m) { m->count++; }
+inline void recursive_mutex_exit(recursive_mutex_t *m) { m->count--; }
+extern recursive_mutex_t sensorAccessMutex;
 
 #define HIGH 1
 #define LOW 0
@@ -49,7 +53,8 @@ using std::max;
 extern uint32_t simulatedTime;
 extern int simulatedPins[64];
 inline uint32_t millis() { return simulatedTime; }
-inline uint32_t micros() { return simulatedTime * 1000; }
+inline uint32_t simulatedMicros = 0;     // additional microseconds, if needed
+inline uint32_t micros() { return simulatedTime * 1000 + simulatedMicros; }
 inline void delay(uint32_t ms) { simulatedTime += ms; }
 inline void yield() {}
 inline int digitalRead(int pin) { return simulatedPins[pin & 63]; }

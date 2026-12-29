@@ -58,8 +58,26 @@ test('profiles can be renamed', options, () => {
     assert.deepStrictEqual(names(lines), ['a', 'new name', 'c', 'd']);
     assert.strictEqual(last(lines), 'HID write b');
     let errors = {'1 a': 'E: name already exists', '4 x': 'E: not found', '-1 x': 'E: not found', 'x': 'E: not found', '1': 'E: not found',
-        '1 ': 'E: invalid name', '1 12345678901234': 'E: invalid name', '1  x': 'E: invalid name', '1 b': 'OK', '1 1234567890123': 'OK'};
+        '1 ': 'E: invalid name', ['1 ' + 'x'.repeat(41)]: 'E: invalid name', '1 a\tb': 'E: invalid name', '1  x': 'E: invalid name', '1 b': 'OK', ['1 ' + 'x'.repeat(40)]: 'OK', ['1 ' + 'ä€'.repeat(20)]: 'OK'};
     for (let param of Object.keys(errors)) assert.strictEqual(last(run(ABCD, 'AT RN ' + param)), errors[param], param);
+});
+
+test('names can be long and contain special characters', options, () => {
+    let special = '.!-&+*: () "#$%/=?@_<>|~^,\'[]{}';
+    for (let name of [special, 'Office & Games (TV): fast! 1+2*3 - v1.0.', 'ä€😀'.repeat(13) + 'x', ':', ': a', 'AT LO b', 'press(b1) : LO b']) {
+        assert.ok(Array.from(name).length <= 40, name);
+        let loading = profile => [`AT TR press(b1) : LO ${profile}`, `AT TR press(b2) : MA LO ${profile};KW x`];
+        let load = loading(name);
+        let lines = run(ABCD, 'AT TR clear', 'AT TR press(b1) : KW found', `AT SA ${name}`, 'AT LO a', load, 'AT SA a', '!reboot', 'AT LO a', 'AT TR list', 'AT LI', 'AT LA', tap, tap);
+        assert.deepStrictEqual(names(lines), ['a', 'b', 'c', 'd', name]);
+        assert.deepStrictEqual(lines.filter(line => line.startsWith('AT TR')).slice(0, 2), load);
+        assert.ok(lines.includes('Profile:' + name));
+        assert.strictEqual(last(lines), 'HID write found', name);
+        // renamed: both directions
+        lines = run(ABCD, loading('b'), 'AT SA a', `AT RN 1 ${name}`, 'AT TR list', `AT DE ${name}`, 'AT LI');
+        assert.deepStrictEqual(lines.filter(line => line.startsWith('AT TR')), load);
+        assert.deepStrictEqual(names(lines), ['a', 'c', 'd']);
+    }
 });
 
 test('actions which load a renamed profile are adapted', options, () => {
@@ -90,7 +108,7 @@ test('no profile is overwritten if the storage is full', options, () => {
 });
 
 test('invalid names are reported', options, () => {
-    for (let name of ['', '12345678901234', ' x']) assert.strictEqual(last(run('AT SA ' + name)), 'E: invalid name');
+    for (let name of ['', 'x'.repeat(41), 'ä'.repeat(41), ' x']) assert.strictEqual(last(run('AT SA ' + name)), 'E: invalid name');
     let lines = run(ABCD, 'AT LO c', 'AT LO unknown', tap);
     assert.ok(lines.includes('E: not found'));
     assert.strictEqual(last(lines), 'HID write c');
@@ -107,7 +125,7 @@ test('profiles are complete again after an interrupted move or a power failure w
 test('settings do not remain from the former profile', options, () => {
     let lines = run('AT AX 77', 'AT IT 5000', 'AT SA a', '!file /001/02 b|AT AY 33', 'AT LO a', 'AT LO b', 'AT SA b', 'AT LA');
     let b = lines.slice(lines.indexOf('Profile:b'));
-    assert.ok(b.includes('AT AX 40') && b.includes('AT AY 33') && !b.some(line => line.startsWith('AT IT')));
+    assert.ok(b.includes('AT AX 140') && b.includes('AT AY 33') && !b.some(line => line.startsWith('AT IT')));
     assert.ok(lines.includes('AT IT 5000'));
 });
 

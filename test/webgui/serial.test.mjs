@@ -72,6 +72,16 @@ test('WebGUI communicates with firmware', {skip: !process.env.SIMULATOR && 'no s
         assert.deepStrictEqual(ATDevice.getProfiles(), ['first', 'second']);
         assert.strictEqual(ATDevice.getTriggerAction('long(b2) > press(up)', 'second'), 'AT KW hi');
 
+        // settings for all profiles, the current one remains active
+        let current = ATDevice.getCurrentProfile();
+        await ATDevice.setConfigOfAllProfiles(C.AT_CMD_SENSORBOARD, '2');
+        await ATDevice.setConfigOfAllProfiles(C.AT_CMD_KEYBOARD_LAYOUT, 'de_DE');
+        assert.strictEqual(ATDevice.getCurrentProfile(), current);
+        await ATDevice.refreshConfig(); // read again from device
+        assert.deepStrictEqual(ATDevice.getProfiles().map(profile => ATDevice.getConfig(C.AT_CMD_SENSORBOARD, profile)), [2, 2]);
+        assert.deepStrictEqual(ATDevice.getProfiles().map(profile => ATDevice.getConfig(C.AT_CMD_KEYBOARD_LAYOUT, profile)), ['de_DE', 'de_DE']);
+        assert.strictEqual(ATDevice.getTriggerAction('press(b1)', 'first'), 'AT KP KEY_A');
+
         // move and rename profiles
         assert.strictEqual(await ATDevice.setTrigger('press(b5)', 'AT LO second'), '');
         assert.strictEqual(await ATDevice.moveProfile('second', -1), '');
@@ -91,9 +101,36 @@ test('WebGUI communicates with firmware', {skip: !process.env.SIMULATOR && 'no s
         assert.deepStrictEqual(ATDevice.getProfiles(), ['Größe 2', '1st']);
 
         // names and limits
-        assert.strictEqual(ATDevice.getFreeProfileName('a very long name', ['a very long']), 'a very (1)');
-        assert.strictEqual(ATDevice.getFreeProfileName('ääääääääää', []), 'ääääää');
+        let special = 'Größe: 1.5 (TV) & more! 2*3+4-5 $& "x"';
+        let long = 'ä'.repeat(40);
+        assert.strictEqual(ATDevice.getMaxProfileNameLength(), 40);
+        assert.strictEqual(ATDevice.getFreeProfileName('a name', ['a name', 'a name (1)']), 'a name (2)');
+        assert.strictEqual(ATDevice.getFreeProfileName(long + 'x', []), long);
+        assert.strictEqual(ATDevice.getFreeProfileName(long, [long]), 'ä'.repeat(36) + ' (1)');
+        assert.strictEqual(ATDevice.getFreeProfileName('a;b\\c//d', []), 'a b c d');
+        assert.strictEqual(ATDevice.getFreeProfileName(' ; ', ['profile']), 'profile (1)');
+        assert.strictEqual(ATDevice.checkProfileName('ab\u0001'), 'Not allowed in names: control characters');
+        assert.strictEqual(ATDevice.checkProfileName('a;b;c\\d // e'), 'Not allowed in names: ;  \\  //');
+        assert.strictEqual(ATDevice.checkProfileName('a;b', 'a;b'), ''); // name of a former version
+        assert.strictEqual(ATDevice.checkProfileName(long), '');
+        for (let name of ['', ' ', long + 'x', '1st']) assert.notStrictEqual(ATDevice.checkProfileName(name), '', name);
+        for (let name of [special, long]) {
+            assert.strictEqual(ATDevice.checkProfileName(name), '');
+            assert.strictEqual(await ATDevice.renameProfile('1st', name), '');
+            await ATDevice.refreshConfig();
+            assert.deepStrictEqual(ATDevice.getProfiles(), ['Größe 2', name]);
+            assert.ok(L.translate('"{?}" and {?} // x', name, 'y').startsWith(`"${name}" and y`));
+            assert.strictEqual(ATDevice.parseConfig(ATDevice.getProfileConfigText(name))[0].name, name);
+            assert.strictEqual(await ATDevice.renameProfile(name, '1st'), '');
+        }
+        // former firmware version, does not report the maximum length
+        let info = ATDevice.getDeviceInfo();
+        let limits = info.profiles;
+        delete info.profiles;
+        assert.notStrictEqual(ATDevice.checkProfileName('12345678901234'), '');
+        assert.notStrictEqual(ATDevice.checkProfileName('ääääääää'), '');
         assert.strictEqual(ATDevice.getFreeProfileName('ääääääääää', ['ääääää']), 'ääää (1)');
+        info.profiles = limits;
         let config = L.deepCopy(ATDevice.getProfileConfig('1st'));
         assert.notStrictEqual(await ATDevice.uploadProfiles(Array.from({length: 9}, () => ({name: 'x', config: config}))), '');
         assert.strictEqual(ATDevice.getProfiles().length, 10);

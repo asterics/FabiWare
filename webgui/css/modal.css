@@ -21,39 +21,155 @@ body.modal-open {
     overscroll-behavior: none;
 }
 
+/* header, sections and buttons are always visible, only the content between them can be scrolled if necessary */
 .modal-container {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
     overscroll-behavior: none;
     max-width: 920px;
-    max-height: 75vh;
+    max-height: 96vh;
     margin: 0px auto;
-    padding: 2em 4em;
+    padding: 1em 2em;
     background-color: #fff;
-    border-radius: 2px;
+    border-radius: 6px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, .33);
     transition: all .3s ease;
     font-family: Helvetica, Arial, sans-serif;
+    overflow: hidden;
+}
 
-    overflow-y: auto;
+.modal-header, .modal-footer, .dialog-tabs {
+    flex: none;
+}
+
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+}
+
+.modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
     overflow-x: hidden;
+    overflow-y: auto;
+}
+
+.modal-container button, .modal-container select, .modal-container input, .modal-container p {
+    margin-bottom: 0.5em;
+}
+
+.modal-container button {
+    text-transform: none;
+    letter-spacing: normal;
+}
+
+.modal-container fieldset {
+    margin-bottom: 0.5em;
+}
+
+#dialogSection {
+    min-height: min(18em, 45vh); /* same size for both sections */
+}
+
+.modal-header small {
+    margin-left: 0.5em;
+    font-size: 0.7em;
+    letter-spacing: normal;
+    color: #555;
+}
+
+details > * {
+    box-sizing: border-box; /* is not inherited by the content of this element */
+}
+
+summary {
+    display: list-item;
+    margin: 0.3em 0;
+    cursor: pointer;
+    color: #0D5F77;
+    text-decoration: underline;
+}
+
+/* sections of a dialog, each tab shows a summary of its content */
+.dialog-tabs {
+    display: flex;
+    gap: 0.5em;
+    margin-bottom: 1em;
+    border-bottom: 2px solid #33C3F0;
+}
+
+.dialog-tabs .dialog-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    height: auto;
+    margin: 0;
+    padding: 0.5em 1em;
+    line-height: 1.4em;
+    text-align: left;
+    text-transform: none;
+    letter-spacing: normal;
+    font-weight: normal;
+    border: 1px solid #bbb;
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
+    background-color: #f5f5f5;
+}
+
+.dialog-tabs .dialog-tab.selected {
+    border: 2px solid #33C3F0;
+    border-bottom: none;
+    background-color: #cceff9;
+}
+
+.dialog-tab strong {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.dialog-tab .dialog-tab-empty {
+    font-weight: normal;
+    font-style: italic;
+    color: #555;
+}
+
+.dialog-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.8em;
+    margin-top: 0.8em;
+}
+
+.dialog-buttons button {
+    flex: 1 1 8em;
+    width: auto;
+    height: auto;
+    min-height: 2.6em;
+    line-height: 1.3em;
+    padding: 0.4em 0.6em;
 }
 
 @media (max-width: 850px) {
     .modal-container {
-        padding: 2em;
+        padding: 0.7em;
     }
 }
 
 .close-button, .close-button:focus {
-    float: right;
-    padding: 0.5em 1em;
+    padding: 0.2em 0.5em;
     color: black;
     text-decoration: none;
 }
 
 .modal-wrapper h1 {
-    font-size: 2em;
+    font-size: 1.5em;
+    margin-bottom: 0.5em;
 }
 
 .modal-wrapper h2 {
-    font-size: 1.4em;
+    font-size: 1.2em;
+    margin-bottom: 0.5em;
 }

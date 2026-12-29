@@ -17,6 +17,7 @@
 */
 
 #include "tone.h"
+#include "sensors.h"
 #include <LittleFS.h>
 #include "hardware/pwm.h"
 #include <hardware/clocks.h>
@@ -140,6 +141,7 @@ void audioRemove(char * fn) {
   #ifdef DEBUG_OUTPUT_FULL
     DEBUG_OUT.println("\nRemove Sound File "+String(soundFilename));
   #endif
+  SensorAccess access;
   LittleFS.remove(soundFilename);
 }
 
@@ -198,18 +200,26 @@ uint8_t audioTransfer(char * fn) {
   while ((!Serial.available()) && (millis()-ts < WAIT_FOR_TRANSFER_TIMEOUT));
   if (!Serial.available()) return(0);  // if no transfert starts within timeout: abort
 
-  f = LittleFS.open(soundFilename, "w");
+  // sensors are not read while writing to the flash memory, but while waiting for data
+  {
+    SensorAccess access;
+    f = LittleFS.open(soundFilename, "w");
+  }
   if (f) {
     do {
       gotBytes = Serial.readBytes(buf, READBUF_LEN);   // note that the timeout is used here!
       if (gotBytes > 0) {
+        SensorAccess access;
         f.write(buf, gotBytes);
         cnt+=gotBytes;
       }
     } while (gotBytes == READBUF_LEN);
 
     // read timeout: transfer finished!
-    f.close();
+    {
+      SensorAccess access;
+      f.close();
+    }
     #ifdef DEBUG_OUTPUT_FULL
       DEBUG_OUT.println("\nSound File "+String(soundFilename)+" received, " + String(cnt) + " bytes read!");
     #endif
@@ -318,7 +328,7 @@ void pwmTone(int tp, int f, int dur) {
 /**
    @name updateTones()
    @brief must be called periodically to handle generation of multiple buzzer tones (for indicating active profile number
-   and for the feedback of trigger sequences)
+   and for the feedback of trigger sequences and long presses)
    @return none
 */
 void updateTones()
@@ -346,7 +356,7 @@ void updateTones()
    @param height: frequency
    @param onTime: duration (ms)
    @param count: number of tones
-   @brief plays the feedback for a trigger sequence as soon as other tones (e.g. for a strong sip) have ended
+   @brief plays the feedback for a trigger sequence or a long press as soon as other tones (e.g. for a strong sip) have ended
    @return none
 */
 static void startSequenceTone(uint16_t height, uint16_t onTime, uint16_t count)
@@ -362,7 +372,7 @@ static void startSequenceTone(uint16_t height, uint16_t onTime, uint16_t count)
 /**
    @name makeTone()
    @param kind: id for tone type
-   @param profileNumber: the active profile (for indicating the number acoustically), or number of steps (TONE_SEQUENCE_STEP)
+   @param profileNumber: the active profile (for indicating the number acoustically), number of steps (TONE_SEQUENCE_STEP) or number of the long press time (TONE_LONGPRESS)
    @brief creates different tone heights for specific events
    @return none
 */
@@ -371,7 +381,7 @@ void makeTone(uint8_t kind, uint8_t profileNumber)
 {
   if (!globalSettings.buzzerMode) return;
 
-  // the feedback for a trigger sequence is outdated as soon as something else happens
+  // the feedback for a trigger sequence or a long press is outdated as soon as something else happens
   if (sequenceTone && (kind != TONE_INDICATE_SIP) && (kind != TONE_INDICATE_PUFF)) {
     sequenceTone = false;
     toneCount = toneState = toneTimer = 0;
@@ -429,6 +439,11 @@ void makeTone(uint8_t kind, uint8_t profileNumber)
     case TONE_SEQUENCE_CANCEL:    // two low tones
       startSequenceTone(250, 60, 2);
       break;
+    case TONE_LONGPRESS: {        // higher for every further long press time of the same input
+      static const uint16_t heights[] = {1175, 1397, 1760, 2093};
+      startSequenceTone(heights[min(profileNumber - 1, 3)], 60, 1);
+      break;
+    }
     case TONE_WAKEUP:
       pwmTone(TONE_PIN, 440, 200); delay(200);
       break;

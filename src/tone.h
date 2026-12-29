@@ -42,6 +42,7 @@
 #define TONE_WAKEUP          13
 #define TONE_SEQUENCE_STEP   14   // step of a trigger sequence recognised, waiting for the next one (param: number of steps)
 #define TONE_SEQUENCE_CANCEL 15   // sequence was not continued, no action is performed
+#define TONE_LONGPRESS       16   // the time for a long press has passed (param: 1 for the shortest long press of this input, 2 for the next one ...)
 
 /**
    @name updateTones

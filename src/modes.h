@@ -36,4 +36,11 @@
 */
 void handleUserInteraction();
 
+/**
+   @name applyOrientation
+   @brief adapts the raw stick values (currentState) to the mounting position of the device: rotation (AT RO), then flip x / y (AT FX, AT FY)
+   @return none
+*/
+void applyOrientation();
+
 #endif

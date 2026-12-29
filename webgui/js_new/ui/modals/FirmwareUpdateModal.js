@@ -44,11 +44,11 @@ class FirmwareUpdateModal extends Component {
             <div class="modal-mask text-modal fwmodal">
                 <div class="modal-wrapper">
                     <div class="modal-container">
-                        <a class="close-button" href="javascript:void(0);" onclick="${() => this.close()}">X</a>
                         <div class="modal-header">
                             <h1 name="header">
                                 <span>Firmware-Update</span>
                             </h1>
+                            <a class="close-button" href="javascript:void(0);" onclick="${() => this.close()}">X</a>
                         </div>
     
                         <div class="modal-body container-fluid p-0">
@@ -58,10 +58,10 @@ class FirmwareUpdateModal extends Component {
                             <div>
                                 ${L.translate("Available version: // Verfügbare Version:")} <a href="${props.fwInfo.infoUrl}" target="_blank">${props.fwInfo.version}</a>
                             </div>
-                            <div class="mt-5">
+                            <div class="mt-3">
                                 ${L.translate('To update the firmware of your device, please follow these steps: // Um die Firmware Ihres Gerätes zu aktualisieren, führen Sie folgende Schritte aus:')}
                             </div>
-                            <ol class="ml-0 ml-md-3 my-4">
+                            <ol class="ml-0 ml-md-3 my-3">
                                 <li>
                                     <span>Laden Sie die Firmware-Datei herunter: <a target="_blank" href="${props.fwInfo.originalDownloadUrl}">Download Firmware-Datei "${fwFileName}"</a></span>
                                 </li>
@@ -83,7 +83,7 @@ class FirmwareUpdateModal extends Component {
                             </div>
                         </div>
     
-                        <div class="modal-footer" style="margin-top: 4em">
+                        <div class="modal-footer mt-3">
                             <div class="row">
                                 <div class="col">
                                     <button onclick="${() => this.close()}" class="button-primary ${this.state.enteredDownloadMode ? 'd-none' : ''}">
@@ -109,7 +109,7 @@ class FirmwareUpdateModal extends Component {
 
 FirmwareUpdateModal.style = html`<style>
     .fwmodal ol li {
-        margin-bottom: 1.5em;
+        margin-bottom: 0.7em;
     }
     
     .fwmodal ol button {

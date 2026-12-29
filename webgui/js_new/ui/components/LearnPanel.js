@@ -72,7 +72,7 @@ class LearnPanel extends Component {
             <div class="learn-panel" role="status" aria-live="polite">
                 <div class="learn-title">
                     <${FaIcon} icon="far dot-circle"/>
-                    ${L.translate('Do it on your device now! // Jetzt am Gerät ausführen!')}
+                    ${L.translate('Perform your input now! // Jetzt die Eingabe ausführen!')}
                 </div>
                 ${state.steps.length === 0 ? html`
                     <div>
@@ -84,7 +84,7 @@ class LearnPanel extends Component {
                     <div class="mt-3">${L.translate('The stick currently moves the mouse cursor or a joystick. Therefore its directions can only be used after another input, e.g. "Strong sip, then stick up". // Der Stick bewegt derzeit den Mauszeiger oder einen Joystick. Deshalb können seine Richtungen nur nach einer anderen Eingabe verwendet werden, z.B. "Starkes Ansaugen, dann Stick rauf".')}
                         ${' '}<a href="javascript:;" onclick="${() => props.onusestick()}">${L.translate('Use stick for actions instead // Stick stattdessen für Aktionen verwenden')}</a>
                     </div>` : ''}
-                <button class="small-button mt-3" onclick="${() => props.oncancel()}">${L.translate('Cancel // Abbrechen')}</button>
+                <button class="small-button mt-3" onclick="${() => props.oncancel()}">${L.translate('Stop Auto-Learn mode // Auto-Lernmodus beenden')}</button>
             </div>`;
     }
 }

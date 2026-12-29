@@ -7,6 +7,9 @@ import { SetupWizardButton } from "../modals/SetupWizard.js";
 
 const html = htm.bind(h);
 
+const DWELL_HELP = 'Dwell clicking means clicking without pressing a button: move the mouse cursor to the target and keep it still. After this time (in milliseconds), a left click is performed automatically, once after each movement.\nIf the value is set to 0, this function is deactivated.'
+    + ' // Dwell-Klicken bedeutet Klicken ohne Tastendruck: den Mauszeiger auf das Ziel bewegen und dort stillhalten. Nach dieser Zeit (in Millisekunden) wird automatisch ein Linksklick ausgeführt, einmal nach jeder Bewegung.\nMit dem Wert 0 ist diese Funktion deaktiviert.';
+
 /** Times for the detection of triggers, valid for all profiles */
 class TabTimings extends Component {
     constructor() {
@@ -62,17 +65,19 @@ class TabTimings extends Component {
     render() {
         let state = this.state;
         return html`
-            <h2>${L.translate('Timings // Zeiteinstellungen')}</h2>
-            <p>${L.translate('These settings are valid for all profiles. // Diese Einstellungen gelten für alle Profile.')}</p>
-            <${SetupWizardButton} parts="${['press']}"/>
+            <h2 class="sr-only">${L.translate('Timings // Zeiteinstellungen')}</h2>
+            <div class="tab-header">
+                <p>${L.translate('These settings are valid for all profiles. // Diese Einstellungen gelten für alle Profile.')}</p>
+                <${SetupWizardButton} parts="${['press']}"/>
+            </div>
             ${this.sliders.map(slider => html`
                 <div class="mb-5">
-                    <${Slider} label="${slider.label}" value="${state[slider.constant]}" min="${slider.min}" max="${slider.max}" step="${slider.step}"
+                    <${Slider} label="${slider.label}" help="${slider.help}" value="${state[slider.constant]}" min="${slider.min}" max="${slider.max}" step="${slider.step}"
                         oninput="${(value, constants) => this.valueChanged(value, constants)}" updateConstants="${[slider.constant]}"/>
-                    <small>${L.translate(slider.help)}</small>
                 </div>`)}
             <div class="mb-5">
-                <${Slider} label="Automatic click after mouse movement [ms], 0 = off: // Automatischer Klick nach Mausbewegung [ms], 0 = aus:"
+                <${Slider} label="Auto-dwell click time: // Zeit für Auto-Dwell-Klick:"
+                    help="${DWELL_HELP}"
                     value="${state[C.AT_CMD_THRESHOLD_AUTODWELL]}" min="0" max="5000" step="100"
                     oninput="${(value, constants) => this.valueChanged(value, constants)}" updateConstants="${[C.AT_CMD_THRESHOLD_AUTODWELL]}"/>
             </div>

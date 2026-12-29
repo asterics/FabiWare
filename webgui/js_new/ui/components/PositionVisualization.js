@@ -1,41 +1,23 @@
-import { h, Component, createRef } from '../../../lib/preact.min.js';
+import { h, Component } from '../../../lib/preact.min.js';
 import htm from '../../../lib/htm.min.js';
-import {styleUtil} from '../../util/styleUtil.js';
 import {ATDevice} from "../../communication/ATDevice.js";
-import {FaIcon} from "../components/FaIcon.js";
-import {localStorageService} from "../../localStorageService.js";
 
 const html = htm.bind(h);
 
-const KEY_POS_VIS_MAX_POS_ZOOM = 'KEY_POS_VIS_MAX_POS_ZOOM';
+const MIN_RANGE = 50; // the view never shows a smaller range, otherwise noise of the sensor would look like movements
+const MARGIN = 1.15; // free space around the biggest value
+
+/**
+ * Live view of the stick position. It is scaled automatically, so that the deadzone and all positions since the last reset are visible.
+ * props.showAnalogBars: true for showing the values of all 4 directions as bars
+ */
 class PositionVisualization extends Component {
 
-    canvasRef = createRef();
-    posVisRef = createRef();
-
-    constructor(props) {
+    constructor() {
         super();
 
-        /*
-        possible props (default values):
-        showAnalogBars (false), showAnalogValues (false), showOrientation (false), showDeadzone (false), showMaxPos (false), circleRadius (20), maxPosManual (undefined), showZoom (false)
-         */
-
-        this.props = props;
         PositionVisualization.instance = this;
-        this.state = {
-            liveData: {},
-            pX: 50,
-            pY: 50,
-            pDzX: 0,
-            pDzY: 0,
-            maxPos: 50,
-            maxPosZoom: localStorageService.hasKey(KEY_POS_VIS_MAX_POS_ZOOM) ? localStorageService.get(KEY_POS_VIS_MAX_POS_ZOOM) : 50
-        };
-    }
-
-    getValue(value, defaultValue) {
-        return value !== undefined ? value : defaultValue;
+        this.state = {x: 0, y: 0, max: {up: 0, down: 0, left: 0, right: 0}, bars: {}};
     }
 
     componentWillUnmount() {
@@ -44,127 +26,76 @@ class PositionVisualization extends Component {
         }
     }
 
-    updateState(options) {
-        this.setState(options);
-    }
-
-    getMaxPosManual() {
-        if (this.props.showZoom) {
-            return this.state.maxPosZoom;
-        }
-        return this.props.maxPosManual;
-    }
-
+    /** called for every live report, see TabStick.valueHandler */
     updateData(data) {
-        let x = data[C.LIVE_MOV_X];
-        let y = data[C.LIVE_MOV_Y];
-        let maxX = data[C.LIVE_MOV_X_MAX];
-        let maxY = data[C.LIVE_MOV_Y_MAX];
-        let minX = data[C.LIVE_MOV_X_MIN];
-        let minY = data[C.LIVE_MOV_Y_MIN];
-        let deadX = ATDevice.getConfig(C.AT_CMD_DEADZONE_X);
-        let deadY = ATDevice.getConfig(C.AT_CMD_DEADZONE_Y);
-        let pDzX = (L.getPercentage(ATDevice.getConfig(C.AT_CMD_DEADZONE_X), 0, this.state.maxPos));
-        let pDzY = (L.getPercentage(ATDevice.getConfig(C.AT_CMD_DEADZONE_Y), 0, this.state.maxPos));
-        this.state.maxPos = this.getMaxPosManual() !== undefined ? this.getMaxPosManual() : Math.max(maxX, maxY, Math.abs(minX), Math.abs(minY), Math.round(deadX * 1.1), Math.round(deadY * 1.1), this.state.maxPos);
-        let percentageX = L.limitValue(L.getPercentage(x, -this.state.maxPos, this.state.maxPos), 0, 100);
-        let percentageY = L.limitValue(L.getPercentage(y, -this.state.maxPos, this.state.maxPos), 0, 100);
-        let eX = percentageX - 50;
-        let eY = percentageY - 50;
-        let inDeadzone = (Math.pow(eX, 2) / Math.pow(pDzX/2, 2) + Math.pow(eY, 2) / Math.pow(pDzY/2, 2)) < 1;
-
         this.setState({
-            liveData: data,
-            pX: percentageX,
-            pY: percentageY,
-            pDzX: pDzX,
-            pDzY: pDzY,
-            inDeadzone: inDeadzone
+            x: data[C.LIVE_MOV_X] || 0,
+            y: data[C.LIVE_MOV_Y] || 0,
+            max: { // positive numbers, minimum values are > 0 directly after a reset
+                up: Math.max(0, -data[C.LIVE_MOV_Y_MIN]) || 0,
+                down: Math.max(0, data[C.LIVE_MOV_Y_MAX]) || 0,
+                left: Math.max(0, -data[C.LIVE_MOV_X_MIN]) || 0,
+                right: Math.max(0, data[C.LIVE_MOV_X_MAX]) || 0
+            },
+            bars: {up: data[C.LIVE_UP], down: data[C.LIVE_DOWN], left: data[C.LIVE_LEFT], right: data[C.LIVE_RIGHT]}
         });
     }
 
-    getPercentLength(constant) {
-        return Math.min(50, (this.state.liveData[constant] / 1024 * 100) / 2);
+    reset() {
+        ATDevice.resetMinMaxLiveValues();
+        this.setState({max: {up: 0, down: 0, left: 0, right: 0}});
     }
 
-    setMaxPosZoom(value) {
-        this.setState({
-            maxPosZoom: value
-        });
-        localStorageService.save(KEY_POS_VIS_MAX_POS_ZOOM, value);
-    }
-
-    componentDidUpdate() {
-        let posVisSize = this.posVisRef.current.getBoundingClientRect().width;
-        let canvas = this.canvasRef.current;
-        canvas.width = posVisSize;
-        canvas.height = posVisSize;
-        let ctx = canvas.getContext('2d');
-        ctx.beginPath();
-        let rectW = ctx.canvas.width * this.state.pDzX / 100;
-        let rectH = ctx.canvas.height * this.state.pDzY / 100;
-        if (ATDevice.getConfig(C.AT_CMD_STICK_MODE) === C.STICK_MODE_ALT.value) {
-            ctx.rect(ctx.canvas.width / 2 - rectW / 2, ctx.canvas.height / 2 - rectH / 2, rectW, rectH);
-        } else {
-            ctx.ellipse(ctx.canvas.width / 2, ctx.canvas.height / 2, rectW / 2, rectH / 2, 0, 0, 2 * Math.PI);
-        }
-        ctx.fillStyle = this.state.inDeadzone ? '#9be7ff' : '#cceff9';
-        ctx.fill();
+    /** the values are different afterwards, so former maximum values are not valid any more */
+    calibrate() {
+        ATDevice.calibrate();
+        this.reset();
     }
 
     render(props) {
-        this.props = props;
-        let state = this.state;
-        let data = this.state.liveData;
-        return html`<div id="posVis" aria-hidden="true">
-                    <div ref="${this.posVisRef}" class="relative center-div cursorPosWrapper full-vis-size">
-                        <canvas id="DeadzoneCanvas" ref="${this.canvasRef}" class="back-layer full-vis-size ${props.showDeadzone ? '' : 'd-none'}"></canvas>
-                        <div style="display: ${this.getValue(props.showZoom, false) ? 'block' : 'none'};">
-                            <div id="zoomButtons" style="top: 1%; left: 1%; position: absolute; width: 100%">
-                                <div class="relative">
-                                    <button title="${L.translate('zoom in // Vergrößern')}" onclick="${() => this.setMaxPosZoom(Math.max(state.maxPosZoom * 0.9, 20))}" style="width: 15%; height: 15%; opacity: 0.7; padding: 0">${html`<${FaIcon} height="0.9em" icon="fas plus inverted-icon"/>`}</button>
-                                    <button title="${L.translate('zoom out // Verkleinern')}" onclick="${() => this.setMaxPosZoom(Math.min(state.maxPosZoom * 1.1, 1024))}" style="width: 15%; height: 15%; opacity: 0.7; padding: 0">${html`<${FaIcon} height="0.9em" icon="fas minus"/>`}</button>
-                                </div>
-                            </div>
-                        </div>
-                        <div style="display: ${this.getValue(props.showOrientation, false) ? 'block' : 'none'}">
-                            <div id="orientationSign" class="back-layer full-height full-width" style="transform: rotate(${(ATDevice.getConfig(C.AT_CMD_ORIENTATION_ANGLE))%360}deg);">
-                                <div class="back-layer" style="top:100%; left: 35%; width: 30%; height: 10%; background-color: black; z-index: 2"></div>
-                            </div>
-                        </div>
-                        <div class="analogBars" style="display: ${this.getValue(props.showAnalogBars, false) ? 'block' : 'none'}">
-                            <div id="upPos" class="back-layer color-lightred"
-                                 style="top: ${50-this.getPercentLength(C.LIVE_UP)}%; left: 48.5%; height: ${this.getPercentLength(C.LIVE_UP)}%; width: 3%;"></div>
-                            <div id="downPos" class="back-layer color-lightred"
-                                 style="top: 50%; left: 48.5%; height: ${this.getPercentLength(C.LIVE_DOWN)}%; width: 3%;"></div>
-                            <div id="leftPos" class="back-layer color-lightred"
-                                 style="top: 48.5%; left: ${50-this.getPercentLength(C.LIVE_LEFT)}%; height: 3%; width: ${this.getPercentLength(C.LIVE_LEFT)}%;"></div>
-                            <div id="rightPos" class="back-layer color-lightred"
-                                 style="top: 48.5%; left: 50%; height: 3%; width: ${this.getPercentLength(C.LIVE_RIGHT)}%;"></div>
-                        </div>
-                        <div class="back-layer"
-                             style="left: 50%; height: 100%; border-right-style: solid; border-right-width: thin;"></div>
-                        <div class="back-layer"
-                             style="top: 50%; width: 100%; border-bottom-style: solid; border-bottom-width: thin;"></div>
-                        <div style="display: ${this.getValue(props.showAnalogValues, false) ? 'block' : 'none'}">
-                            <div id="upPosVal" class="back-layer" style="top: 0%; left: 52%">${data[C.LIVE_UP]}</div>
-                            <div id="downPosVal" class="back-layer" style="top: 90%; left: 52%">${data[C.LIVE_DOWN]}</div>
-                            <div id="leftPosVal" class="back-layer" style="top: 38%; left: 1%;">${data[C.LIVE_LEFT]}</div>
-                            <div id="rightPosVal" class="back-layer" style="top: 38%; left: 88%">${data[C.LIVE_RIGHT]}</div>
-                        </div>
-                        <div style="display: ${this.getValue(props.showMaxPos, false) ? 'block' : 'none'}">
-                            <div id="cursorPosVal" class="back-layer" style="top: 90%; left: 2%;">${Math.round(this.state.maxPos)}</div>
-                        </div>
-                        <div id="cursorPos" class="back-layer" style="top: ${this.state.pY}%; left: ${this.state.pX}%;">
-                            <div class="back-layer circle" style="${styleUtil.getCircleStyle(this.getValue(props.circleRadius, 12))}"></div>
-                        </div>
-                    </div>
+        let {x, y, max, bars} = this.state;
+        let deadzoneX = ATDevice.getConfig(C.AT_CMD_DEADZONE_X) || 0;
+        let deadzoneY = ATDevice.getConfig(C.AT_CMD_DEADZONE_Y) || 0;
+        let usedForActions = ATDevice.getConfig(C.AT_CMD_STICK_MODE) === C.STICK_MODE_ALT.value;
+        let range = Math.max(MIN_RANGE, deadzoneX, deadzoneY, ...Object.values(max)) * MARGIN;
+        let inDeadzone = usedForActions ? Math.abs(x) <= deadzoneX && Math.abs(y) <= deadzoneY
+            : Math.pow(x / (deadzoneX || 1), 2) + Math.pow(y / (deadzoneY || 1), 2) < 1;
+        let scale = (value) => Math.round(L.limitValue(value / range, -1, 1) * 1000) / 10; // the view reaches from -100 to 100
+        let [up, down, left, right] = [max.up, max.down, max.left, max.right].map(scale);
+        let bar = (value) => Math.min(100, (value || 0) / 1024 * 100);
+        let flip = (atCmd) => ATDevice.getConfig(atCmd) === 1 ? -1 : 1;
+        let orientation = `scale(${flip(C.AT_CMD_FLIP_X)} ${flip(C.AT_CMD_FLIP_Y)}) rotate(${(ATDevice.getConfig(C.AT_CMD_ORIENTATION_ANGLE) || 0) % 360})`; // same order as in the firmware
+        return html`
+            <div id="posVis">
+                <div class="pos-legend">
+                    <span class="pos-legend-color"></span>${L.translate('Maximum:')}
+                    ${' '}<span title="${L.translate('left // links')}">← ${max.left}</span>
+                    ${' '}<span title="${L.translate('right // rechts')}">→ ${max.right}</span>
+                    ${' '}<span title="${L.translate('up // oben')}">↑ ${max.up}</span>
+                    ${' '}<span title="${L.translate('down // unten')}">↓ ${max.down}</span>
                 </div>
-                <style>
-                    .analogBars div {
-                        opacity: 0.7;
-                    }
-                </style>`;
+                <svg viewBox="-110 -110 220 220" aria-hidden="true">
+                    <path class="pos-orientation" d="M -30 100 h 60 v 9 h -60 z" transform="${orientation}"/>
+                    <rect class="pos-background" x="-100" y="-100" width="200" height="200"/>
+                    <path class="pos-max" d="M 0 ${-up} A ${right} ${up} 0 0 1 ${right} 0 A ${right} ${down} 0 0 1 0 ${down} A ${left} ${down} 0 0 1 ${-left} 0 A ${left} ${up} 0 0 1 0 ${-up} Z"/>
+                    ${usedForActions
+                        ? html`<rect class="pos-deadzone ${inDeadzone ? 'active' : ''}" x="${-scale(deadzoneX)}" y="${-scale(deadzoneY)}" width="${2 * scale(deadzoneX)}" height="${2 * scale(deadzoneY)}"/>`
+                        : html`<ellipse class="pos-deadzone ${inDeadzone ? 'active' : ''}" rx="${scale(deadzoneX)}" ry="${scale(deadzoneY)}"/>`}
+                    ${!props.showAnalogBars ? '' : html`
+                        <g class="pos-bars">
+                            <rect x="-3" y="${-bar(bars.up)}" width="6" height="${bar(bars.up)}"/>
+                            <rect x="-3" y="0" width="6" height="${bar(bars.down)}"/>
+                            <rect x="${-bar(bars.left)}" y="-3" width="${bar(bars.left)}" height="6"/>
+                            <rect x="0" y="-3" width="${bar(bars.right)}" height="6"/>
+                        </g>`}
+                    <path class="pos-axes" d="M -100 0 H 100 M 0 -100 V 100"/>
+                    <circle class="pos-current" cx="${scale(x)}" cy="${scale(y)}" r="5"/>
+                </svg>
+                <div class="pos-buttons">
+                    <button class="small-button" title="${L.translate('Calibrate middle position // Mittelposition kalibrieren')}" onclick="${() => this.calibrate()}">${L.translate('Calibrate // Kalibrieren')}</button>
+                    <button class="small-button" title="${L.translate('Reset the maximum values // Maximalwerte zurücksetzen')}" onclick="${() => this.reset()}">${L.translate('Reset // Zurücksetzen')}</button>
+                </div>
+            </div>`;
     }
 }
 

@@ -5,15 +5,22 @@
 #include <memory>
 #include <vector>
 
+// The sensors must not be used by the other core while flash memory is written, see SensorAccess in src/sensors.h
+inline void checkFlashWrite() {
+  if (sensorAccessMutex.count > 0) return;
+  fprintf(stderr, "flash memory is written without SensorAccess\n");
+  abort();
+}
+
 class File : public Stream {
 public:
   std::shared_ptr<std::string> data;
   std::string path;
   size_t pos = 0;
   operator bool() const { return (bool)data; }
-  size_t write(uint8_t c) override { data->push_back((char)c); return 1; }
+  size_t write(uint8_t c) override { checkFlashWrite(); data->push_back((char)c); return 1; }
   using Print::write;
-  int available() override { return (int)(data->size() - pos); }
+  int available() override { return data ? (int)(data->size() - pos) : 0; }
   int read() override { return pos < data->size() ? (uint8_t)(*data)[pos++] : -1; }
   size_t read(uint8_t *b, size_t n) { size_t i = 0; while (i < n && pos < data->size()) b[i++] = (*data)[pos++]; return i; }
   size_t readBytes(char *b, size_t n) { return read((uint8_t *)b, n); }
@@ -35,13 +42,14 @@ public:
   bool exists(const char *p) { return files.count(p) > 0; }
   File open(const char *p, const char *mode) {
     File f;
+    if (*mode != 'r') checkFlashWrite();
     if (*mode == 'w') files[p] = std::make_shared<std::string>();
     if (files.count(p)) { f.data = files[p]; f.path = p; if (*mode == 'a') f.pos = f.data->size(); }
     return f;
   }
-  bool remove(const char *p) { return files.erase(p) > 0; }
+  bool remove(const char *p) { checkFlashWrite(); return files.erase(p) > 0; }
   bool remove(const String &p) { return remove(p.c_str()); }
-  bool rename(const char *a, const char *b) { if (!files.count(a)) return false; files[b] = files[a]; files.erase(a); return true; }
+  bool rename(const char *a, const char *b) { checkFlashWrite(); if (!files.count(a)) return false; files[b] = files[a]; files.erase(a); return true; }
   bool mkdir(const char *) { return true; }
   bool rmdir(const char *) { return true; }
   bool info(FSInfo &i) { i = FSInfo(); i.totalBytes = 1048576; for (auto &f : files) i.usedBytes += f.second->size(); return true; }

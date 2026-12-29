@@ -119,13 +119,16 @@
 //@note End this list with 0x00!
 const uint8_t supported_devices[] = {0x3C /*OLED*/, DPS310_ADDR /*DPS310 pressure sensor */, MPRLS_ADDR /*MPRLS pressure sensor */, NAU_ADDR /* NAU7802 strain gauge senosorboard*/, FABI_I2C_ADDON_ADDR /* generic FABI I2C AddOn */, 0x00 /* END */};
 
+#define GUIDE_TONES_SEQUENCE   1   // steps, completion and cancellation of trigger sequences
+#define GUIDE_TONES_LONGPRESS  2   // the time for a long press has passed
+
 /**
    GlobalSettings struct
    contains general parameters which apply to all profiles
 */
 struct GlobalSettings {
   uint8_t  buzzerMode;   // tone output mode via internal buzzer: 0=disable, 1=only height, 2=height and count
-  uint8_t  sequenceTones; // tones which guide through trigger sequences (needs an active buzzer): 0=muted, 1=enabled
+  uint8_t  guideTones;   // tones which guide the user while an action is triggered (needs an active buzzer): sum of GUIDE_TONES_..., 0=muted
   uint16_t audioVolume;  // gain for audio sample values (0-200%, 0=deactivate audio output)
   uint16_t thresholdAutoDwell;     // threshold time for automatic creation of a left mouse click after mouse movement
   uint16_t thresholdLongPress;     // threshold time for button long-press
@@ -139,7 +142,7 @@ struct GlobalSettings {
 */
 struct ProfileSettings {
 
-  char profileName[MAX_NAME_LEN];   // name of the profile
+  char profileName[PROFILENAME_BUFFER];   // name of the profile
   uint8_t  stickMode;  // alternative(0), mouse(1), joystick (2,3,4)
   uint8_t  ax;     // acceleration x
   uint8_t  ay;     // acceleration y
@@ -153,6 +156,8 @@ struct ProfileSettings {
   uint16_t sp;     // threshold strong puff
   uint16_t ss;     // threshold strong sip
   uint16_t ro;     // orientation (0,90,180,270)
+  uint8_t  fx;     // flip x: 1 = left and right are swapped (after applying the orientation)
+  uint8_t  fy;     // flip y: 1 = up and down are swapped (after applying the orientation)
   uint8_t  bt;     // bt-mode (0,1,2)
   uint8_t  sb;     // sensorboard-profileID (0,1,2,3)
   uint32_t sc;     // profilecolor (0x: rrggbb)

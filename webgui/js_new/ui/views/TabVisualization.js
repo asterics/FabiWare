@@ -41,7 +41,7 @@ class TabVisualization extends Component {
         let active = data.inputs || [];
         let values = data.values || {};
         return html`
-            <h2 id="tabVisHeader">${L.translate('Visualization of current state // Visualisierung des aktuellen Status')}</h2>
+            <h2 class="sr-only">${L.translate('Visualization of current state // Visualisierung des aktuellen Status')}</h2>
             <div class="row" aria-hidden="true">
                 ${ATDevice.getSources().map(source => html`
                     <div class="col-12 col-md-6 col-xl-4 mb-4">

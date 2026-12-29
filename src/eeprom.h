@@ -32,9 +32,10 @@
 #include <FS.h>
 #include <LittleFS.h>
 
-#define MAX_NAME_LEN      15              // buffer size for the name of a profile or an infrared command
+#define MAX_NAME_LEN      15              // buffer size for the name of an infrared command (part of the file format)
 #define MAX_PROFILES         10
-#define MAX_PROFILENAME_LEN  (MAX_NAME_LEN - 2)
+#define MAX_PROFILENAME_LEN  40           // characters (UTF-8, up to 4 bytes each)
+#define PROFILENAME_BUFFER   (MAX_PROFILENAME_LEN * 4 + 1)
 #define MAX_IRCOMMANDS    20
 
 /** data for one IR command */
@@ -54,7 +55,7 @@ uint8_t profileCount();
 /** Number of the profile with this name, or -1 */
 int8_t findProfile(const char *name);
 
-/** Names have up to MAX_PROFILENAME_LEN bytes and no spaces at the beginning or end */
+/** Names have up to MAX_PROFILENAME_LEN characters, no control characters and no spaces at the beginning or end */
 bool validProfileName(const char *name);
 
 /** Saves the current settings. Overwrites the profile with this name, or adds a new one. */

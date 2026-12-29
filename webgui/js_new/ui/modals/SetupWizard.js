@@ -35,8 +35,8 @@ const STEPS = [
     effortStep('strongpuff', 'pressure', 1, 'Puff strongly // Stark pusten', 'Now puff clearly stronger. Relax in between. // Jetzt deutlich stärker pusten. Dazwischen entspannen.', 'puff'),
     {id: 'stickRest', part: 'stick', type: 'rest', title: 'Hold the stick relaxed // Stick entspannt halten',
         text: 'Hold or touch the stick as usual, but don\'t move it on purpose. // Den Stick wie gewohnt halten oder berühren, aber nicht absichtlich bewegen.'},
-    {id: 'stickMove', part: 'stick', type: 'move', title: 'Move the stick // Stick bewegen',
-        text: 'Move the stick in all 4 directions, as far as it is comfortable. Release it in between. // Den Stick in alle 4 Richtungen bewegen, so weit es angenehm ist. Dazwischen loslassen.'},
+    {id: 'stickMove', part: 'stick', type: 'move', count: 3, title: 'Move the stick // Stick bewegen',
+        text: 'Move the stick several times in each of the 4 directions, as far as it is comfortable. Release it in between. The order doesn\'t matter. // Den Stick mehrmals in jede der 4 Richtungen bewegen, so weit es angenehm ist. Dazwischen loslassen. Die Reihenfolge ist egal.'},
     {id: 'single', part: 'press', type: 'press', count: 4, title: 'Press normally // Normal drücken',
         text: 'Press a button several times, as you normally do. You can also use a gentle sip or puff instead. // Mehrmals einen Taster drücken, so wie Sie es normalerweise tun. Auch leichtes Ansaugen oder Pusten ist möglich.'},
     {id: 'double', part: 'press', type: 'press', double: true, count: 3, title: 'Press twice // Zweimal drücken',
@@ -50,6 +50,10 @@ const RESULT_LABELS = () => ({
     [C.AT_CMD_PUFF_STRONG_THRESHOLD]: 'Threshold for strong puff // Schwellenwert starkes Pusten',
     [C.AT_CMD_DEADZONE_X]: 'Deadzone horizontal',
     [C.AT_CMD_DEADZONE_Y]: 'Deadzone vertical // Deadzone vertikal',
+    [C.AT_CMD_SENSITIVITY_X]: 'Sensitivity horizontal // Sensitivität horizontal',
+    [C.AT_CMD_SENSITIVITY_Y]: 'Sensitivity vertical // Sensitivität vertikal',
+    [C.AT_CMD_MAX_SPEED]: 'Maximum speed // Maximale Geschwindigkeit',
+    [C.AT_CMD_ACCELERATION]: 'Acceleration // Beschleunigung',
     [C.AT_CMD_THRESHOLD_LONGPRESS]: 'Time for long press [ms] // Zeit für langes Drücken [ms]',
     [C.AT_CMD_THRESHOLD_MULTIPRESS]: 'Time for multiple presses [ms] // Zeit für mehrfaches Drücken [ms]'
 });
@@ -129,13 +133,13 @@ class SetupWizard extends Component {
                 minPeak: step.basedOn ? Math.max(...this.measured[step.basedOn]) * calibrationUtil.STRONG_FACTOR : 0
             });
         } else if (step.type === 'move') {
-            this.detector = new DirectionDetector(this.measured.stickRest);
+            this.detector = new DirectionDetector(this.measured.stickRest, step.count);
         } else {
             this.pressDetector = new PressDetector({double: step.double, ignored: ATDevice.getInputs().filter(input => input.supersedes).map(input => input.id)});
         }
         this.lastProgress = '';
         this.lastActivity = this.startedAt;
-        this.setState({screen: SCREEN_MEASURE, index: index, done: 0, hint: '', level: 0, finished: false, skipIn: null, directions: {}});
+        this.setState({screen: SCREEN_MEASURE, index: index, done: 0, hint: '', level: 0, finished: false, skipIn: null, counts: {}});
     }
 
     isMeasuring() {
@@ -177,9 +181,9 @@ class SetupWizard extends Component {
         } else if (this.step.type === 'move') {
             this.detector.add(values.stick[0], values.stick[1]);
             active = !!this.detector.current;
-            total = 4;
-            newState.directions = Object.assign({}, this.detector.done);
-            newState.done = Object.values(this.detector.done).filter(done => done).length;
+            newState.counts = this.detector.getCounts();
+            total = Object.keys(newState.counts).length * this.step.count;
+            newState.done = Object.values(newState.counts).reduce((sum, count) => sum + count, 0);
             newState.current = this.detector.current;
         } else {
             active = this.pressDetector.down !== null;
@@ -208,7 +212,7 @@ class SetupWizard extends Component {
                 measured[this.step.id] = this.step.part === 'stick' ? calibrationUtil.getStickRest(this.samples) : calibrationUtil.getRest(this.samples);
                 break;
             case 'effort': measured[this.step.id] = this.detector.peaks; break;
-            case 'move': measured[this.step.id] = this.detector.peaks; break;
+            case 'move': measured[this.step.id] = this.detector.getPeaks(); break;
             case 'press': measured[this.step.id] = this.pressDetector.presses; break;
         }
         this.finishedAt = performance.now();
@@ -216,13 +220,25 @@ class SetupWizard extends Component {
 
     skip() {
         if (this.step.type === 'rest') return; // needed for all other steps, ends automatically
-        if (this.step.type === 'move') this.measured[this.step.id] = this.detector.peaks; // directions which were possible
+        if (this.step.type === 'move') this.measured[this.step.id] = this.detector.getPeaks(); // directions which were possible
         else delete this.measured[this.step.id];
         this.startStep(this.state.index + 1);
     }
 
-    /** @return {values, warnings}: values is an object AT command -> new value, only for settings which could be measured */
-    getSettings(parts) {
+    /** @return what the stick is used for in the given profile, see calibrationUtil.getStickSettings() */
+    getStickPurpose(profile) {
+        let mode = ATDevice.getConfig(C.AT_CMD_STICK_MODE, profile);
+        if (mode === C.STICK_MODE_ALT.value) return calibrationUtil.STICK_FOR_ACTIONS;
+        return mode === C.STICK_MODE_MOUSE.value ? calibrationUtil.STICK_FOR_MOUSE : calibrationUtil.STICK_FOR_JOYSTICK;
+    }
+
+    /**
+     * @param parts see PARTS
+     * @param profile (optional) the settings also depend on how the stick is used in a profile, default: current one
+     * @return {values, warnings}: values is an object AT command -> new value, only for settings which could be measured
+     */
+    getSettings(parts, profile) {
+        profile = profile || this.profile;
         let measured = this.measured;
         let values = {};
         let warnings = [];
@@ -230,7 +246,7 @@ class SetupWizard extends Component {
             let rest = measured.pressureRest;
             [['sip', -1, C.AT_CMD_SIP_THRESHOLD, C.AT_CMD_SIP_STRONG_THRESHOLD], ['puff', 1, C.AT_CMD_PUFF_THRESHOLD, C.AT_CMD_PUFF_STRONG_THRESHOLD]].forEach(([id, sign, normalCmd, strongCmd]) => {
                 if (!measured[id]) return;
-                let result = calibrationUtil.getPressureThresholds(sign, rest, measured[id], measured['strong' + id], ATDevice.getConfig(strongCmd, this.profile));
+                let result = calibrationUtil.getPressureThresholds(sign, rest, measured[id], measured['strong' + id], ATDevice.getConfig(strongCmd, profile));
                 values[normalCmd] = result.normal;
                 values[strongCmd] = result.strong;
                 if (result.warning) {
@@ -240,11 +256,20 @@ class SetupWizard extends Component {
             });
         }
         if (parts.includes('stick') && measured.stickRest) {
-            let result = calibrationUtil.getDeadzones(measured.stickRest, measured.stickMove);
-            values[C.AT_CMD_DEADZONE_X] = result.x;
-            values[C.AT_CMD_DEADZONE_Y] = result.y;
+            let result = calibrationUtil.getStickSettings(this.getStickPurpose(profile), measured.stickRest, measured.stickMove);
+            values[C.AT_CMD_DEADZONE_X] = result.deadzoneX;
+            values[C.AT_CMD_DEADZONE_Y] = result.deadzoneY;
+            let ownScaling = ATDevice.getSources('stick').some(source => source.hw === 'FABI I2C Addon'); // see acceleratedMouseMove() in src/modes.cpp
+            if (result.sensitivityX && !ownScaling) {
+                values[C.AT_CMD_SENSITIVITY_X] = result.sensitivityX;
+                values[C.AT_CMD_SENSITIVITY_Y] = result.sensitivityY;
+            }
+            if (result.acceleration && !ownScaling) {
+                values[C.AT_CMD_MAX_SPEED] = result.maxSpeed;
+                values[C.AT_CMD_ACCELERATION] = result.acceleration;
+            }
             if (result.warning === 'weak') {
-                warnings.push('Your movements of the stick were hardly stronger than the unintended ones. A different position of the device or another sensor profile could help. // Die Bewegungen des Sticks waren kaum stärker als die unbeabsichtigten. Eine andere Position des Geräts oder ein anderes Sensor-Profil könnte helfen.');
+                warnings.push('Your movements of the stick were hardly stronger than the unintended ones. A different position of the device or another sensor gain setting could help. // Die Bewegungen des Sticks waren kaum stärker als die unbeabsichtigten. Eine andere Position des Geräts oder eine andere Sensor-Verstärkung könnte helfen.');
             } else if (result.warning === 'sequence') {
                 warnings.push('Combinations like "Strong sip, then stick up" need stronger movements if the stick controls the mouse cursor. // Kombinationen wie "Starkes Ansaugen, dann Stick rauf" benötigen stärkere Bewegungen, wenn der Stick den Mauszeiger steuert.');
             }
@@ -307,7 +332,10 @@ class SetupWizard extends Component {
         }
         await ATDevice.save(this.profile);
         if (this.state.allProfiles) {
-            await ATDevice.copyConfigToAllProfiles(Object.keys(values).filter(cmd => !C.AT_CMDS_GLOBAL.includes(cmd)), this.profile, true);
+            await ATDevice.setConfigOfOtherProfiles(profile => { // suitable values depend on how the stick is used there
+                let profileValues = this.getSettings(this.state.selected, profile).values;
+                return Object.fromEntries(Object.keys(profileValues).filter(cmd => !C.AT_CMDS_GLOBAL.includes(cmd)).map(cmd => [cmd, profileValues[cmd] + '']));
+            }, this.profile, true);
         }
         this.props.closeHandler();
         window.dispatchEvent(new CustomEvent(C.EVENT_REFRESH_MAIN));
@@ -330,8 +358,8 @@ class SetupWizard extends Component {
                     </div>`)}
             </fieldset>
             ${this.renderFooter(html`
-                <button class="button-primary" onclick="${() => this.start()}" disabled="${state.selected.length === 0}">
-                    <${FaIcon} icon="fas magic" invert="true"/>${L.translate('Start // Starten')}
+                <button class="button-magic" onclick="${() => this.start()}" disabled="${state.selected.length === 0}">
+                    <${FaIcon} icon="fas magic"/>${L.translate('Start // Starten')}
                 </button>`)}`;
     }
 
@@ -349,7 +377,10 @@ class SetupWizard extends Component {
                 </div>
                 ${step.type === 'move' ? html`
                     <div class="wizard-directions" aria-hidden="true">
-                        ${Object.keys(arrows).map(d => html`<span class="${d + (state.directions[d] ? ' done' : '') + (state.current === d ? ' active' : '')}">${arrows[d]}</span>`)}
+                        ${Object.keys(arrows).map(d => {
+                            let count = state.counts[d] || 0;
+                            return html`<span class="${d + (count >= step.count ? ' done' : '') + (state.current === d ? ' active' : '')}">${arrows[d]}<small>${count >= step.count ? '✓' : `${count}/${step.count}`}</small></span>`;
+                        })}
                     </div>` : html`
                     <div class="learn-progress ${step.type === 'rest' ? '' : 'wizard-level'}"><div style="width: ${percent}%"></div></div>`}
                 ${step.type === 'effort' || step.type === 'press' ? html`
@@ -357,7 +388,7 @@ class SetupWizard extends Component {
                         ${Array.from({length: step.count}, (_, i) => html`<span class="${i < state.done ? 'done' : (i === state.done && state.half ? 'half' : '')}">${i < state.done ? '✓' : i + 1}</span>`)}
                     </div>` : ''}
                 <div class="wizard-hint" role="status" aria-live="polite">
-                    ${state.finished ? html`<strong>${L.translate('Very good! // Sehr gut!')}</strong>` : L.translate(state.hint)}
+                    ${state.finished ? html`<strong>${L.translate('Okay!')}</strong>` : L.translate(state.hint)}
                     ${state.skipIn !== null && !state.finished ? L.translate('No input detected, continuing in {?} seconds. // Keine Eingabe erkannt, weiter in {?} Sekunden.', state.skipIn) : ''}
                 </div>
             </div>
@@ -378,20 +409,24 @@ class SetupWizard extends Component {
                 ${this.renderFooter(html`<button class="button-primary" onclick="${() => this.start()}">${L.translate('Measure again // Nochmals messen')}</button>`)}`;
         }
         return html`
+            <div class="wizard-columns"><div>
             <h2>${L.translate('Suitable settings // Passende Einstellungen')}</h2>
+            ${!state.selected.includes('stick') || !this.measured.stickRest ? '' : html`
+                <p>${L.translate('The settings of the stick are suitable for its current use: // Die Einstellungen des Sticks passen zu seiner derzeitigen Verwendung:')} <strong>${L.translate(ATDevice.getStickMode(this.profile).label)}</strong></p>`}
             <table class="wizard-result">
                 <thead><tr><th>${L.translate('Setting // Einstellung')}</th><th>${L.translate('before // bisher')}</th><th>${L.translate('new // neu')}</th></tr></thead>
                 <tbody>${cmds.map(cmd => html`<tr><td>${L.translate(labels[cmd])}</td><td>${ATDevice.getConfig(cmd, this.profile)}</td><td><strong>${state.values[cmd]}</strong></td></tr>`)}</tbody>
             </table>
             ${state.warnings.map(warning => html`<div class="hint"><${FaIcon} icon="fas exclamation-triangle"/>${L.translate(warning)}</div>`)}
-            <h2 class="mt-4">${L.translate('Try it // Ausprobieren')}</h2>
+            </div><div>
+            <h2>${L.translate('Try it // Ausprobieren')}</h2>
             ${state.reverted ? html`
                 <p role="alert">
                     ${L.translate('The former settings are active again, because the new ones were not saved. // Die bisherigen Einstellungen sind wieder aktiv, da die neuen nicht gespeichert wurden.')}
                     ${' '}<a href="javascript:;" onclick="${() => this.tryAgain()}">${L.translate('Try the new settings again // Neue Einstellungen nochmals ausprobieren')}</a>
                 </p>` : html`
                 <p>${L.translate('The new settings are already active and the device performs its actions as usual. If you don\'t save, the former settings are restored in {?} seconds. // Die neuen Einstellungen sind bereits aktiv und das Gerät führt seine Aktionen wie gewohnt aus. Ohne Speichern werden die bisherigen Einstellungen in {?} Sekunden wiederhergestellt.', state.secondsLeft)}</p>`}
-            <div class="mb-4" aria-hidden="true">
+            <div class="mb-3" aria-hidden="true">
                 ${ATDevice.getInputs().map(input => html`<span class="input-chip ${(state.inputs || []).includes(input.id) ? 'input-active' : ''}">${L.translate(input.label)}</span>`)}
             </div>
             ${profileSettings.length > 0 && ATDevice.getProfiles().length > 1 ? html`
@@ -399,6 +434,7 @@ class SetupWizard extends Component {
                     <input type="checkbox" id="wizard-all-profiles" checked="${state.allProfiles}" onchange="${() => this.setState({allProfiles: !state.allProfiles})}"/>
                     <label for="wizard-all-profiles" class="wizard-checkbox-label">${L.translate('Also use for all other profiles // Auch für alle anderen Profile verwenden')}</label>
                 </div>` : ''}
+            </div></div>
             ${this.renderFooter(html`
                 <${ActionButton} onclick="${() => this.save()}" label="Save // Speichern" progressLabel="Saving... // Speichern..." faIcon="fas save"/>`, html`
                 <button onclick="${() => this.start()}" disabled="${state.saving}"><${FaIcon} icon="fas redo"/>${L.translate('Measure again // Nochmals messen')}</button>`)}`;
@@ -406,7 +442,7 @@ class SetupWizard extends Component {
 
     renderFooter(mainButton, secondButton) {
         return html`
-            <div class="row mt-4">
+            <div class="row wizard-footer">
                 <div class="col-12 col-md">
                     <button onclick="${() => this.props.closeHandler()}" disabled="${this.state.saving}"><${FaIcon} icon="fas times"/>${L.translate('Cancel // Abbrechen')}</button>
                 </div>
@@ -421,8 +457,10 @@ class SetupWizard extends Component {
             <div class="modal-mask setup-wizard">
                 <div class="modal-wrapper">
                     <div class="modal-container" role="dialog" aria-modal="true" aria-labelledby="wizardHeader">
-                        <a class="close-button" href="javascript:void(0);" title="${L.translate('Close // Schließen')}" onclick="${() => this.props.closeHandler()}">X</a>
-                        <div class="modal-header"><h1 id="wizardHeader">${L.translate('Setup wizard // Einrichtungs-Assistent')}</h1></div>
+                        <div class="modal-header">
+                            <h1 id="wizardHeader">${L.translate('Setup wizard // Einrichtungs-Assistent')}</h1>
+                            <a class="close-button" href="javascript:void(0);" title="${L.translate('Close // Schließen')}" onclick="${() => this.props.closeHandler()}">X</a>
+                        </div>
                         <div class="modal-body container-fluid p-0">
                             ${screen === SCREEN_START ? this.renderStart() : screen === SCREEN_MEASURE ? this.renderMeasure() : this.renderResult()}
                         </div>
@@ -443,9 +481,9 @@ class SetupWizardButton extends Component {
     render(props) {
         let testMode = ATDevice.isProfileTestMode(); // settings are not sent to the device
         return html`
-            <button class="button-primary wizard-button" onclick="${() => this.setState({open: true})}" disabled="${testMode}"
+            <button class="button-magic wizard-button" onclick="${() => this.setState({open: true})}" disabled="${testMode}"
                     title="${testMode ? L.translate('Deactivated in profile test mode // Deaktiviert im Profil-Testmodus') : ''}">
-                <${FaIcon} icon="fas magic" invert="true"/>${L.translate('Setup wizard: find suitable settings // Assistent: passende Einstellungen finden')}
+                <${FaIcon} icon="fas magic"/>${L.translate('Setup wizard: find suitable settings // Assistent: passende Einstellungen finden')}
             </button>
             ${this.state.open ? html`<${SetupWizard} parts="${props.parts}" closeHandler="${() => this.setState({open: false})}"/>` : ''}`;
     }

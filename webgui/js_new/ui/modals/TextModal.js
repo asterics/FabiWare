@@ -31,17 +31,17 @@ class TextModal extends Component {
             <div class="modal-mask text-modal">
                 <div class="modal-wrapper">
                     <div class="modal-container">
-                        <a class="close-button" href="javascript:void(0);" onclick="${() => props.close()}">X</a>
                         <div class="modal-header">
                             <h1 name="header">
                                 <span>${props.header}</span>
                             </h1>
+                            <a class="close-button" href="javascript:void(0);" onclick="${() => props.close()}">X</a>
                         </div>
     
                         <div class="modal-body container-fluid p-0" dangerouslySetInnerHTML="${{__html: parsemd.parseMarkdown(this.state.text.replaceAll('\n* ', '\n- '))}}">
                         </div>
     
-                        <div class="modal-footer mt-5">
+                        <div class="modal-footer mt-3">
                             <div class="row">
                                 <div class="col">
                                     <button onclick="${() => props.close()}" class="button-primary">
