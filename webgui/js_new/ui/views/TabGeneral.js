@@ -251,7 +251,7 @@ class TabGeneral extends Component {
                 <option value="2">${L.translate('Tone height and count // Tonhöhe und Anzahl')}</option>
             </select>`, 'The tone height (and count) indicates the current profile. // Die Tonhöhe (und Anzahl) zeigt das aktuelle Profil an.')}
         ${this.renderGuideTones()}
-        ${this.renderRow('audio-volume-slider', 'Audio volume for voice messages: // Lautstärke für Sprachnachrichten:', html`
+        ${!ATDevice.hasFeature('audio') ? '' : this.renderRow('audio-volume-slider', 'Audio volume for voice messages: // Lautstärke für Sprachnachrichten:', html`
             <${Slider} id="audio-volume-slider" min="0" max="200" value="${state.audioVolume}"
                 oninput="${(volume) => { this.setState({ audioVolume: volume }); this.debouncedSetAudioVolume(volume); }}"/>`)}
 
