@@ -13,6 +13,8 @@
 #ifndef _PARSER_H_
 #define _PARSER_H_
 
+#include "console.h"
+
 /**
    constant definitions of identifiers for supported parameter types
 */
@@ -23,11 +25,15 @@
 
 /**
    @name parseByte
-   @brief parses AT command input from serial interface
-   @param newByte incoming serial character, to be fed into parsing state machine
+   @brief parses AT command input
+   @param port connection which has sent the character, see console.h
+   @param newByte incoming character, to be fed into parsing state machine
    @return none
 */
-void parseByte (int newByte);
+void parseByte (enum ConsolePort port, int newByte);
+
+/** Discards an incomplete command */
+void resetParser (enum ConsolePort port);
 
 
 /**

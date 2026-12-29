@@ -66,6 +66,7 @@ C.AT_CMD_RESET_DEVICE = 'AT RS';
 C.AT_CMD_NO_CMD = 'AT NC';
 C.AT_CMD_DEVICE_MODE = 'AT BT';
 C.AT_CMD_PAIRINGS = 'AT BP';
+C.AT_CMD_WIFI = 'AT WF';
 C.AT_CMD_BUZZER_MODE = 'AT AB';
 C.AT_CMD_GUIDE_TONES = 'AT AS';
 C.AT_CMD_SET_COLOR = 'AT SC';
@@ -174,7 +175,7 @@ C.AT_CMD_CATEGORIES = [{
 }];
 
 
-// AT command selection for button actions and their description
+// AT command selection for button actions and their description. Actions with "feature" are only offered if the device supports it, see C.getActions()
 C.AT_CMDS_ACTIONS = [{
     cmd: C.AT_CMD_NO_CMD,
     label: 'No command (empty) // Keine Funktion (leer)',
@@ -285,6 +286,12 @@ C.AT_CMDS_ACTIONS = [{
     category: C.AT_CMD_CAT_DEVICE,
     input: C.INPUTFIELD_TYPE_SELECT,
     optionsFn: ATDevice.getProfiles
+}, {
+    cmd: C.AT_CMD_WIFI,
+    label: 'Wi-Fi configuration access on/off // Zugang zur Konfiguration über WLAN ein/aus',
+    shortLabel: 'Wi-Fi on/off // WLAN ein/aus',
+    category: C.AT_CMD_CAT_DEVICE,
+    feature: 'wifi'
 }, { 
     cmd: C.AT_CMD_CALIBRATION,
     label: 'Calibrate stick middle position // Stick-Mittelposition kalibrieren',
@@ -354,6 +361,11 @@ C.AT_CMDS_ACTIONS = [{
 }];
 
 // AT command selection for macro actions (additional to the AT commands for button actions)
+/** @return all actions which are supported by the connected device */
+C.getActions = function () {
+    return C.AT_CMDS_ACTIONS.filter(action => !action.feature || ATDevice.hasFeature(action.feature));
+}
+
 C.AT_CMDS_MACRO = C.AT_CMDS_MACRO || [];
 C.AT_CMDS_MACRO = [{
     cmd: C.AT_CMD_WAIT,

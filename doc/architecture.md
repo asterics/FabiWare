@@ -25,6 +25,10 @@
 | `src/parser.*`, `src/commands.*` | reading lines and numbers from the serial interface, performing AT commands |
 | `src/eeprom.*` | files in the flash memory: profiles, infrared commands. The files are described at the top of `eeprom.h` |
 | `src/pairings.*` | paired Bluetooth devices of FABI: `AT BP`, preferred and blocked devices. No hardware access, the functions `bt...()` are in `src/bluetooth.cpp` |
+| `src/console.*` | output of answers and reports to the connection which has sent the command (USB or web GUI), reading commands of both |
+| `src/accesspoint.*` | Wi-Fi access of FABI: button 1 at startup, `AT WF`, timeout. Access to the hardware in `accesspoint_pico.cpp` |
+| `src/webserver.*` | HTTP server for the web GUI, redirection of all other addresses to it (captive portal), WebSocket for AT commands |
+| `src/dns.*` | name server of the access point: every name leads to the device |
 | `src/reporting.*` | `AT ID`, live reports, printing of profiles |
 | `src/modes.*` | processing of a new set of sensor values, cursor and joystick movement |
 
@@ -66,6 +70,37 @@ Add it to the list `AT_COMMANDS` in `src/commands.h` (two letters and the type o
 The enum value `CMD_xx` and the table of the parser are created from this list. Then handle `CMD_xx` in `performCommand()`.
 Numeric parameters are checked by the parser (0 to 32767).
 
+### Web GUI on the device
+
+`scripts/pack_webgui.py` runs before every build for FABI. It collects all files which are used by `webgui/index.html`, joins them to a single
+page and compresses it (about 140 KB). A single page is necessary because loading 70 files via Wi-Fi is slow and fails if one of them gets lost.
+Files with API keys are never packed. The script stops with an error message if one of these rules is not observed:
+
+* Exported names have to be unique, imports can't rename them (`import {A as B}`).
+* Images are found by their names, which must not be composed at runtime: write `'far eye'` and not `far ${name}`. Use `C.getImage(path)`.
+
+**Captive portal:** after connecting to a network, phones and computers request a page with known content to find out if there is internet access.
+The device answers all names with its own address and redirects all of these requests to the web GUI, therefore the system opens it.
+Two addresses are used, see `accesspoint.h`: Android only accepts a public address for the names, but browsers warn about unencrypted pages with
+public addresses, therefore the web GUI has a private one. The redirection leads to `/start`, a very small page which forwards to the web GUI:
+many programs in the background also follow redirections, they should not load the whole web GUI. The systems open the page
+in different ways, e.g. in a restricted window (iOS, macOS, Android) or in the normal browser (Windows). In restricted windows, some
+functions of browsers are missing. The web GUI must not depend on them if `C.GUI_IS_ON_DEVICE` is set:
+
+* questions and messages: use `dialogUtil` instead of `confirm()` and `alert()`
+* `localStorageService` works without storage, but remembers nothing
+* without WebSocket, `wscomm.js` uses normal requests
+* files can't be saved or selected, there is a hint in the tab of the profiles
+* no internet connection: firmware update, demo profiles, creating voice messages and links to the manual are not available
+
+`AT WF log` shows the last requests, this helps if the web GUI does not open on a certain phone.
+
+Rules for the firmware:
+
+* All output has to use `console` instead of `Serial`, otherwise it is missing in a web GUI which is connected via Wi-Fi.
+* Core 0 also processes mouse, keyboard and Bluetooth: the web server must never wait. It only sends as much as fits into the send buffer.
+* `WiFi.end()` and `WiFi.disconnect()` must not be used, they switch off Bluetooth, too.
+
 ### Storage of profiles
 
 The active profile is kept in RAM (`profileSettings` and the list of triggers), all profiles are stored as text files containing AT commands.
@@ -77,7 +112,8 @@ of the file is the position in the list: moving and deleting renames files, and 
 | File | Content |
 |---|---|
 | `communication/ATDevice.js` | the only interface to the device: profiles, settings, triggers, live data |
-| `adapter/sercomm.js`, `wsutil.js`, `mockcomm.js` | connection using serial port, websocket, or simulated device |
+| `adapter/sercomm.js`, `wscomm.js`, `mockcomm.js` | connection using serial port, WebSocket (if the device hosts the web GUI), or simulated device |
+| `adapter/lineProtocol.js` | commands and answers as text lines, for serial port and WebSocket |
 | `util/triggerUtil.js` | notation of triggers (identical to the firmware), readable text, conversion of `AT BM` |
 | `util/learnDetector.js` | finds the trigger that matches a recorded activity |
 | `ui/views/TabProfiles.js` | list of profiles: activate, move, rename, delete, upload and download |
@@ -86,6 +122,8 @@ of the file is the position in the list: moving and deleting renames files, and 
 | `ui/components/LearnPanel.js`, `TriggerEditor.js` | two ways to define a trigger: do it on the device (Auto-Learn mode), or select from lists after stopping this mode |
 | `ui/components/ActionLearnPanel.js`, `util/actionDetector.js` | records keyboard, mouse or gamepad and finds the matching action |
 | `ui/components/BluetoothDevices.js` | list of the paired Bluetooth devices in the tab "General" |
+| `ui/components/WifiAccess.js` | Wi-Fi access in the tab "General": on/off, network name, address |
+| `util/dialogUtil.js` | questions and messages, also if the dialogs of the browser are not available |
 | `ui/components/HelpButton.js` | question mark next to a setting, shows an explanation |
 | `ui/components/PositionVisualization.js` | live view of the stick with automatic scaling and the maximum values |
 | `ui/modals/SetupWizard.js`, `util/calibrationUtil.js` | setup wizard: procedure, and calculation of the settings |
@@ -139,6 +177,7 @@ The panel "Simulated device" contains all inputs, so everything including the le
   simulated firmware has to detect all of their sips and puffs using the calculated settings
 * `test/webgui/actions.test.mjs`: recording of actions with keyboard, mouse and gamepad; the firmware has to know all key names of the GUI
 * `test/webgui/tones.test.mjs`: tones of the buzzer for sequences and long presses (the simulator reports them after `!tones`)
+* `test/webgui/wifi.test.mjs`: Wi-Fi access, web server and WebSocket of the simulated firmware, using real network connections on the PC
 * `test/conditions.txt`: notation of triggers, used for testing both firmware and GUI. Add new notations here first.
 
 These tests do not cover the hardware drivers, USB/Bluetooth output and real signal levels.

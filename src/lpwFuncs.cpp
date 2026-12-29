@@ -17,6 +17,7 @@
 #ifdef RP2350   // low power support only available for RP2350
 
 #include "FabiWare.h"
+#include "accesspoint.h"
 #include "gpio.h"
 #include "display.h"
 #include "tone.h"
@@ -152,7 +153,7 @@ void performBatteryManagement()  {
   sleepWithUSB = true;
   #endif
 
-  if (!currentState.usbConnected || sleepWithUSB) {
+  if ((!currentState.usbConnected || sleepWithUSB) && !accessPointActive()) {
     inactivityTime += BATTERY_UPDATE_INTERVAL;
     if (inactivityTime >= (inactivityTimeMinutes*60000 + inactivityTimeSeconds*1000))
       inactivityHandler();  // time to go to sleep...

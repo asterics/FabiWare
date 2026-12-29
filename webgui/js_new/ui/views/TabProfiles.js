@@ -1,6 +1,7 @@
 import { h, Component, render } from '../../../lib/preact.min.js';
 import htm from '../../../lib/htm.min.js'
 import { ATDevice } from "../../communication/ATDevice.js";
+import { dialogUtil } from "../../util/dialogUtil.js";
 import { FaIcon } from "../components/FaIcon.js";
 import { ActionButton } from "../components/ActionButton.js";
 import { HelpButton } from "../components/HelpButton.js";
@@ -41,6 +42,8 @@ class TabProfiles extends Component {
             voiceGender: 'male'
         }
 
+        if (C.GUI_IS_ON_DEVICE) return; // no internet connection
+
         secretsUtil.get(VOICE_KEY).then(key => this.setState({ voiceKey: key }));
 
         let url;
@@ -69,7 +72,7 @@ class TabProfiles extends Component {
 
     async deleteProfile(profile) {
         let confirmMessage = L.translate('Do you really want to delete the profile "{?}"? // Möchten Sie das Profil "{?}" wirklich löschen?', profile);
-        if (!window.confirm(confirmMessage)) {
+        if (!await dialogUtil.confirm(confirmMessage)) {
             return;
         }
         this.showResult(await ATDevice.deleteProfile(profile));
@@ -165,7 +168,7 @@ class TabProfiles extends Component {
 
     async uploadAllProfiles() {
         let confirmMsg = L.translate('Do you want to upload and replace all profiles from file "{?}"? This will delete all existing profiles on the device. // Möchten Sie alle Profile aus der Datei "{?}" hochladen und ersetzen? Dadurch werden alle bestehenden Profile gelöscht.', this.state.selectedFile);
-        if (!confirm(confirmMsg)) {
+        if (!await dialogUtil.confirm(confirmMsg)) {
             return;
         }
         await this.replaceAllProfiles(this.state.uploadedProfiles);
@@ -387,7 +390,7 @@ class TabProfiles extends Component {
 
     async applyDemoSettings() {
         let confirmMsg = L.translate('Do you want to apply demo setting "{?}"? This will delete all existing profiles on the device. // Möchten Sie die Voreinstellung "{?}" anwenden? Dadurch werden alle bestehenden Profile gelöscht.', this.state.demoSettingSelected.name);
-        if (!confirm(confirmMsg)) {
+        if (!await dialogUtil.confirm(confirmMsg)) {
             return;
         }
         await this.replaceAllProfiles(this.state.demoSettingProfiles);
@@ -433,6 +436,7 @@ class TabProfiles extends Component {
         let newNameError = state.newProfileName.trim() ? ATDevice.checkProfileName(state.newProfileName) : '';
         let isProfileTestMode = ATDevice.isProfileTestMode();
         let audioAvailable = C.CURRENT_DEVICE === 'FABI' ? true : false;  // TBD: dynamically read this property from device!
+        let voiceMessages = ATDevice.hasFeature('audio') && !C.GUI_IS_ON_DEVICE; // created by an online service
 
         return html`
             <h2 class="sr-only">${L.translate('Profile configuration // Profil-Konfiguration')}</h2>
@@ -493,7 +497,7 @@ class TabProfiles extends Component {
                                             </button>
                                             <span class="${ATDevice.getConfig(C.AT_CMD_DEVICE_MODE, profile) === C.DEVICE_MODE_USB ? 'd-inline-flex' : 'd-none'}">USB</span>
                                             <span class="${[C.DEVICE_MODE_BT, C.DEVICE_MODE_USB_BT].includes(ATDevice.getConfig(C.AT_CMD_DEVICE_MODE, profile)) ? 'd-inline-flex' : 'd-none'}" title="${L.translate('Profile uses Bluetooth // Profil verwendet Bluetooth')}">
-                                                BT <img class="mx-2" width="15" src="img/bt.svg"/>
+                                                BT <img class="mx-2" width="15" src="${C.getImage('img/bt.svg')}"/>
                                             </span>
                                         </div>
                                     </div>
@@ -538,13 +542,13 @@ class TabProfiles extends Component {
                     </div>
                 </div>
 
-                <div class=${`row mt-4${ATDevice.hasFeature('audio') ? '' : ' d-none'}`}>
+                <div class=${`row mt-4${voiceMessages ? '' : ' d-none'}`}>
                     <div class="col-12">
                         <label for="newProfileLabel">${L.translate('Create voice message for active profile // Sprachausgabe für aktuelles Profil erzeugen')}</label>
                     </div>
                 </div>
                 
-                <div class=${`row mt-4${ATDevice.hasFeature('audio') ? '' : ' d-none'}`}>
+                <div class=${`row mt-4${voiceMessages ? '' : ' d-none'}`}>
                     <div class="col-sm-3 col-lg-3">
                         <input disabled="${!audioAvailable}" id="voiceMessage" class="col-12" value="${state.voiceMessage}" oninput="${(event) => this.setState({voiceMessage: event.target.value })}" type="text" autocomplete="off"
                                placeholder="${audioAvailable ? L.translate('Enter message // Nachricht eingeben') : L.translate('Audio output not supported // Audioausgabe nicht unterstützt')}" maxlength="${C.MAX_LENGTH_VOICEMESSAGE}"/>
@@ -571,9 +575,10 @@ class TabProfiles extends Component {
                     <!-- TBD: Add Button to delete current Voice Message! -->
 
                 </div>
-                ${audioAvailable && ATDevice.hasFeature('audio') ? this.renderVoiceKey() : ''}
+                ${audioAvailable && voiceMessages ? this.renderVoiceKey() : ''}
 
                 <h2 class="mt-5">${L.translate('Profile backups // Sicherung der Profile')}</h2>
+                ${C.GUI_IS_ON_DEVICE ? html`<p>${L.translate('Saving and selecting files is not possible in the window which opens automatically after connecting to the Wi-Fi network. In this case, open the address {?} in a browser. // In dem Fenster, das sich nach dem Verbinden mit dem WLAN automatisch öffnet, können keine Dateien gespeichert oder ausgewählt werden. Öffnen Sie in diesem Fall die Adresse {?} in einem Browser.', window.location.origin)}</p>` : ''}
                 <h3 class="mt-3">${L.translate('Save backup to file // Sicherung in Datei speichern')}</h3>
                 <div class="row mt-4">
                     <div class="col-sm-6 col-lg-5">

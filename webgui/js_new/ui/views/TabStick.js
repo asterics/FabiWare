@@ -169,7 +169,7 @@ class TabStick extends Component {
             ${usedForActions ? '' : html`
                 <div class="my-4 d-flex justify-content-end">
                     <a href="javascript:;" aria-expanded="${state.showAdvanced}" onclick="${() => this.toggleShowAdvanced()}">
-                        <${FaIcon} icon="far ${state.showAdvanced ? 'eye-slash' : 'eye'}"/>${state.showAdvanced ? L.translate('Hide more settings // Weitere Einstellungen ausblenden') : L.translate('Show more settings // Weitere Einstellungen anzeigen')}
+                        <${FaIcon} icon="${state.showAdvanced ? 'far eye-slash' : 'far eye'}"/>${state.showAdvanced ? L.translate('Hide more settings // Weitere Einstellungen ausblenden') : L.translate('Show more settings // Weitere Einstellungen anzeigen')}
                     </a>
                 </div>`}
             ${usedForActions || !state.showAdvanced ? '' : html`

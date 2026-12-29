@@ -28,9 +28,12 @@
 #define STICK_SETTLE_TIME         25    // stick direction must be stable for this time (ms)
 #define STICK_TRIGGER_THRESHOLD  200    // minimum stick movement if directions are used while the stick is in mouse / joystick mode
 #define STICK_SUSPEND_TIME       200    // stick movement remains suspended for this time (ms), so that the stick can return
+#define RELEASE_TIME              50    // the ignored button has to be released for this time (ms)
 #define MAX_BUTTONS                8    // physical buttons + buttons of an I2C addon
 
 static PressureDetector pressureDetector;
+static bool firstButtonIgnored = false;     // see ignoreFirstButton()
+static uint32_t firstButtonTime = 0;        // last time when it was pressed
 
 /**
    Buttons connected to GPIO pins. Buttons of an I2C addon can be used in parallel.
@@ -54,6 +57,11 @@ public:
         if (input_map[i] != DEBUG_LOCK_GPIO)
       #endif
       pressed |= (digitalRead(input_map[i]) == LOW);
+      if (!i && firstButtonIgnored) {
+        if (pressed) firstButtonTime = now;
+        else if (now - firstButtonTime >= RELEASE_TIME) firstButtonIgnored = false;
+        pressed = false;
+      }
       setInput(input(i), pressed, now);
     }
   }
@@ -271,6 +279,12 @@ static void startSource(InputSource *s)
   if ((activeCount >= MAX_SOURCES) || !s->available()) return;
   s->begin();
   activeSources[activeCount++] = s;
+}
+
+void ignoreFirstButton()
+{
+  firstButtonIgnored = true;
+  firstButtonTime = millis();
 }
 
 void initSources()

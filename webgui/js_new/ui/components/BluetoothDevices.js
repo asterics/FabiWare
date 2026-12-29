@@ -1,6 +1,7 @@
 import { h, Component } from '../../../lib/preact.min.js';
 import htm from '../../../lib/htm.min.js';
 import { ATDevice } from "../../communication/ATDevice.js";
+import { dialogUtil } from "../../util/dialogUtil.js";
 import { FaIcon } from "./FaIcon.js";
 import { HelpButton } from "./HelpButton.js";
 import { L } from "../../lquery.js";
@@ -80,17 +81,18 @@ class BluetoothDevices extends Component {
         return device.name || L.translate('Unknown device // Unbekanntes Gerät');
     }
 
-    setRule(device, event) {
-        let rule = event.target.value;
-        if (rule === 'block' && device.connected && !confirm(L.translate('"{?}" is currently connected. Do you really want to block it? // "{?}" ist gerade verbunden. Möchten Sie es wirklich sperren?', this.getName(device)))) {
-            event.target.value = device.rule;
+    async setRule(device, event) {
+        let select = event.target;
+        let rule = select.value;
+        if (rule === 'block' && device.connected && !await dialogUtil.confirm(L.translate('"{?}" is currently connected. Do you really want to block it? // "{?}" ist gerade verbunden. Möchten Sie es wirklich sperren?', this.getName(device)))) {
+            select.value = device.rule;
             return;
         }
         this.change(() => ATDevice.setBluetoothDeviceRule(device.address, rule));
     }
 
-    remove(device) {
-        if (!confirm(L.translate('Do you really want to remove the pairing with "{?}"? // Möchten Sie die Kopplung mit "{?}" wirklich entfernen?', this.getName(device)))) {
+    async remove(device) {
+        if (!await dialogUtil.confirm(L.translate('Do you really want to remove the pairing with "{?}"? // Möchten Sie die Kopplung mit "{?}" wirklich entfernen?', this.getName(device)))) {
             return;
         }
         this.change(() => ATDevice.removeBluetoothDevice(device.address));

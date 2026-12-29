@@ -112,7 +112,7 @@ class TabActions extends Component {
             <div key="${group.id}" class="trigger-group trigger-group-${group.type}">
                 <h4>
                     <button class="trigger-group-header ${isHighlighted ? 'highlighted' : ''}" aria-expanded="${!collapsed}" aria-controls="${contentId}" onclick="${() => this.toggleGroup(group.id)}">
-                        <${FaIcon} icon="fas ${collapsed ? 'chevron-right' : 'chevron-down'}" height="0.9em"/>
+                        <${FaIcon} icon="${collapsed ? 'fas chevron-right' : 'fas chevron-down'}\" height="0.9em"/>
                         <${FaIcon} icon="${icon}"/>
                         <span>${L.translate(group.label)}</span>
                         <span class="trigger-count">${movementLabel || (triggers.length === 1 ? L.translate('1 action // 1 Aktion') : L.translate('{?} actions // {?} Aktionen', triggers.length))}</span>

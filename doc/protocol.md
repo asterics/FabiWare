@@ -3,7 +3,7 @@
 All commands are text lines sent to the serial interface (115200 baud), ending with CR and/or LF. The complete list of
 commands is documented in [src/commands.h](../src/commands.h). The device only sends data if the DTR signal is active; a program that
 opens the port should set it explicitly, because not every operating system or browser does so. This document describes the parts that changed with firmware version 4:
-[triggers](#triggers-at-tr), [profiles](#profiles), [paired Bluetooth devices](#paired-bluetooth-devices-at-bp), [device description](#device-description-at-id), [live reports](#live-reports-at-sr--at-er)
+[triggers](#triggers-at-tr), [profiles](#profiles), [paired Bluetooth devices](#paired-bluetooth-devices-at-bp), [Wi-Fi access](#wi-fi-access-at-wf), [device description](#device-description-at-id), [live reports](#live-reports-at-sr--at-er)
 and [learn mode](#learn-mode-at-lm).
 
 ## Triggers: AT TR
@@ -199,6 +199,50 @@ closing its connection as soon as it was identified:
 
 The rules are valid for all profiles.
 
+## Wi-Fi access: AT WF
+
+Only for devices with the feature `wifi` (FABI). The device opens its own Wi-Fi network (access point) and hosts the web GUI, so that a tablet,
+phone or computer can be used for the configuration without cable, app or internet connection:
+
+1. Keep button 1 pressed while switching on the device, until two rising tones are played. (Or use the web GUI, or an input with the action `AT WF`)
+2. Connect with the network `FABI-XXXX`. The web GUI opens automatically, otherwise open `http://10.1.1.1`.
+   (Phones: switch off mobile data for that, otherwise the browser does not use the Wi-Fi without internet access)
+
+| Command | Meaning |
+|---|---|
+| `AT WF` | starts or stops the access point, e.g. as action of a button |
+| `AT WF on`, `AT WF off` | starts or stops the access point |
+| `AT WF state` | prints state, network name and address |
+| `AT WF log` | prints the last network requests (time in milliseconds, request, answer) for troubleshooting, followed by `OK` |
+
+The answer of `AT WF state` is one line containing a JSON object, all other commands answer `OK` or `E: <reason>`:
+
+```json
+{"wifi":true, "name":"FABI-ABCD", "address":"http://10.1.1.1", "connected":false, "timeout":540}
+```
+
+`connected` is `true` if a web GUI is connected via Wi-Fi. `timeout` is the time in seconds until the access point is stopped automatically: this
+happens after 10 minutes without a connected web GUI. After a restart, the access point is only active if button 1 is pressed.
+
+**The network has no password:** while it is active, everybody nearby can connect and change the settings, including the keys which are sent to
+the computer. Therefore it should only be switched on when it is needed.
+
+**Only one device can be connected:** other phones or computers are refused until this one has left the network, so that several users can't
+change the settings at the same time.
+
+### Commands via WebSocket
+
+`ws://10.1.1.1/ws` accepts the same text lines as the serial interface. The device sends binary messages containing UTF-8 text; a message
+can contain several lines or parts of them, and even a character can be split up. Rules:
+
+* Answers are only sent to the connection which has sent the command. Live reports (`AT SR`, `AT ER`) are switched on and off for each connection
+* Only one connection is possible. A new one replaces the former one, which is closed with the code 4000
+* Connections from web pages of other servers are refused (headers `Origin` and `Host`)
+
+If WebSockets are not available, normal requests can be used: the answer of `GET /stream?<id>` never ends and contains everything the device sends,
+`POST /send?<id>` transfers commands. `<id>` is chosen by the client (up to 16 characters). The stream is closed if there was no `POST` for
+12 seconds (it can be empty). The character `0x04` is sent before closing if the stream was replaced by a new connection.
+
 ## Device description: AT ID
 
 The answer is one line containing a JSON object (shortened and wrapped here):
@@ -207,7 +251,7 @@ The answer is one line containing a JSON object (shortened and wrapped here):
 {"device":"FABI", "version":"v4.0.0", "protocol":3, "board":"...", "vid":"0x2E8A", "pid":"0xF10F", "ready":true,
  "storage":{"total":1048576,"used":355},
  "profiles":{"max":10,"maxNameLength":40},
- "features":["usb","ir","buzzer","longpress-tones","bt","bt-pairings","audio"],
+ "features":["usb","ir","buzzer","longpress-tones","bt","bt-pairings","wifi","audio"],
  "trigger":{"maxSteps":5,"maxTriggers":48,"maxCount":5,"bmButtons":5,"gestures":["press","long","release"]},
  "sources":[
   {"id":"pressure", "type":"pressure", "label":"Sip and puff // Saug-Puste-Steuerung", "hw":"DPS310",

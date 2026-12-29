@@ -16,6 +16,7 @@
 */
 
 #include "FabiWare.h"
+#include "accesspoint.h"
 #include "eeprom.h"
 #include "display.h"
 #include "infrared.h"
@@ -39,7 +40,7 @@ const struct atCommandType atCommands[] PROGMEM = {
   #define COMMAND_ENTRY(name, type) {#name, PARTYPE_##type},
   AT_COMMANDS(COMMAND_ENTRY)
   AT_COMMANDS_BT_ADDON(COMMAND_ENTRY)
-  AT_COMMANDS_PAIRINGS(COMMAND_ENTRY)
+  AT_COMMANDS_FABI(COMMAND_ENTRY)
   #undef COMMAND_ENTRY
 };
 
@@ -49,11 +50,11 @@ const struct atCommandType atCommands[] PROGMEM = {
 static void answer(enum StorageResult result)
 {
   switch (result) {
-    case STORAGE_OK: Serial.println("OK"); break;
-    case STORAGE_ERR_NOT_FOUND: Serial.println("E: not found"); break;
-    case STORAGE_ERR_EXISTS: Serial.println("E: name already exists"); break;
-    case STORAGE_ERR_NAME: Serial.println("E: invalid name"); break;
-    case STORAGE_ERR_FULL: Serial.println("E: storage full"); break;
+    case STORAGE_OK: console.println("OK"); break;
+    case STORAGE_ERR_NOT_FOUND: console.println("E: not found"); break;
+    case STORAGE_ERR_EXISTS: console.println("E: name already exists"); break;
+    case STORAGE_ERR_NAME: console.println("E: invalid name"); break;
+    case STORAGE_ERR_FULL: console.println("E: storage full"); break;
   }
 }
 
@@ -104,7 +105,7 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
     case CMD_BM:
       legacyButton = 0;
       if ((par1 > 0) && (par1 <= NUMBER_OF_PHYSICAL_BUTTONS + 16)) legacyButton = par1;
-      else  Serial.println("?");
+      else  console.println("?");
       break;
 
     case CMD_CL:
@@ -245,7 +246,7 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       if(strnlen(keystring,5) == 5) {
         if(setKeyboardLayout(keystring)) {
           strncpy(profileSettings.kbdLayout, keystring, 5);
-        } else Serial.println("NOK: supported layouts: de_DE, en_US, es_ES, fr_FR, it_IT, sv_SE, da_DK");
+        } else console.println("NOK: supported layouts: de_DE, en_US, es_ES, fr_FR, it_IT, sv_SE, da_DK");
       } else { 
         printKeyboardLayout(); 
       }
@@ -269,7 +270,7 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
     case CMD_LI:
       release_all();
       listProfiles();
-      Serial.println("OK");  // send AT command acknowledge
+      console.println("OK");  // send AT command acknowledge
       break;
     case CMD_NE:
       if (!activateProfile(nextProfile(), true)) answer(STORAGE_ERR_NOT_FOUND);
@@ -339,10 +340,10 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       else profileSettings.stickMode = STICKMODE_ALTERNATIVE;
       break;
     case CMD_SR:
-      reportRawValues = 1;
+      reportPorts |= console.selected();
       break;
     case CMD_ER:
-      reportRawValues = 0;
+      reportPorts &= ~console.selected();
       break;
     case CMD_CA:
 #ifdef DEBUG_OUTPUT_FULL
@@ -491,7 +492,7 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       break;
     case CMD_IL:
       list_IR_commands();
-      Serial.println("OK");  // send AT command acknowledge
+      console.println("OK");  // send AT command acknowledge
       break;
     case CMD_IC:
       if (keystring) {
@@ -503,7 +504,7 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       break;
     case CMD_IW:
       wipe_IR_commands();
-      Serial.println("OK");  // send AT command acknowledge
+      console.println("OK");  // send AT command acknowledge
       break;
 
     case CMD_AT:
@@ -560,6 +561,9 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       case CMD_BP:
         pairingCommand(keystring);
         break;
+      case CMD_WF:
+        performAccessPointCommand(keystring);
+        break;
     #endif
 
     #ifdef FLIPMOUSE
@@ -576,7 +580,7 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
       case CMD_UG:
         //we set this flag here, flushing & disabling serial port is done in loop()
         addonUpgrade = BTMODULE_UPGRADE_START;
-        Serial.println("Starting upgrade for BT addon!");
+        console.println("Starting upgrade for BT addon!");
         // Command for upgrade sent to ESP - triggering reset into factory reset mode
         Serial_AUX.println("$UG");
         // delaying to ensure that UART command is sent and received

@@ -36,7 +36,7 @@ const uint8_t *kbdLayoutArray = KeyboardLayout_en_US;
 */
 void printKeyboardLayout()
 {
-	Serial.println(kbdLayout);
+	console.println(kbdLayout);
 }
 
 /**

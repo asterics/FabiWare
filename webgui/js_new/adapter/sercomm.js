@@ -1,5 +1,5 @@
 import {MainView} from "../ui/views/MainView.js";
-import 'https://cdn.skypack.dev/web-serial-polyfill';
+import {LineProtocol} from "./lineProtocol.js";
 
 
 window.logReceived = false;
@@ -16,18 +16,11 @@ function SerialCommunicator() {
     // Flag to distinguish between user disconnect and error disconnect
     let _isManualClose = false; 
 
-    //value handler for reported ADC/mouthpiece values
-    var _valueHandler;
-    //internal value handler function for the returned data for an AT command.
-    var _internalValueFunction;
     let _sendingRaw = false;
+    let _protocol = new LineProtocol();
 
-    let _stringToReceive = null;
-    let _stringToReceiveResolve = null;
-
-    this.setValueHandler = function (handler) {
-        _valueHandler = handler;
-    };
+    this.setValueHandler = _protocol.setValueHandler;
+    this.waitForReceiving = _protocol.waitForReceiving;
 
     this.getSerialPort = function() {
         return _port;
@@ -36,6 +29,9 @@ function SerialCommunicator() {
     this.init = async function () {
         _isManualClose = false; // Reset flag on init
 
+        if (!navigator.serial) { // e.g. Chrome for Android
+            await import('https://cdn.skypack.dev/web-serial-polyfill').catch(() => {});
+        }
         if (!navigator.serial) {
             console.warn("Browser not supported, please use Chromium, Vivaldi, Edge or Chrome");
             return Promise.reject(C.ERROR_SERIAL_NOT_SUPPORTED);
@@ -131,25 +127,6 @@ function SerialCommunicator() {
     }
 
     /**
-     * waits for a specific string to be received by serial port
-     * @param stringToReceive the string to wait for
-     * @param timeout timeout how long to wait
-     * @return {Promise<unknown>} Promise is resolved if string is received, otherwise rejected after given timeout
-     */
-    this.waitForReceiving = function (stringToReceive, timeout) {
-        timeout = timeout || 5000;
-        _stringToReceive = stringToReceive;
-        return new Promise((resolve, reject) => {
-            _stringToReceiveResolve = resolve;
-            setTimeout(() => {
-                _stringToReceive = null;
-                _stringToReceiveResolve = null;
-                reject(stringToReceive + ' not received.');
-            }, timeout);
-        });
-    }
-
-    /**
      * sends raw data to serial port
      * @param arrayBuffer the binary data to send in an ArrayBuffer
      * @param progressCallback optional function that is called with current percentage value of progress (0-100)
@@ -217,45 +194,10 @@ function SerialCommunicator() {
         //(there might be a timeout for commands with no response)
 
         if (timeout > 0) {
-            return new Promise(function (resolve) {
-                let result = '';
-                let timeoutHandler = setTimeout(function () {
-                    if (!dontLog) {
-                        console.log("timeout of command: " + value);
-                    }
-                    resolve(result);
-                }, timeout);
-                _internalValueFunction = function (data) {
-                    clearTimeout(timeoutHandler);
-                    result += data;
-                    if (isLastLine(value, data)) { // no need to wait for further data
-                        _internalValueFunction = null;
-                        resolve(result);
-                        return;
-                    }
-                    timeoutHandler = setTimeout(function () {
-                        if (!dontLog) {
-                            console.log("got result: " + result);
-                        }
-                        resolve(result);
-                        _internalValueFunction = null;
-                    }, 200);
-                };
-            });
+            return _protocol.waitForAnswer(value, timeout, dontLog);
         }
         return Promise.resolve();
     };
-
-    /** @return true if the line is known to be the end of the answer to the given command */
-    function isLastLine(command, line) {
-        line = line.trim();
-        if (command.includes('\n')) return false;
-        if ([C.AT_CMD_TRIGGER, C.AT_CMD_MOVE_PROFILE, C.AT_CMD_RENAME_PROFILE].some(cmd => command.startsWith(cmd))) return line === 'OK' || line.startsWith('E:');
-        if (command.startsWith(C.AT_CMD_PAIRINGS)) return line === 'OK' || line.startsWith('E:') || line.startsWith('{"devices"');
-        if (command === C.AT_CMD_LOAD_ALL) return line === 'END';
-        if (command === C.AT_CMD_VERSION) return line.startsWith('{"device"');
-        return false;
-    }
 
     async function tryAutoReconnect() {
         console.log("Starting auto-reconnection loop...");
@@ -318,7 +260,6 @@ function SerialCommunicator() {
 
         // Listen to data coming from the serial device.
         _runReader = true;
-        var chunk = "";
         return new Promise(async (resolve, reject) => {
             setTimeout(resolve, 200);
             while (_runReader) {
@@ -328,27 +269,7 @@ function SerialCommunicator() {
                         break;
                     }
 
-                    if (window.logReceived) {
-                        log.info(value);
-                    }
-                    value.split("").forEach((part) => {
-                        chunk = chunk + part;
-                        if (_stringToReceive && chunk.indexOf(_stringToReceive.trim()) > -1) {
-                            _stringToReceiveResolve();
-                            _stringToReceive = null;
-                        }
-                        if (part === '\n') {
-                            if (C.isLiveReport(chunk)) {
-                                if (L.isFunction(_valueHandler)) {
-                                    _valueHandler(chunk.toString());
-                                }
-                            } else if (_internalValueFunction) {
-                                _internalValueFunction(chunk);
-                            }
-                            chunk = "";
-                        }
-                    });
-
+                    _protocol.receive(value);
                 } catch (e) {
                     console.warn("Serial port error/disconnect:", e);
                     

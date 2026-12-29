@@ -10,6 +10,7 @@ import { VirtualDevice } from "../components/VirtualDevice.js";
 
 const html = htm.bind(h);
 
+const RETRY_INTERVAL = 2000; // ms, if this page is hosted by the device and can't connect to it
 const SCREENS = {
     CONNECTION: 'CONNECTION',
     MAIN: 'MAIN',
@@ -55,10 +56,10 @@ class MainView extends Component {
         }
     }
 
-    toConnectionScreen() {
+    toConnectionScreen(errorCode) {
         this.setState({
             showScreen: SCREENS.CONNECTION,
-            errorCode: C.ERROR_CONNECTION_LOST,
+            errorCode: errorCode || C.ERROR_CONNECTION_LOST,
             currentView: {}
         });
     }
@@ -70,13 +71,17 @@ class MainView extends Component {
 
     initATDevice() {
         let thiz = this;
-        this.setState({
-            errorCode: null
-        });
+        if (!C.GUI_IS_ON_DEVICE || this.state.errorCode === C.ERROR_CONNECTION_REPLACED) {
+            this.setState({
+                errorCode: null
+            });
+        }
+        let formerHash = this.state.showScreen === SCREENS.MAIN && this.state.currentView && this.state.currentView.hash;
         ATDevice.init().then(function () {
-            thiz.toView();
+            thiz.toView(formerHash, !!formerHash);
             thiz.setState({
                 showScreen: SCREENS.MAIN,
+                connected: true,
                 currentProfile: ATDevice.getCurrentProfile(),
                 profiles: ATDevice.getProfiles()
             });
@@ -106,11 +111,20 @@ class MainView extends Component {
                 this.setState({
                     errorCode: error
                 });
+                if (C.GUI_IS_ON_DEVICE && !C.GUI_IS_MOCKED_VERSION) { // there is nothing the user could do except waiting
+                    setTimeout(() => this.initATDevice(), RETRY_INTERVAL);
+                }
             }
         });
     }
 
-    toView(viewHash) {
+    /** the connection will be established again automatically */
+    connectionLost() {
+        this.setState({ connected: false });
+    }
+
+    /** @param reconnected true if the connection was only interrupted: the user can continue at the same position */
+    toView(viewHash, reconnected) {
         MainView.lastViewHash = this.state.currentView ? this.state.currentView.hash : '';
         let views = C.getViews(); // only views which are supported by the current device
         viewHash = viewHash || window.location.hash;
@@ -120,7 +134,7 @@ class MainView extends Component {
 
         this.setState({
             currentView: view,
-            menuOpen: false
+            menuOpen: !!reconnected && this.state.menuOpen
         });
 
         if (view.object.valueHandler && ATDevice.startLiveValueListener) {
@@ -129,6 +143,7 @@ class MainView extends Component {
             ATDevice.stopLiveValueListener();
         }
 
+        if (reconnected) return;
         window.location.hash = view.hash;
         document.body.scrollTop = 0;
         document.documentElement.scrollTop = 0;
@@ -152,9 +167,19 @@ class MainView extends Component {
         window.location.reload();
     }
 
+    /** this page is hosted by the device: connects automatically, except if another browser is used now */
+    renderWifiConnection() {
+        return this.state.errorCode === C.ERROR_CONNECTION_REPLACED ? html`
+            <div class="row">
+                <div class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3"><button onclick="${() => this.initATDevice()}">${L.translate('Continue here // Hier weitermachen')}</button></div>
+            </div>` : html`
+            <div class="row" role="status"><strong class="col-12">${L.translate('Connecting with the device ... // Verbindung mit dem Gerät wird hergestellt ...')}</strong></div>`;
+    }
+
     render() {
         let state = this.state;
         let profileColor = (ATDevice.getConfig(C.AT_CMD_SET_COLOR) + '').replace('0x', '#');
+        let links = C.GUI_IS_ON_DEVICE ? [] : C.ADDITIONAL_LINKS || []; // no internet connection
         let connectionLabel = state.connected ? L.translate('connected // verbunden') : L.translate('not connected // nicht verbunden');
 
         return html`
@@ -188,19 +213,20 @@ class MainView extends Component {
                 </h1>
 
                 <div class="row mb-5" aria-hidden="true">
-                ${!C.CURRENT_DEVICE ? html`<h2 class="col-12">FABI / FLipMouse</h2>` : C.CURRENT_DEVICE === C.AT_DEVICE_FABI ? html` <!-- If it is a Fabi then the png image will be taken. The FM uses svg. -->
+                ${!C.CURRENT_DEVICE || C.GUI_IS_ON_DEVICE ? html`<h2 class="col-12">FABI / FLipMouse</h2>` : C.CURRENT_DEVICE === C.AT_DEVICE_FABI ? html` <!-- If it is a Fabi then the png image will be taken. The FM uses svg. -->
                 <img class="col-10 offset-1 col-md-6 offset-md-3 col-xl-4 offset-xl-4" src="./img/${C.CURRENT_DEVICE}_lowres.png" /> <!--Changed the svg logo to the png one due to the contrast being better in dark mode. -- >
                 ` : html`
                     <img class="col-10 offset-1 col-md-6 offset-md-3 col-xl-4 offset-xl-4" src="./img/${C.CURRENT_DEVICE}_logo.svg" /> 
                 `}
                 </div>
+                ${C.GUI_IS_ON_DEVICE ? this.renderWifiConnection() : html`
                 <div class="row">
                     <div class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3"><button onclick="${() => this.initATDevice()}">${L.translate("Connect to {?} via USB // Verbinden zu {?} (über USB angeschlossen)", C.CURRENT_DEVICE || 'device // Gerät')}</button></div>
                 </div>
                 <div class="row">
                     <div class="col-12 col-md-8 offset-md-2 col-xl-6 offset-xl-3"><button onclick="${() => this.testMode()}">${L.translate("Use Test mode without real {?} // Test-Modus ohne {?} verwenden", C.CURRENT_DEVICE || 'device // Gerät')}</button></div>
-                </div>
-                <div class="row" class="${state.errorCode ? '' : 'd-none'}" style="color: darkred">
+                </div>`}
+                <div class="row ${state.errorCode ? '' : 'd-none'}" style="color: darkred">
                     <strong>${L.translate('Error: // Fehler:')}</strong><span> </span>
                     ${(() => {
                 switch (state.errorCode) {
@@ -222,6 +248,10 @@ class MainView extends Component {
                         return html`<span>${L.translate('Connection to device lost! Please try to reconnect. // Verbindung zum Gerät verloren! Bitte versuchen Sie sich wieder zu verbinden.')}</span>`;
                     case C.ERROR_SERIAL_CONNECT_FAILED:
                         return html`<span>${L.translate('Couldn\'t connect to device! Please try to disconnect and reconnect the device to your computer. // Verbindung zum Gerät nicht möglich! Bitte trennen Sie das Gerät vom PC und verbinden Sie es danach erneut.')}</span>`;
+                    case C.ERROR_WIFI_CONNECT_FAILED:
+                        return html`<span>${L.translate('Couldn\'t connect to device! Please check if this tablet, phone or computer is still connected with the Wi-Fi network of the device. // Verbindung zum Gerät nicht möglich! Bitte prüfen Sie, ob dieses Tablet, Handy oder dieser Computer noch mit dem WLAN des Geräts verbunden ist.')}</span>`;
+                    case C.ERROR_CONNECTION_REPLACED:
+                        return html`<span>${L.translate('The device is now configured by another browser window or another tablet, phone or computer. // Das Gerät wird jetzt in einem anderen Browser-Fenster oder von einem anderen Tablet, Handy oder Computer konfiguriert.')}</span>`;
                     case C.ERROR_WRONG_DEVICE:
                         return html`
                                     <span>${L.translate("Detected wrong device! // Falsches Gerät erkannt!")}</span>
@@ -236,7 +266,7 @@ class MainView extends Component {
             })()}
                 </div>
                 <div style="margin-top: 6em">
-                    ${(C.ADDITIONAL_LINKS || []).map(link => html`
+                    ${links.map(link => html`
                         <div><a rel="noreferrer" href="${L.translate(link.url)}" target="_blank">${L.translate(link.label)}</a></div>
                     `)}
                 </div>
@@ -254,7 +284,7 @@ class MainView extends Component {
                          `)}
                     </select>
                     <span class="profile-color ${profileColor ? '' : 'd-none'}" style="background-color: ${profileColor}" title="${L.translate('Color of the active profile // Farbe des aktiven Profils')}"></span>
-                    <img class="${ATDevice.getConfig(C.AT_CMD_DEVICE_MODE) !== 1 ? '' : 'd-none'}" src="img/bt.svg" title="${L.translate('Current profile uses Bluetooth // Aktuelles Profil verwendet Bluetooth')}"/>
+                    <img class="${ATDevice.getConfig(C.AT_CMD_DEVICE_MODE) !== 1 ? '' : 'd-none'}" src="${C.getImage('img/bt.svg')}" title="${L.translate('Current profile uses Bluetooth // Aktuelles Profil verwendet Bluetooth')}"/>
                 </div>
                 <div class="connection-state">
                     <span class="sr-only">${L.translate('connection status // Verbindungsstatus')}</span>
@@ -287,7 +317,7 @@ class MainView extends Component {
         </main>
         <footer class="container-fluid p-0 mb-4 ${state.showScreen === SCREENS.MAIN ? '' : 'd-none'}" style="border-top: 2px solid #0D5F77">
             <div class="d-flex justify-content-md-around flex-column flex-md-row">
-                ${(C.ADDITIONAL_LINKS || []).map(link => html`
+                ${links.map(link => html`
                         <a rel="noreferrer" href="${L.translate(link.url)}" target="_blank" style="padding-top: 1em">${L.translate(link.label)}</a>
                     `)}
             </div>

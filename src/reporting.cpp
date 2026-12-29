@@ -27,7 +27,16 @@
 /**
   static variables for report management
 */
-uint8_t reportRawValues = 0;
+uint8_t reportPorts = 0;
+
+/** Selects the connections for a report as long as it exists. The report is skipped for connections which are still busy with former data. */
+class ReportOutput {
+public:
+  ReportOutput()  { former = console.select(reportPorts & console.readyPorts()); }
+  ~ReportOutput() { console.select(former); }
+private:
+  uint8_t former;
+};
 
 /**
    @name makehex
@@ -53,7 +62,7 @@ void makehex(uint32_t val, char* str) {
 
 /** 
  * @brief Print current profile settings to given stream
- * @param S Stream to send the AT commands to; in our case Serial or a File
+ * @param S Stream to send the AT commands to; in our case console or a File
  */
 void printCurrentProfile(Stream *S)
 {
@@ -91,7 +100,7 @@ void printCurrentProfile(Stream *S)
 
 /** 
  * @brief Print global settings to given stream
- * @param S Stream to send the AT commands to; in our case Serial or a File
+ * @param S Stream to send the AT commands to; in our case console or a File
  */
 void printGlobalSettings(Stream *S)
 {
@@ -108,26 +117,28 @@ void printGlobalSettings(Stream *S)
 /** current time for live reports; remains below 2^31, so that it can be used as normal number everywhere */
 static void printTime(uint32_t now)
 {
-  Serial.print("{\"t\":"); Serial.print(now & 0x7fffffff);
+  console.print("{\"t\":"); console.print(now & 0x7fffffff);
 }
 
 void reportInput(uint8_t index, bool active, uint32_t now)
 {
-  if (!reportRawValues) return;
-  Serial.print("EVENT "); printTime(now);
-  Serial.print(",\"in\":\""); Serial.print(inputs[index].id);
-  Serial.print("\",\"s\":"); Serial.print(active ? 1 : 0);
-  Serial.println("}");
+  if (!reportPorts) return;
+  ReportOutput output;
+  console.print("EVENT "); printTime(now);
+  console.print(",\"in\":\""); console.print(inputs[index].id);
+  console.print("\",\"s\":"); console.print(active ? 1 : 0);
+  console.println("}");
 }
 
 void reportTrigger(uint8_t index)
 {
-  if (!reportRawValues) return;
+  if (!reportPorts) return;
+  ReportOutput output;
   char steps[TRIGGER_TEXT_LEN];
   printTriggerSteps(&triggers[index], steps, sizeof(steps));
-  Serial.print("EVENT "); printTime(millis());
-  Serial.print(",\"tr\":\""); Serial.print(steps);
-  Serial.println("\"}");
+  console.print("EVENT "); printTime(millis());
+  console.print(",\"tr\":\""); console.print(steps);
+  console.println("\"}");
 }
 
 void reportValues()
@@ -135,7 +146,7 @@ void reportValues()
   static uint32_t lastReport = 0;
   static uint32_t lastChecksum = 0;
 
-  if (!reportRawValues) return;
+  if (!reportPorts) return;
   uint32_t now = millis();
   if (now - lastReport < REPORT_MIN_INTERVAL) return;
 
@@ -151,43 +162,44 @@ void reportValues()
   lastChecksum = checksum;
   lastReport = now;
 
-  Serial.print("LIVE "); printTime(now);
-  Serial.print(",\"profile\":"); Serial.print(currentState.actProfile);
-  if (learnModeActive()) Serial.print(",\"learn\":1");
-  if (currentState.currentBattPercent >= 0) { Serial.print(",\"bat\":"); Serial.print(currentState.currentBattPercent); }
+  ReportOutput output;
+  console.print("LIVE "); printTime(now);
+  console.print(",\"profile\":"); console.print(currentState.actProfile);
+  if (learnModeActive()) console.print(",\"learn\":1");
+  if (currentState.currentBattPercent >= 0) { console.print(",\"bat\":"); console.print(currentState.currentBattPercent); }
 
-  Serial.print(",\"in\":[");
+  console.print(",\"in\":[");
   const char *separator = "";
   for (uint8_t i = 0; i < sourceCount(); i++) {
     for (uint8_t n = 0; n < source(i)->inputTotal(); n++) {
       if (!inputActive(source(i)->input(n))) continue;
-      Serial.print(separator); Serial.print("\""); Serial.print(inputs[source(i)->input(n)].id); Serial.print("\"");
+      console.print(separator); console.print("\""); console.print(inputs[source(i)->input(n)].id); console.print("\"");
       separator = ",";
     }
   }
-  Serial.print("],\"v\":{");
+  console.print("],\"v\":{");
   separator = "";
   for (uint8_t i = 0; i < sourceCount(); i++) {
     if (!source(i)->channelCount()) continue;
-    Serial.print(separator); Serial.print("\""); Serial.print(source(i)->id); Serial.print("\":[");
+    console.print(separator); console.print("\""); console.print(source(i)->id); console.print("\":[");
     for (uint8_t c = 0; c < source(i)->channelCount(); c++) {
-      if (c) Serial.print(",");
-      Serial.print(source(i)->channelValue(c));
+      if (c) console.print(",");
+      console.print(source(i)->channelValue(c));
     }
-    Serial.print("]");
+    console.print("]");
     separator = ",";
   }
-  Serial.println("}}");
+  console.println("}}");
 }
 
 static void printText(const char *name, const char *value)
 {
-  Serial.print("\""); Serial.print(name); Serial.print("\":\""); Serial.print(value); Serial.print("\"");
+  console.print("\""); console.print(name); console.print("\":\""); console.print(value); console.print("\"");
 }
 
 static void printNumber(const char *name, long value)
 {
-  Serial.print("\""); Serial.print(name); Serial.print("\":"); Serial.print(value);
+  console.print("\""); console.print(name); console.print("\":"); console.print(value);
 }
 
 static void printHex(const char *name, uint16_t value)
@@ -199,102 +211,102 @@ static void printHex(const char *name, uint16_t value)
 
 static void reportSource(InputSource *s)
 {
-  Serial.print("{"); printText("id", s->id);
-  Serial.print(","); printText("type", s->type);
-  Serial.print(","); printText("label", s->label);
-  Serial.print(","); printText("hw", s->hardware());
+  console.print("{"); printText("id", s->id);
+  console.print(","); printText("type", s->type);
+  console.print(","); printText("label", s->label);
+  console.print(","); printText("hw", s->hardware());
 
-  Serial.print(",\"inputs\":[");
+  console.print(",\"inputs\":[");
   for (uint8_t n = 0; n < s->inputTotal(); n++) {
     const struct Input *in = &inputs[s->input(n)];
-    Serial.print(n ? ",{" : "{"); printText("id", in->id);
-    Serial.print(","); printText("label", in->label);
-    if (in->supersedes) { Serial.print(","); printText("supersedes", in->supersedes); }
-    Serial.print("}");
+    console.print(n ? ",{" : "{"); printText("id", in->id);
+    console.print(","); printText("label", in->label);
+    if (in->supersedes) { console.print(","); printText("supersedes", in->supersedes); }
+    console.print("}");
   }
-  Serial.print("],\"channels\":[");
+  console.print("],\"channels\":[");
   for (uint8_t c = 0; c < s->channelCount(); c++) {
     const struct ChannelInfo *ch = &s->channels()[c];
-    Serial.print(c ? ",{" : "{"); printText("id", ch->id);
-    Serial.print(","); printText("label", ch->label);
-    Serial.print(","); printNumber("min", ch->min);
-    Serial.print(","); printNumber("max", ch->max);
-    Serial.print("}");
+    console.print(c ? ",{" : "{"); printText("id", ch->id);
+    console.print(","); printText("label", ch->label);
+    console.print(","); printNumber("min", ch->min);
+    console.print(","); printNumber("max", ch->max);
+    console.print("}");
   }
-  Serial.print("],\"params\":[");
+  console.print("],\"params\":[");
   for (uint8_t p = 0; p < s->paramCount(); p++) {
     const struct ParamInfo *par = &s->params()[p];
-    Serial.print(p ? ",{" : "{"); printText("cmd", par->cmd);
-    Serial.print(","); printText("label", par->label);
-    Serial.print(","); printNumber("min", par->min);
-    Serial.print(","); printNumber("max", par->max);
-    Serial.print("}");
+    console.print(p ? ",{" : "{"); printText("cmd", par->cmd);
+    console.print(","); printText("label", par->label);
+    console.print(","); printNumber("min", par->min);
+    console.print(","); printNumber("max", par->max);
+    console.print("}");
   }
-  Serial.print("]}");
+  console.print("]}");
 }
 
 void reportCapabilities()
 {
-  Serial.print("{"); printText("device", moduleName);
-  Serial.print(","); printText("version", VERSION_STRING);
-  Serial.print(","); printNumber("protocol", PROTOCOL_VERSION);
+  console.print("{"); printText("device", moduleName);
+  console.print(","); printText("version", VERSION_STRING);
+  console.print(","); printNumber("protocol", PROTOCOL_VERSION);
 
   // board names are also used by the firmware update function of the WebGUI
   #ifdef ARDUINO_RASPBERRY_PI_PICO
-    Serial.print(","); printText("board", "Raspberry_Pi_Pico");
+    console.print(","); printText("board", "Raspberry_Pi_Pico");
   #elif defined(ARDUINO_RASPBERRY_PI_PICO_W)
-    Serial.print(","); printText("board", "Raspberry_Pi_Pico_W");
+    console.print(","); printText("board", "Raspberry_Pi_Pico_W");
   #elif defined(ARDUINO_RASPBERRY_PI_PICO_2)
-    Serial.print(","); printText("board", "Raspberry_Pi_Pico_2");
+    console.print(","); printText("board", "Raspberry_Pi_Pico_2");
   #elif defined(ARDUINO_RASPBERRY_PI_PICO_2W)
-    Serial.print(","); printText("board", "Raspberry_Pi_Pico_2W");
+    console.print(","); printText("board", "Raspberry_Pi_Pico_2W");
   #elif defined(ARDUINO_NANO_RP2040_CONNECT)
-    Serial.print(","); printText("board", "ARDUINO_NANO_RP2040_CONNECT");
+    console.print(","); printText("board", "ARDUINO_NANO_RP2040_CONNECT");
   #else
-    Serial.print(","); printText("board", "UNKNOWN");
+    console.print(","); printText("board", "UNKNOWN");
   #endif
 
   // USB device descriptor
   const tusb_desc_device_t* desc = (const tusb_desc_device_t*) tud_descriptor_device_cb();
-  Serial.print(","); printHex("vid", desc->idVendor);
-  Serial.print(","); printHex("pid", desc->idProduct);
+  console.print(","); printHex("vid", desc->idVendor);
+  console.print(","); printHex("pid", desc->idProduct);
 
   // sensor detection takes some time after startup: ask again later if this is false
-  Serial.print(",\"ready\":"); Serial.print(sourcesReady() ? "true" : "false");
+  console.print(",\"ready\":"); console.print(sourcesReady() ? "true" : "false");
 
   FSInfo fs_info;
   if (LittleFS.begin() && LittleFS.info(fs_info)) {
-    Serial.print(",\"storage\":{"); printNumber("total", fs_info.totalBytes);
-    Serial.print(","); printNumber("used", fs_info.usedBytes);
-    Serial.print("}");
+    console.print(",\"storage\":{"); printNumber("total", fs_info.totalBytes);
+    console.print(","); printNumber("used", fs_info.usedBytes);
+    console.print("}");
   }
 
-  Serial.print(",\"profiles\":{"); printNumber("max", MAX_PROFILES);
-  Serial.print(","); printNumber("maxNameLength", MAX_PROFILENAME_LEN);
-  Serial.print("}");
+  console.print(",\"profiles\":{"); printNumber("max", MAX_PROFILES);
+  console.print(","); printNumber("maxNameLength", MAX_PROFILENAME_LEN);
+  console.print("}");
 
-  Serial.print(",\"features\":[\"usb\",\"ir\",\"buzzer\",\"longpress-tones\"");
+  console.print(",\"features\":[\"usb\",\"ir\",\"buzzer\",\"longpress-tones\"");
   #ifdef FLIPMOUSE
-    if (isBluetoothAvailable()) Serial.print(",\"bt\"");
-    Serial.print(",\"bt-addon\"");
+    if (isBluetoothAvailable()) console.print(",\"bt\"");
+    console.print(",\"bt-addon\"");
   #else
-    Serial.print(",\"bt\",\"bt-pairings\"");
+    console.print(",\"bt\",\"bt-pairings\",\"wifi\"");
   #endif
   #ifdef AUDIO_SIGNAL_PIN
-    Serial.print(",\"audio\"");
+    console.print(",\"audio\"");
   #endif
   #ifdef RP2350
-    Serial.print(",\"battery\"");
+    console.print(",\"battery\"");
   #endif
 
-  Serial.print("],\"trigger\":{"); printNumber("maxSteps", MAX_TRIGGER_STEPS);
-  Serial.print(","); printNumber("maxTriggers", MAX_TRIGGERS);
-  Serial.print(","); printNumber("maxCount", MAX_TRIGGER_PRESSES);
-  Serial.print(","); printNumber("bmButtons", NUMBER_OF_PHYSICAL_BUTTONS);
-  Serial.print(",\"gestures\":[\"press\",\"long\",\"release\"]},\"sources\":[");
+  console.print("],\"trigger\":{"); printNumber("maxSteps", MAX_TRIGGER_STEPS);
+  console.print(","); printNumber("maxTriggers", MAX_TRIGGERS);
+  console.print(","); printNumber("maxCount", MAX_TRIGGER_PRESSES);
+  console.print(","); printNumber("bmButtons", NUMBER_OF_PHYSICAL_BUTTONS);
+  console.print(",\"gestures\":[\"press\",\"long\",\"release\"]},\"sources\":[");
   for (uint8_t i = 0; i < sourceCount(); i++) {
-    if (i) Serial.print(",");
+    if (i) console.print(",");
     reportSource(source(i));
   }
-  Serial.println("]}");
+  console.println("]}");
 }

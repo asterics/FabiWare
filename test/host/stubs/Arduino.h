@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
 #include <ctype.h>
 #include <math.h>
 #include <string>
@@ -55,7 +56,8 @@ extern int simulatedPins[64];
 inline uint32_t millis() { return simulatedTime; }
 inline uint32_t simulatedMicros = 0;     // additional microseconds, if needed
 inline uint32_t micros() { return simulatedTime * 1000 + simulatedMicros; }
-inline void delay(uint32_t ms) { simulatedTime += ms; }
+inline bool realTime = false;            // simulated time = real time, see "!serve"
+inline void delay(uint32_t ms) { simulatedTime += ms; if (realTime) usleep(ms * 1000); }
 inline void yield() {}
 inline int digitalRead(int pin) { return simulatedPins[pin & 63]; }
 inline void digitalWrite(int, int) {}
@@ -64,6 +66,13 @@ inline void analogWrite(int, int) {}
 inline void analogWriteFreq(uint32_t) {}
 inline void analogWriteResolution(int) {}
 inline void watchdog_reboot(uint32_t, uint32_t, uint32_t) { exit(0); }
+
+class IPAddress {
+  uint8_t bytes[4];
+public:
+  IPAddress(uint8_t a, uint8_t b, uint8_t c, uint8_t d) : bytes{a, b, c, d} {}
+  uint8_t operator[](int i) const { return bytes[i]; }
+};
 
 class String {
 public:
@@ -97,7 +106,7 @@ class Print {
 public:
   virtual ~Print() {}
   virtual size_t write(uint8_t c) = 0;
-  size_t write(const uint8_t *b, size_t n) { for (size_t i = 0; i < n; i++) write(b[i]); return n; }
+  virtual size_t write(const uint8_t *b, size_t n) { for (size_t i = 0; i < n; i++) write(b[i]); return n; }
   size_t write(const char *t) { return write((const uint8_t *)t, strlen(t)); }
   size_t print(const char *t) { return write(t); }
   size_t print(const String &t) { return write(t.c_str()); }
@@ -118,6 +127,8 @@ class Stream : public Print {
 public:
   virtual int available() { return 0; }
   virtual int read() { return -1; }
+  virtual int peek() { return -1; }
+  size_t readBytes(uint8_t *b, size_t size) { size_t n = 0; for (int c; n < size && (c = read()) >= 0;) b[n++] = c; return n; }
   virtual void flush() {}
   String readString() { return readStringUntil(0); }
   void setTimeout(unsigned long) {}
@@ -134,8 +145,8 @@ public:
   using Print::write;
   void begin(long) {}
   void flush() override { fflush(stdout); }
-  int available() override { simulatedTime++; return 0; }   // time passes while waiting for data
-  size_t readBytes(uint8_t *, size_t) { return 0; }
+  bool polled = false;                                      // by the main loop
+  int available() override { if (!polled) simulatedTime++; return 0; }   // time passes while waiting for data
 };
 extern SerialStub Serial;
 

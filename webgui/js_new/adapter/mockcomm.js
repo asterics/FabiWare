@@ -38,10 +38,10 @@ const CUSTOM = {
 };
 
 const VARIANTS = {
-    fabi: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'audio'], sources: [BUTTONS(5), PRESSURE, STICK('InternalADC')] },
+    fabi: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'wifi', 'audio'], sources: [BUTTONS(5), PRESSURE, STICK('InternalADC')] },
     flipmouse: { device: 'Flipmouse', board: 'ARDUINO_NANO_RP2040_CONNECT', buttons: 3, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-addon'], sources: [BUTTONS(3), PRESSURE, STICK('NAU7802')] },
-    buttons: { device: 'FABI', board: 'Raspberry_Pi_Pico_W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'audio'], sources: [BUTTONS(5)] },
-    custom: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'audio'], sources: [BUTTONS(5), PRESSURE, CUSTOM] }
+    buttons: { device: 'FABI', board: 'Raspberry_Pi_Pico_W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'wifi', 'audio'], sources: [BUTTONS(5)] },
+    custom: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'wifi', 'audio'], sources: [BUTTONS(5), PRESSURE, CUSTOM] }
 };
 
 const DEFAULT_SETTINGS = ['AT SC 0x00ffff', 'AT SB 2', 'AT AX 140', 'AT AY 140', 'AT DX 20', 'AT DY 20', 'AT MS 40', 'AT AC 10', 'AT TS 500', 'AT TP 525', 'AT WS 3', 'AT SP 700', 'AT SS 300', 'AT MM 1',
@@ -68,6 +68,7 @@ class MockCommunicator {
             { address: '1-C0FFEE123456', name: 'Tablet', rule: 'prefer', connected: false, stored: true },
             { address: '1-D00000000001', name: '', rule: 'block', connected: false, stored: true }
         ];
+        this.wifi = { wifi: false, name: 'FABI-ABCD', address: 'http://10.1.1.1', connected: false, timeout: 0 };
         this.profileNr = 0;
         this.triggers = {}; // conditions -> action, of the current profile
         this.active = [];
@@ -80,6 +81,13 @@ class MockCommunicator {
 
     setValueHandler(handler) {
         this.valueHandler = handler;
+    }
+
+    wifiCommand(param) {
+        if (param === 'state') return JSON.stringify(this.wifi);
+        this.wifi.wifi = param === 'on' || (!param && !this.wifi.wifi);
+        this.wifi.timeout = this.wifi.wifi ? 600 : 0;
+        return 'OK';
     }
 
     /** user interaction, called by VirtualDevice */
@@ -220,6 +228,7 @@ class MockCommunicator {
             case 'AT LA': return this.profiles.map((s, i) => `Profile${i}:${s.name}\n${s.lines.join('\n')}\n`).join('') + 'END';
             case 'AT TR': return this.trigger(param);
             case 'AT BP': return this.pairing(param);
+            case 'AT WF': return this.wifiCommand(param);
             case 'AT LM':
                 this.learnUntil = performance.now() + parseInt(param) * 1000;
                 this.detector.reset();

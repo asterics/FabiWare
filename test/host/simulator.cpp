@@ -10,7 +10,9 @@
     !stick -30 100   raw values of the stick (x y)
     !tones           report the tones of the buzzer
     !wait 500        time passes (in milliseconds)
-    !reboot          restart, stored profiles are kept
+    !reboot          power off and on, stored profiles are kept
+    !wakeup          restart after sleep mode
+    !dns <hex>       request for the name server of the access point, prints the answer
     !flash           firmware update: restart, the Bluetooth library has lost its keys, the file system is kept
     !bt pair 0-A1B2C3D4E5F6     a Bluetooth host connects and pairs (only if no other one is connected)
     !bt pairtemp 0-A1B2C3...    the same, but the pairing is not stored (no "bonding")
@@ -18,6 +20,8 @@
     !bt disconnect              the connected host ends the connection
     !bt name <name>             name which is sent by the connected hosts if the device asks for it
     !file /p/f a|b   writes a file with the lines a and b to the file system of the device
+    !serve 8124      starts the web server (http://127.0.0.1:8124), the program runs in real time from now on
+                     (another address for the browser can be added, if requests are forwarded: !serve 8124 10.1.1.1)
     # comment
   Program argument "nosensors" simulates a device without sensors
 */
@@ -33,7 +37,12 @@
 #include "../../src/input/sources.h"
 #include "../../src/input/triggers.h"
 #include "../../src/pairings.h"
+#include "../../src/accesspoint.h"
+#include "../../src/webserver.h"
+#include "../../src/dns.h"
+#include <vector>
 #include <LittleFS.h>
+#include <poll.h>
 #include <functional>
 
 uint32_t simulatedTime = 0;
@@ -205,9 +214,23 @@ static void bluetoothCommand(char *text) {
   if (host.state != BT_DISCONNECTED) printHost("connected");
 }
 
+// --- Wi-Fi access point, reported as "WIFI ...". The web server is only available after "!serve" ---
+static bool poweredOn = true;
+bool apStart(const char *name, IPAddress, IPAddress) {
+  printf("WIFI on %s at %u\r\n", name, simulatedTime);
+  simulatedTime += 300;       // starting the radio takes some time
+  return true;
+}
+void apUpdate() {}
+void apStop() { printf("WIFI off at %u\r\n", simulatedTime); }
+bool apPoweredOn() { return poweredOn; }
+uint16_t apDeviceNumber() { return 0xABCD; }
+
 // --- main loop, see src/main.cpp ---
 static void boot() {
   profileSettings = defaultProfileSettings;
+  stopAccessPoint();
+  checkAccessPointButton();
   loadDefaultTriggers();
   initStorage();
   if (!loadLastActiveProfile()) loadProfile(0, false);
@@ -221,6 +244,9 @@ static int deadzone(int v, int dz) { return v > dz ? v - dz : (v < -dz ? v + dz 
 
 static void loop() {
   runAlarms();
+  Serial.polled = true;
+  receiveCommands();
+  Serial.polled = false;
   if (!sourcesReady() && currentSensorDataCore1.initDone) {
     resolveLegacyButtons();
     initSensorSources();
@@ -238,6 +264,7 @@ static void loop() {
     reportValues();
     updateTones();
     updatePairings(simulatedTime);
+    updateAccessPoint(simulatedTime);
   }
   simulatedTime++;
 }
@@ -259,6 +286,19 @@ static void setInputState(const char *id, bool active) {
 
 static void run(int ms) { while (ms-- > 0) loop(); }
 
+/** Reads the next line of the script. After "!serve" the program is running until it arrives. */
+static bool readLine(char *line, int size) {
+  static timespec last;
+  pollfd input = {0, POLLIN, 0};
+  while (realTime && poll(&input, 1, 1) == 0) {
+    timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    long ms = last.tv_sec ? (now.tv_sec - last.tv_sec) * 1000 + now.tv_nsec / 1000000 - last.tv_nsec / 1000000 : 1;
+    if (ms > 0) { last = now; run(min(ms, 100L)); }
+  }
+  return fgets(line, size, stdin);
+}
+
 int main(int argc, char **argv) {
   sensors = !(argc > 1 && !strcmp(argv[1], "nosensors"));
   for (int &pin : simulatedPins) pin = HIGH;
@@ -268,7 +308,8 @@ int main(int argc, char **argv) {
   boot();
   setvbuf(stdout, NULL, _IOLBF, 0);
   char line[1024];
-  while (fgets(line, sizeof(line), stdin)) {
+  setvbuf(stdin, NULL, _IONBF, 0);
+  while (readLine(line, sizeof(line))) {
     line[strcspn(line, "\r\n")] = 0;
     if (!strncmp(line, "!press ", 7)) setInputState(line + 7, true);
     else if (!strncmp(line, "!release ", 9)) setInputState(line + 9, false);
@@ -277,9 +318,30 @@ int main(int argc, char **argv) {
     else if (!strncmp(line, "!wait ", 6)) run(atoi(line + 6));
     else if (!strcmp(line, "!ready")) currentSensorDataCore1.initDone = true;
     else if (!strcmp(line, "!reboot")) boot();
+    else if (!strcmp(line, "!wakeup")) { poweredOn = false; boot(); poweredOn = true; }
+    else if (!strncmp(line, "!dns ", 5)) {
+      static const uint8_t address[4] = {PORTAL_ADDRESS};
+      std::vector<uint8_t> data(512);         // on the heap: access beyond the end is detected
+      uint16_t length = 0;
+      for (unsigned value; sscanf(line + 5 + 2 * length, "%2x", &value) == 1; ) data[length++] = value;
+      std::vector<uint8_t> packet(data.begin(), data.begin() + length);
+      packet.resize(length + 16);
+      length = createDnsAnswer(packet.data(), length, packet.size(), address);
+      printf("DNS ");
+      for (int i = 0; i < length; i++) printf("%02x", packet[i]);
+      printf("\r\n");
+    }
     else if (!strcmp(line, "!flash")) { pairings.clear(); rootKeyCreated = false; boot(); }
     else if (!strncmp(line, "!bt ", 4)) bluetoothCommand(line + 4);
     else if (!strcmp(line, "!tones")) showTones = true;
+    else if (!strncmp(line, "!serve ", 7)) {
+      char address[24];
+      snprintf(address, sizeof(address), "127.0.0.1:%d", atoi(line + 7));
+      sscanf(line + 7, "%*d %23s", address);
+      stopWebServer();
+      startWebServer(atoi(line + 7), address);
+      realTime = true;
+    }
     else if (!strncmp(line, "!file ", 6)) {
       char *text = strchr(line + 6, ' ');
       *text++ = 0;
@@ -289,8 +351,10 @@ int main(int argc, char **argv) {
       f.close();
     }
     else if (*line && *line != '#') {
-      for (char *p = line; *p; p++) parseByte(*p);
-      parseByte('\r'); parseByte('\n');
+      uint8_t former = console.select(PORT_MASK(PORT_USB));
+      for (char *p = line; *p; p++) parseByte(PORT_USB, *p);
+      parseByte(PORT_USB, '\r'); parseByte(PORT_USB, '\n');
+      console.select(former);
       run(5);
     }
   }

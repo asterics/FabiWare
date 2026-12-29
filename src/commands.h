@@ -134,6 +134,14 @@
           AT BP block <address>    a blocked device can't connect any more
           AT BP allow <address>    normal device: neither preferred nor blocked
 
+    Wi-Fi access point which hosts the web GUI (not supported by FlipMouse):
+
+          AT WF                    starts or stops the access point, e.g. as action of a button
+          AT WF state              prints state, network name and address of the web GUI (JSON)
+          AT WF on                 starts the access point (switched off again after 10 minutes without a connected web GUI)
+          AT WF off                stops the access point
+          AT WF log                prints the last network requests, for troubleshooting
+
     Bluetooth Add-On specific commands (only supported by FlipMouse):
      
           AT BC <string>  sends parameter to external UART (mostly ESP32 Bluetooth Addon)
@@ -269,18 +277,19 @@
 #define AT_COMMANDS_BT_ADDON(X) \
   /* BT-Housekeeping / FM-Only */        \
   X(BC, STRING) X(BR, UINT) X(UG, NONE)
-#define AT_COMMANDS_PAIRINGS(X)
+#define AT_COMMANDS_FABI(X)
 #else
 #define AT_COMMANDS_BT_ADDON(X)
-#define AT_COMMANDS_PAIRINGS(X) \
-  X(BP, STRING)
+#define AT_COMMANDS_FABI(X) \
+  /* Bluetooth pairings, Wi-Fi */         \
+  X(BP, STRING) X(WF, STRING)
 #endif
 
 enum atCommands {
   #define COMMAND_ID(name, type) CMD_##name,
   AT_COMMANDS(COMMAND_ID)
   AT_COMMANDS_BT_ADDON(COMMAND_ID)
-  AT_COMMANDS_PAIRINGS(COMMAND_ID)
+  AT_COMMANDS_FABI(COMMAND_ID)
   #undef COMMAND_ID
   NUM_COMMANDS
 };

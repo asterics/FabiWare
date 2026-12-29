@@ -79,17 +79,26 @@ void parseCommand (char * cmdstr)
 #endif
   struct ParsedCommand c;
   if (splitCommand(cmdstr, &c)) performCommand(c.cmd, c.num, c.param, 0);
-  else Serial.println("???");       // command not recognized!
+  else console.println("???");       // command not recognized!
 }
 
 
 // the states of the parser for incoming bytes
 enum ParserState { WAIT_FOR_A, WAIT_FOR_T, WAIT_FOR_SPACE, READ_COMMAND, SKIP_COMMAND };
 
-void parseByte (int newByte)  // parse an incoming commandbyte from serial interface, perform command if valid
+static struct Parser {
+  enum ParserState state;
+  uint16_t cmdlen;
+  char command[WORKINGMEM_SIZE];
+} parsers[PORT_COUNT];             // commands of different connections can arrive at the same time
+
+void resetParser (enum ConsolePort port) { parsers[port].state = WAIT_FOR_A; }
+
+void parseByte (enum ConsolePort port, int newByte)  // parse an incoming command byte, perform command if valid
 {
-  static enum ParserState state = WAIT_FOR_A;
-  static uint16_t cmdlen = 0;
+  enum ParserState &state = parsers[port].state;
+  uint16_t &cmdlen = parsers[port].cmdlen;
+  char *command = parsers[port].command;
   bool endOfLine = (newByte == '\r') || (newByte == '\n');
 
   switch (state) {
@@ -104,25 +113,25 @@ void parseByte (int newByte)  // parse an incoming commandbyte from serial inter
 
     case WAIT_FOR_SPACE:
       state = WAIT_FOR_A;
-      if (endOfLine) Serial.println("OK");    // reply to "AT"
+      if (endOfLine) console.println("OK");    // reply to "AT"
       else if (newByte == ' ') {
         cmdlen = 0;
         state = READ_COMMAND;
       }
-      else Serial.println("?");
+      else console.println("?");
       break;
 
     case READ_COMMAND:
       if (endOfLine) {
-        workingmem[cmdlen] = 0;
+        command[cmdlen] = 0;
         state = WAIT_FOR_A;
-        parseCommand((char *)workingmem);
+        parseCommand(command);
       }
       else if (cmdlen >= WORKINGMEM_SIZE - 1) {   // do not execute incomplete commands
-        Serial.println("E: command too long");
+        console.println("E: command too long");
         state = SKIP_COMMAND;
       }
-      else workingmem[cmdlen++] = newByte;
+      else command[cmdlen++] = newByte;
       break;
 
     case SKIP_COMMAND:

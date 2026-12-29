@@ -16,6 +16,7 @@
 
 #ifndef FLIPMOUSE
 
+#include "console.h"
 #include "eeprom.h"
 #include "sensors.h"
 
@@ -83,9 +84,9 @@ static void printLog()
   uint16_t end = logCount;
   for (uint16_t i = (end > LOG_SIZE) ? end - LOG_SIZE : 0; i != end; i++) {
     const auto &e = eventLog[i % LOG_SIZE];
-    Serial.print(e.time); Serial.print(" "); Serial.print(e.event); Serial.print(" "); Serial.println(e.value);
+    console.print(e.time); console.print(" "); console.print(e.event); console.print(" "); console.println(e.value);
   }
-  Serial.println("OK");
+  console.println("OK");
 }
 
 static int8_t findRemovedHost(const struct HostAddress *address)
@@ -492,35 +493,35 @@ void updatePairings(uint32_t now)
 
 static void reportHost(const struct Host *host, bool connected, bool stored)
 {
-  Serial.print("{\"address\":\"");
-  printAddress(&Serial, &host->address);
-  Serial.print("\",\"name\":\""); Serial.print(host->name);
-  Serial.print("\",\"rule\":\"");
-  Serial.print((host->rule == HOST_PREFERRED) ? "prefer" : (host->rule == HOST_BLOCKED) ? "block" : "allow");
-  Serial.print("\",\"connected\":"); Serial.print(connected ? "true" : "false");
-  Serial.print(",\"stored\":"); Serial.print(stored ? "true" : "false");
-  Serial.print("}");
+  console.print("{\"address\":\"");
+  printAddress(&console, &host->address);
+  console.print("\",\"name\":\""); console.print(host->name);
+  console.print("\",\"rule\":\"");
+  console.print((host->rule == HOST_PREFERRED) ? "prefer" : (host->rule == HOST_BLOCKED) ? "block" : "allow");
+  console.print("\",\"connected\":"); console.print(connected ? "true" : "false");
+  console.print(",\"stored\":"); console.print(stored ? "true" : "false");
+  console.print("}");
 }
 
 static void reportHosts()
 {
-  Serial.print("{\"devices\":[");
+  console.print("{\"devices\":[");
   for (uint8_t i = 0; i < hostCount; i++) {
-    if (i) Serial.print(",");
+    if (i) console.print(",");
     reportHost(&hosts[i], (connection.state == BT_PAIRED_HOST) && !refused && sameAddress(&connection.address, &hosts[i].address), true);
   }
   if (isTemporaryHost()) {
     struct Host host = { connection.address, HOST_ALLOWED, "" };
     copyName(host.name, connection.name);
-    if (hostCount) Serial.print(",");
+    if (hostCount) console.print(",");
     reportHost(&host, true, false);
   }
-  Serial.print("],\"max\":"); Serial.print(MAX_PAIRINGS);
-  Serial.print(",\"pairing\":"); Serial.print(pairingMode ? "true" : "false");
-  Serial.print(",\"oldKey\":\"");
-  if (oldKeyUsed && (millis() - oldKeyTime < OLD_KEY_REPORT_TIME)) printAddress(&Serial, &oldKeyHost);
-  Serial.print("\"");
-  Serial.println("}");
+  console.print("],\"max\":"); console.print(MAX_PAIRINGS);
+  console.print(",\"pairing\":"); console.print(pairingMode ? "true" : "false");
+  console.print(",\"oldKey\":\"");
+  if (oldKeyUsed && (millis() - oldKeyTime < OLD_KEY_REPORT_TIME)) printAddress(&console, &oldKeyHost);
+  console.print("\"");
+  console.println("}");
 }
 
 static bool setRule(struct Host *host, enum HostRule rule)
@@ -569,7 +570,7 @@ void pairingCommand(const char *parameter)
   if (!strcasecmp(parameter, "pair") || !strcasecmp(parameter, "pair stop")) {
     if (parameter[4]) stopPairingMode(millis());
     else startPairingMode(millis());
-    Serial.println("OK");
+    console.println("OK");
     return;
   }
 
@@ -585,19 +586,19 @@ void pairingCommand(const char *parameter)
   bool temporary = valid && isTemporaryHost() && sameAddress(&connection.address, &address);
   if (!strncasecmp(parameter, "remove ", 7) && (host || temporary)) {
     removeHost(address);
-    Serial.println("OK");
+    console.println("OK");
     return;
   }
   if (!host) {
-    Serial.println("E: not found");
+    console.println("E: not found");
     return;
   }
   for (const auto &r : rules) {
     if (strncasecmp(parameter, r.name, strlen(r.name))) continue;
-    Serial.println(setRule(host, r.rule) ? "OK" : "E: storage full");
+    console.println(setRule(host, r.rule) ? "OK" : "E: storage full");
     return;
   }
-  Serial.println("E: unknown parameter");
+  console.println("E: unknown parameter");
 }
 
 #endif

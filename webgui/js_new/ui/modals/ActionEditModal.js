@@ -54,7 +54,7 @@ class ActionEditModal extends Component {
         let currentAtCmdObject = C.AT_CMDS_ACTIONS.filter(atCmd => currentAtCmdString === atCmd.cmd)[0] || C.AT_CMDS_ACTIONS[0];
         currentAtCmdString = currentAtCmdObject.cmd;
         let showCategory = currentAtCmdString && currentAtCmdString !== C.AT_CMD_NO_CMD ? C.AT_CMDS_ACTIONS.filter(atCmd => atCmd.cmd === currentAtCmdString)[0].category: ActionEditModal.ALL_CATEGORIES;
-        let possibleAtCmds = C.AT_CMDS_ACTIONS.filter(atCmd => showCategory === ActionEditModal.ALL_CATEGORIES || atCmd.category === showCategory);
+        let possibleAtCmds = C.getActions().filter(atCmd => showCategory === ActionEditModal.ALL_CATEGORIES || atCmd.category === showCategory);
         Object.assign(this.state, {
             showCategory: showCategory,
             atCmd: currentAtCmdObject,
@@ -69,7 +69,7 @@ class ActionEditModal extends Component {
     }
 
     selectActionCategory(category, dontChangeAtCmd) {
-        let possible = C.AT_CMDS_ACTIONS.filter(atCmd => category === ActionEditModal.ALL_CATEGORIES || atCmd.category === category);
+        let possible = C.getActions().filter(atCmd => category === ActionEditModal.ALL_CATEGORIES || atCmd.category === category);
         this.setState({
             showCategory: category,
             possibleAtCmds: possible

@@ -1,8 +1,10 @@
 import { h, Component, render } from '../../../lib/preact.min.js';
 import htm from '../../../lib/htm.min.js';
 import { ATDevice } from "../../communication/ATDevice.js";
+import { dialogUtil } from "../../util/dialogUtil.js";
 import { FaIcon } from "../components/FaIcon.js";
 import { BluetoothDevices } from "../components/BluetoothDevices.js";
+import { WifiAccess } from "../components/WifiAccess.js";
 import { HelpButton } from "../components/HelpButton.js";
 import { L } from "../../lquery.js";
 import { firmwareUtil } from "../../util/firmwareUtil.js";
@@ -76,6 +78,7 @@ class TabGeneral extends Component {
 
     getVersions() {
         this.getDeviceVersions();
+        if (C.GUI_IS_ON_DEVICE) return; // no internet connection
         firmwareUtil.getDeviceFWInfo().then(result => {
             this.setState({
                 mainVersionFWInfo: result,
@@ -147,9 +150,9 @@ class TabGeneral extends Component {
         });
     }
 
-    resetConfig() {
+    async resetConfig() {
         let confirmMessage = L.translate('Do you really want to reset the device to the default configuration? All profiles will be deleted. // Möchten Sie das Gerät wirklich auf die Standardeinstellungen zurücksetzen? Alle Profile werden gelöscht.');
-        if (!window.confirm(confirmMessage)) {
+        if (!await dialogUtil.confirm(confirmMessage)) {
             return;
         }
         ATDevice.restoreDefaultConfiguration();
@@ -260,6 +263,10 @@ class TabGeneral extends Component {
             <h2 class="mt-5">${L.translate('Bluetooth devices // Bluetooth-Geräte')}</h2>
             <${BluetoothDevices}/>`}
 
+        ${!ATDevice.hasFeature('wifi') ? '' : html`
+            <h2 class="mt-5">${L.translate('Wi-Fi access for tablets and phones // WLAN-Zugang für Tablets und Handys')}</h2>
+            <${WifiAccess}/>`}
+
         <h2 class="mt-5">${L.translate('Profile test mode // Profil-Testmodus')}</h2>
         ${this.renderRow('safeMode', 'Enable profile test mode: // Profil-Testmodus aktivieren:', html`
             <input id="safeMode" type="checkbox" onchange="${(event) => ATDevice.setProfileTestModeOptions({ enabled: event.target.checked })}" checked="${ATDevice.isProfileTestMode()}"/>`, TEST_MODE_HELP)}
@@ -275,9 +282,10 @@ class TabGeneral extends Component {
             ${this.renderRow('', 'Detected device: // Erkanntes Gerät:', C.CURRENT_DEVICE)}
             ${this.renderRow('', 'Features and sensors: // Funktionen und Sensoren:', state.versionSuffix || '')}
             ${this.renderRow('', 'Installed device firmware version: // Installierte Geräte-Firmware Version:', state.mainVersion)}
-            ${this.renderRow('', 'Available device firmware version: // Verfügbare Geräte-Firmware Version:', html`
+            ${C.GUI_IS_ON_DEVICE ? html`<p class="mt-3">${L.translate('The firmware can only be updated if the device is connected to a computer via USB. // Die Firmware kann nur aktualisiert werden, wenn das Gerät über USB an einen Computer angeschlossen ist.')}</p>`
+                : this.renderRow('', 'Available device firmware version: // Verfügbare Geräte-Firmware Version:', html`
                 <a rel="noreferrer" href="${state.newMainVersionUrl}" target="_blank">${state.newMainVersion}</a>`)}
-            <div class="row mt-3">
+            <div class="row mt-3 ${C.GUI_IS_ON_DEVICE ? 'd-none' : ''}">
                 <div class="col-12 col-md-4">
                     <button class="col-12" onclick="${() => this.updateFirmware()}">
                         <span>

@@ -27,17 +27,17 @@
    extern declaration of static variables
    which shall be accessed from other modules
 */
-extern uint8_t reportRawValues;
+extern uint8_t reportPorts;     // connections with active live reports, see console.h
 
 /** 
  * @brief Print current to given stream
- * @param S Stream to send the AT commands to; in our case Serial or a File
+ * @param S Stream to send the AT commands to; in our case console or a File
  */
 void printCurrentProfile(Stream *S);
 
 /** 
  * @brief Print global settings to given stream
- * @param S Stream to send the AT commands to; in our case Serial or a File
+ * @param S Stream to send the AT commands to; in our case console or a File
  */
 void printGlobalSettings(Stream *S);
 

@@ -23,9 +23,7 @@
     <script type="module" src="js_new/communication/ATDevice.js"></script>
     <script type="module" src="js_new/shortcut.js"></script>
     <script type="module" src="js_new/lquery.js"></script>
-    <script src="js_new/adapter/wsutil.js"></script>
     <script type="module" src="js_new/adapter/sercomm.js"></script>
-    <script src="js_new/adapter/wscomm.js"></script>
 </head>
 
 <body>
@@ -33,7 +31,7 @@
     </div>
     <script type="module">
 
-        if ('serviceWorker' in navigator && !location.href.includes('localhost')) {
+        if ('serviceWorker' in navigator && C.GUI_IS_HOSTED && !location.href.includes('localhost')) {
             navigator.serviceWorker.register('serviceWorker.js');
             navigator.serviceWorker.addEventListener("message", (evt) => {
                 if (evt.data && evt.data.activated) {

@@ -83,7 +83,7 @@ void record_IR_command(char * name)
     //cancel recording if takes longer than the user timeout
     if (duration >= IR_USER_TIMEOUT_MS)
     {
-      Serial.println("IR_TIMEOUT: User timeout");
+      console.println("IR_TIMEOUT: User timeout");
       return;
     }
   }
@@ -108,8 +108,8 @@ void record_IR_command(char * name)
   }
 
   if (edges == IR_EDGE_REC_MAX)
-    Serial.println("IR-Code sequence full.");
-  else Serial.println("IR-Code timeout reached.");
+    console.println("IR-Code sequence full.");
+  else console.println("IR-Code timeout reached.");
 
   //play a feedback tone
   makeTone(TONE_IR_REC, 0);
@@ -123,11 +123,11 @@ void record_IR_command(char * name)
 #endif
 
   //return the recorded command name and the edge count
-  Serial.print("IR: recorded command ");
-  Serial.print(name);
-  Serial.print(" with ");
-  Serial.print(edges);
-  Serial.println(" edge times.");
+  console.print("IR: recorded command ");
+  console.print(name);
+  console.print(" with ");
+  console.print(edges);
+  console.println(" edge times.");
 
   //save the recorded command to the EEPROM storage
   saveIRCommand(name, (uint16_t *)timings, (uint16_t)edges);
@@ -257,7 +257,7 @@ void start_IR_command_playback(char * name)
   output_state = IR_PWM_ON;
   // add callback function for processing IR edge times and PWM modulation
   ir_alarm_id = alarm_pool_add_alarm_in_us(app_alarm_pool, 25, generate_next_IR_phase, nullptr, true);
-  if(ir_alarm_id < 0 ) { Serial.println("IR: no alarm available!"); return;}
+  if(ir_alarm_id < 0 ) { console.println("IR: no alarm available!"); return;}
 
   // now busy wait until IR replay is finished
   while(act_edge < edges);

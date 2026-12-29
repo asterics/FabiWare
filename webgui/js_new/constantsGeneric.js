@@ -67,9 +67,10 @@ C.SOURCE_TYPE_ICONS = {
 C.GUI_IS_HOSTED = window.location.href.indexOf('localhost') > -1 || window.location.href.indexOf('asterics.github.io') > -1 || window.location.href.indexOf('file://') > -1 || window.location.hostname.indexOf('asterics') > -1;
 C.GUI_IS_ON_DEVICE = !C.GUI_IS_HOSTED;
 C.GUI_IS_MOCKED_VERSION = window.location.href.indexOf('mock') > -1;
+/** @return address of an image. All images are part of the page if it is hosted by the device, see scripts/pack_webgui.py */
+C.getImage = path => (window.EMBEDDED_IMAGES || {})[path] || path;
 C.IS_TOUCH_DEVICE = 'ontouchstart' in document.documentElement;
 
-C.FLIP_WEBSOCKET_URL = 'ws://' + window.location.hostname + ':1804/';
 
 // Additional links for the footer of the app
 C.ADDITIONAL_LINKS = [{
@@ -270,6 +271,8 @@ C.ERROR_SERIAL_BUSY = 'ERROR_SERIAL_BUSY';
 C.ERROR_CONNECTION_LOST = 'ERROR_CONNECTION_LOST';
 C.ERROR_SERIAL_CONNECT_FAILED = 'ERROR_SERIAL_CONNECT_FAILED';
 C.ERROR_SERIAL_NOT_SUPPORTED = 'ERROR_SERIAL_NOT_SUPPORTED';
+C.ERROR_WIFI_CONNECT_FAILED = 'ERROR_WIFI_CONNECT_FAILED';
+C.ERROR_CONNECTION_REPLACED = 'ERROR_CONNECTION_REPLACED';
 
 
 // constants for live value reporting

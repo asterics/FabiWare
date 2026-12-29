@@ -10,7 +10,7 @@ class FaIcon extends Component {
         let icon = props.icon.split(' ')[1];
         let height = props.height || '1.2em'; // 1.2em will be used if pros does not have a value. 
         let clasz = props.class || '';
-        let path = `./lib/fa-svgs/${folder}/${icon}.svg`;
+        let path = C.getImage(`lib/fa-svgs/${folder}/${icon}.svg`);
 
         if (!this.props.icon) {
             return '';

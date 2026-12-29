@@ -35,7 +35,7 @@ localStorageService.get = function (key) {
 };
 
 localStorageService.hasKey = function (key) {
-    return storage.getItem(C.CURRENT_DEVICE + key) !== null;
+    return !!storage && storage.getItem(C.CURRENT_DEVICE + key) !== null;
 }
 
 export {localStorageService};

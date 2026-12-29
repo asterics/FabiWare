@@ -199,7 +199,7 @@ void handleMovement()
   if (globalSettings.thresholdAutoDwell && currentState.mouseMoveTimestamp) {
     if (millis() - currentState.mouseMoveTimestamp >= globalSettings.thresholdAutoDwell) {
       #ifdef DEBUG_OUTPUT
-          Serial.println("Autodwell Click");
+          console.println("Autodwell Click");
       #endif
       mousePress(MOUSE_LEFT);
       currentState.clickReleaseTimestamp = millis() + DEFAULT_CLICK_TIME;

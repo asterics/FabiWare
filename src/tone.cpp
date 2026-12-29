@@ -16,6 +16,7 @@
 
 */
 
+#include "console.h"
 #include "tone.h"
 #include "sensors.h"
 #include <LittleFS.h>
@@ -61,7 +62,7 @@ bool audio_timer_callback(struct repeating_timer *t) {
    else {
     digitalWrite(AUDIO_AMP_SD_PIN, LOW);  // turn off audio amp
     if (!cancel_repeating_timer(&(sd->audioTimer))) 
-      Serial.println("Audio: could not cancel Timer!");
+      console.println("Audio: could not cancel Timer!");
     sd->file.close();
     sd->isPlaying = 0;
   }
@@ -124,9 +125,9 @@ void audioList() {
   Dir dir = LittleFS.openDir(path);
   //and iterate over files to remove them.
   while(dir.next()) {
-    Serial.println(dir.fileName());
+    console.println(dir.fileName());
   }
-  Serial.println("OK");
+  console.println("OK");
 }
 
 /**
@@ -165,7 +166,7 @@ void audioRemove(char * fn) {
       sampleData.count = 0;
       sampleData.isPlaying = 1;
       int r=alarm_pool_add_repeating_timer_us(app_alarm_pool, SAMPLEPERIOD_uS, audio_timer_callback, &sampleData, &(sampleData.audioTimer));
-      if (!r) Serial.println("Audio: no Timer available!");
+      if (!r) console.println("Audio: no Timer available!");
       else digitalWrite(AUDIO_AMP_SD_PIN, HIGH);  // turn no audio amp
     } else {
       #ifdef DEBUG_OUTPUT_FULL
@@ -178,7 +179,7 @@ void audioRemove(char * fn) {
 /**
    @name audioTransfer
    @param fn: filename to store the audio/wav data in LitteFS
-   @brief  Receive a wav file transfer from Serial interface.
+   @brief  Receive a wav file transfer from console interface.
    A file with name fn is created in the local file system.
    If fn is null, the active profile number is used as file name (with prefix "profile", eg. "profile1")
    The function waits max. 10 seconds for the transfer to start, then reads wav file data (samples) until a timeout of 1 second happens.
@@ -197,8 +198,8 @@ uint8_t audioTransfer(char * fn) {
   #endif
 
   uint32_t ts=millis();
-  while ((!Serial.available()) && (millis()-ts < WAIT_FOR_TRANSFER_TIMEOUT));
-  if (!Serial.available()) return(0);  // if no transfert starts within timeout: abort
+  while ((!console.available()) && (millis()-ts < WAIT_FOR_TRANSFER_TIMEOUT));
+  if (!console.available()) return(0);  // if no transfert starts within timeout: abort
 
   // sensors are not read while writing to the flash memory, but while waiting for data
   {
@@ -207,7 +208,7 @@ uint8_t audioTransfer(char * fn) {
   }
   if (f) {
     do {
-      gotBytes = Serial.readBytes(buf, READBUF_LEN);   // note that the timeout is used here!
+      gotBytes = console.readBytes(buf, READBUF_LEN);   // note that the timeout is used here!
       if (gotBytes > 0) {
         SensorAccess access;
         f.write(buf, gotBytes);
@@ -321,7 +322,7 @@ void pwmTone(int tp, int f, int dur) {
     if (alarm > 0) toneAlarm = alarm;
     else {
       stop_pwm(tp);
-      Serial.println("TONE: no alarm available!");
+      console.println("TONE: no alarm available!");
     }
 }
 
@@ -444,6 +445,10 @@ void makeTone(uint8_t kind, uint8_t profileNumber)
       startSequenceTone(heights[min(profileNumber - 1, 3)], 60, 1);
       break;
     }
+    case TONE_WIFI:               // two tones: rising or falling
+      pwmTone(TONE_PIN, profileNumber ? 600 : 1200, 100);  delay(120);
+      pwmTone(TONE_PIN, profileNumber ? 1200 : 600, 100);
+      break;
     case TONE_WAKEUP:
       pwmTone(TONE_PIN, 440, 200); delay(200);
       break;
@@ -463,7 +468,7 @@ void playMp3() {
 
    File mp3File = LittleFS.open("/audio.mp3", "r");
     if (!mp3File) {
-        Serial.println("Error opening MP3 file!");
+        console.println("Error opening MP3 file!");
         return;
     }
 
@@ -477,7 +482,7 @@ void playMp3() {
         mp3.GetLastFrameInfo(&mp3FrameInfo);
         playAudio(pcm_buffer, decodedSamples, mp3FrameInfo.samprate);
     } else {
-        Serial.println("Failed to decode MP3 file.");
+        console.println("Failed to decode MP3 file.");
     }
 
     mp3.End();

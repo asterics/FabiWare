@@ -183,10 +183,10 @@ void printTriggers(Print *S)
 static void answer(enum TriggerResult result)
 {
   switch (result) {
-    case TRIGGER_OK: if (!commandsFromFile) Serial.println("OK"); break;
-    case TRIGGER_ERR_SYNTAX: Serial.println("E: invalid trigger condition"); break;
-    case TRIGGER_ERR_FULL: Serial.println("E: trigger memory full"); break;
-    case TRIGGER_ERR_NOT_FOUND: Serial.println("E: not found"); break;
+    case TRIGGER_OK: if (!commandsFromFile) console.println("OK"); break;
+    case TRIGGER_ERR_SYNTAX: console.println("E: invalid trigger condition"); break;
+    case TRIGGER_ERR_FULL: console.println("E: trigger memory full"); break;
+    case TRIGGER_ERR_NOT_FOUND: console.println("E: not found"); break;
   }
 }
 
@@ -197,8 +197,8 @@ void triggerCommand(const char *text)
   buffer[sizeof(buffer) - 1] = 0;
 
   if (!strcasecmp(buffer, "list")) {
-    printTriggers(&Serial);
-    Serial.println("OK");
+    printTriggers(&console);
+    console.println("OK");
     return;
   }
   if (!strcasecmp(buffer, "clear")) {
@@ -224,7 +224,7 @@ void triggerCommand(const char *text)
   bool valid = splitCommand(action, &c);
   // a trigger can not define other triggers (but can toggle the right mouse button using TR without parameter)
   if (!valid || (c.cmd == CMD_BM) || ((c.cmd == CMD_TR) && c.param && *c.param)) {
-    Serial.println("E: invalid action");
+    console.println("E: invalid action");
     return;
   }
   answer(addTrigger(buffer, c.cmd, c.num, c.param));

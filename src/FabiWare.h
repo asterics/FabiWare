@@ -57,6 +57,7 @@
 #include <string.h>
 #include <stdint.h>
 #include "commands.h"
+#include "console.h"
 #include "eeprom.h"
 #include "gpio.h"
 #include "infrared.h"
@@ -105,8 +106,8 @@
 #define MOUSE_MINIMUM_SEND_INTERVAL   20 // minimum time between mouse axis updates (in milliseconds)
 #define MOUSE_AUTOMOVE_ACCELERATION_TIME 1000 // timespan for accelerating auto mouse x/y movement (in milliseconds)
 
-// RAM buffers and memory constraints
-#define WORKINGMEM_SIZE         512    // reserved RAM for working memory (command parser, IR-rec/play)
+// memory constraints
+#define WORKINGMEM_SIZE         512    // maximum length of an AT command
 
 /**** I2C devices and sensor addresses */
 #define MPRLS_ADDR 0x18           // I2C address of the MPRLS pressure sensor 
@@ -200,7 +201,6 @@ extern struct ProfileSettings profileSettings;
 extern struct CurrentState currentState;
 extern struct CurrentSensorDataCore1 currentSensorDataCore1;
 extern const struct ProfileSettings defaultProfileSettings;
-extern uint8_t workingmem[WORKINGMEM_SIZE];            // working memory  (command parser, IR-rec/play)
 
 /**
  * Non-blocking delay helper using millis(), but in a single line

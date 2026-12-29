@@ -7,7 +7,7 @@ class InputMacro extends Component {
     constructor(props) {
         super();
 
-        this.selectATCMDS = C.AT_CMDS_ACTIONS.concat(C.AT_CMDS_MACRO).sort((a, b) => {
+        this.selectATCMDS = C.getActions().concat(C.AT_CMDS_MACRO).sort((a, b) => {
             if (!a.category) {
                 return -1;
             }

@@ -1,6 +1,7 @@
 import { h, Component } from '../../../lib/preact.min.js';
 import htm from '../../../lib/htm.min.js';
 import {ATDevice} from "../../communication/ATDevice.js";
+import { dialogUtil } from "../../util/dialogUtil.js";
 import {FaIcon} from "./FaIcon.js";
 
 const html = htm.bind(h);
@@ -30,9 +31,9 @@ class ManageIR extends Component {
         })
     }
 
-    deleteIrCmd() {
+    async deleteIrCmd() {
         let deleteName = this.state.deleteIrName || this.props.irCmds[0];
-        if (!confirm(L.translate('Do you really want to delete IR command "{?}"? // Möchten Sie das IR Kommando "{?}" wirklich löschen?', deleteName))) {
+        if (!await dialogUtil.confirm(L.translate('Do you really want to delete IR command "{?}"? // Möchten Sie das IR Kommando "{?}" wirklich löschen?', deleteName))) {
             return;
         }
         ATDevice.sendATCmd(C.AT_CMD_IR_DELETE, deleteName);
@@ -43,8 +44,8 @@ class ManageIR extends Component {
         this.props.onchange();
     }
 
-    deleteAllIrCmds() {
-        if (!confirm(L.translate('Do you really want to delete all IR commands? // Möchten Sie wirklich alle IR Kommandos löschen?'))) {
+    async deleteAllIrCmds() {
+        if (!await dialogUtil.confirm(L.translate('Do you really want to delete all IR commands? // Möchten Sie wirklich alle IR Kommandos löschen?'))) {
             return;
         }
         ATDevice.sendATCmd(C.AT_CMD_IR_WIPE);
@@ -75,7 +76,7 @@ class ManageIR extends Component {
             <div class="row">
                 <div class="offset-md-4 col-md-8 col-12 mt-2">
                     <a href="javascript:;" onclick="${() => this.setState({showAdvancedOptions: !state.showAdvancedOptions})}">
-                        <${FaIcon} icon="far ${state.showAdvancedOptions ? 'eye-slash' : 'eye'}"/>
+                        <${FaIcon} icon="${state.showAdvancedOptions ? 'far eye-slash' : 'far eye'}"/>
                         ${state.showAdvancedOptions ? L.translate('Hide more settings // Weitere Einstellungen ausblenden') : L.translate('Show more settings // Weitere Einstellungen anzeigen')}
                     </a>
                 </div>

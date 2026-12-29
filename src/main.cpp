@@ -57,6 +57,7 @@
 #include "display.h"       // for SSD1306 I2C-Oled display
 #include "modes.h"
 #include "tone.h"
+#include "accesspoint.h"
 #include "parser.h"  
 #include "reporting.h"
 #include "keys.h"
@@ -119,7 +120,6 @@ struct CurrentState currentState {
 };
 
 struct ProfileSettings profileSettings;             // contains all profile settings
-uint8_t workingmem[WORKINGMEM_SIZE];          // working memory (command parser, IR-rec/play)
 
 /**
    @name setup
@@ -178,6 +178,9 @@ void setup() {
   initGPIO();
   initIR();
   initSources();           // buttons are available immediately, other sources as soon as the sensors were detected
+  #ifndef FLIPMOUSE
+    checkAccessPointButton();   // button 1 is pressed: start the Wi-Fi access point
+  #endif
   loadDefaultTriggers();
   initStorage();   // initialize storage if necessary
   initAudio();
@@ -233,11 +236,7 @@ void loop() {
     }
   #endif
   
-  // handle incoming serial data (AT-commands)
-  while (Serial.available() > 0) {
-    // send incoming bytes to parser
-    parseByte (Serial.read());      // implemented in parser.cpp
-  }
+  receiveCommands();    // AT commands via USB or from the web GUI hosted by the device
 
   // sensor detection (core1) finished: register the inputs of all available sensors
   if (!sourcesReady() && currentSensorDataCore1.initDone) {
@@ -265,6 +264,7 @@ void loop() {
     updateTones();    // mode indication via audio signals (buzzer)
     #ifndef FLIPMOUSE
       updatePairings(millis());   // preferred and blocked Bluetooth devices
+      updateAccessPoint(millis());
     #endif
   NB_DELAY_END //lastInteraction
 

@@ -36,7 +36,7 @@ class VirtualDevice extends Component {
         return html`
             <aside class="virtual-device">
                 <a href="javascript:;" onclick="${() => this.setState({ minimized: !state.minimized })}">
-                    <strong>${L.translate('Simulated device // Simuliertes Gerät')}</strong><${FaIcon} icon="fas ${state.minimized ? 'chevron-up' : 'chevron-down'}" height="0.9em"/>
+                    <strong>${L.translate('Simulated device // Simuliertes Gerät')}</strong><${FaIcon} icon="${state.minimized ? 'fas chevron-up' : 'fas chevron-down'}\" height="0.9em"/>
                 </a>
                 <div class="${state.minimized ? 'd-none' : ''}">
                     ${ATDevice.getSources().map(source => html`

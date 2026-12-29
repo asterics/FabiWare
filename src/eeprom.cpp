@@ -329,8 +329,8 @@ void listProfiles()
 {
   uint8_t count = profileCount();
   for (uint8_t i = 0; i < count; i++) {
-    Serial.print("Profile"); Serial.print(i); Serial.print(":");
-    Serial.println(readProfileName(i));
+    console.print("Profile"); console.print(i); console.print(":");
+    console.println(readProfileName(i));
   }
 }
 
@@ -349,12 +349,12 @@ void printAllProfiles()
     profilePath(path, i);
     f = LittleFS.open(path, "r");
     if (!f) break;
-    Serial.print("Profile:");
-    Serial.print(f.readString());
-    Serial.print(globals);      // global settings are part of every profile for the GUI
+    console.print("Profile:");
+    console.print(f.readString());
+    console.print(globals);      // global settings are part of every profile for the GUI
     f.close();
   }
-  Serial.println("END");
+  console.println("END");
 }
 
 /** Closes gaps in the numbers, which remain if the power fails while profiles are moved or deleted */
@@ -391,12 +391,12 @@ void initStorage()
 
   if (!LittleFS.exists(REVISION_FILE)) {
     makeTone(TONE_CHANGEPROFILE, 4);
-    Serial.println("Initializing flash!");
+    console.println("Initializing flash!");
     File f = LittleFS.open(REVISION_FILE, "w");
     if (f) {
       f.println(VERSION_STRING);
       f.close();
-    } else Serial.println("file open failed");
+    } else console.println("file open failed");
     LittleFS.mkdir(IR_FOLDER);
   }
 
@@ -468,13 +468,13 @@ void saveIRCommand(const char *name, uint16_t *timings, uint16_t edges)
   int8_t nr = findIRCommand(name);
   if (nr < 0) nr = irCommandCount();
   if ((nr >= MAX_IRCOMMANDS) || storageFull()) {
-    Serial.println("IR memory full, code not saved.");
+    console.println("IR memory full, code not saved.");
     return;
   }
   irPath(path, nr);
   File f = LittleFS.open(path, "w");
   if (!f) {
-    Serial.println("file open failed");
+    console.println("file open failed");
     return;
   }
   memset(&irCommand, 0, sizeof(irCommand));
@@ -506,7 +506,7 @@ void listIRCommands()
 {
   uint8_t count = irCommandCount();
   for (uint8_t i = 0; i < count; i++) {
-    Serial.print("IRCommand"); Serial.print(i); Serial.print(":");
-    Serial.println(readIRName(i));
+    console.print("IRCommand"); console.print(i); console.print(":");
+    console.println(readIRName(i));
   }
 }

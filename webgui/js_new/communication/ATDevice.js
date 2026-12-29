@@ -2,6 +2,7 @@
  * ATDevice implements all functionality that is generic for FLipMouse, FABI and FlipPad devices.
  */
 import {SerialCommunicator} from "../adapter/sercomm.js";
+import {WebSocketCommunicator} from "../adapter/wscomm.js";
 import {MockCommunicator} from "../adapter/mockcomm.js";
 import {localStorageService} from "../localStorageService.js";
 import {triggerUtil} from "../util/triggerUtil.js";
@@ -74,10 +75,8 @@ ATDevice.init = function (dontGetLiveValues) {
             _communicator = new SerialCommunicator();
             return _communicator.init();
         } else if (C.GUI_IS_ON_DEVICE) {
-            return ws.initWebsocket(C.FLIP_WEBSOCKET_URL).then(function (socket) {
-                _communicator = new WsCommunicator(C.FLIP_WEBSOCKET_URL, socket);
-                return Promise.resolve();
-            });
+            _communicator = new WebSocketCommunicator();
+            return _communicator.init();
         }
     }).then(function () {
         _isInitialized = true;
@@ -778,6 +777,26 @@ ATDevice.setBluetoothPairingMode = async function (active) {
 /** @return {Promise<string>} error message, empty if successful */
 ATDevice.removeBluetoothDevice = async function (address) {
     return getErrorText(await ATDevice.sendAtCmdWithResultForce(C.AT_CMD_PAIRINGS, `remove ${address}`));
+}
+
+/**
+ * Wi-Fi access point of the device, which hosts this GUI e.g. for tablets
+ * @return {Promise<Object>} see doc/protocol.md, "AT WF". null if there was no valid answer.
+ */
+ATDevice.getWifiState = async function (onlyIfNotBusy) {
+    let answer = await ATDevice.sendAtCmdWithResultForce(C.AT_CMD_WIFI, 'state', {onlyIfNotBusy: onlyIfNotBusy, dontLog: true}).catch(() => '');
+    let json = (answer || '').split('\n').filter(line => line.trim().startsWith('{"wifi"'))[0];
+    try {
+        return json ? JSON.parse(json) : null;
+    } catch (e) {
+        log.warn('invalid Wi-Fi state', json);
+        return null;
+    }
+}
+
+/** @return {Promise<string>} error message, empty if successful */
+ATDevice.setWifiActive = async function (active) {
+    return getErrorText(await ATDevice.sendAtCmdWithResultForce(C.AT_CMD_WIFI, active ? 'on' : 'off'));
 }
 
 /** @return {string} error message for the user if the device refused a command, otherwise an empty string */
