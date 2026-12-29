@@ -169,42 +169,25 @@ void keyboardReleaseAll()
   #endif
 }
 
+void setJoystickAxis(HID_Joystick &joystick, int axis, int value)
+{
+  switch(axis)
+  {
+    case 0:  joystick.X(value); break;
+    case 1:  joystick.Y(value); break;
+    case 2:  joystick.Z(value); break;
+    case 3:  joystick.sliderLeft(value); break;
+    case 4:  joystick.sliderRight(value); break;
+    case 5:  joystick.Zrotate(value); break;
+  }
+}
+
 void joystickAxis(int axis, int value)
 {
-  // TBD: update the call to the Joystick class when BLE joystick HID report was updated in RP Pico Core
-  // currently, axis0 (X) and axis1 (Y) are correct, but axis for the second joystick and sliders are mixed up
-  // proposal: use only the axis index, e.g. Joystick.axis0(value) 
-
   if (profileSettings.bt & 1)
-  {
-    switch(axis)
-    {
-      case 0:  Joystick.X(value); break;
-      case 1:  Joystick.Y(value); break;
-      case 2:  Joystick.Z(value); break;
-      case 3:  Joystick.sliderLeft(value); break;
-      case 4:  Joystick.sliderRight(value); break;
-      case 5:  Joystick.Zrotate(value); break;
-    }
-  }
+    setJoystickAxis(Joystick, axis, value);
   if (profileSettings.bt & 2)
-  {
-    #ifndef FLIPMOUSE
-      #ifdef FABI_BLEJOYSTICK_ENABLED
-      switch(select)
-      {
-        case 0:  JoystickBLE.X(value); break;
-        case 1:  JoystickBLE.Y(value); break;
-        case 2:  JoystickBLE.Z(value); break;
-        case 3:  JoystickBLE.sliderLeft(value); break;
-        case 4:  JoystickBLE.sliderRight(value); break;
-        case 5:  JoystickBLE.Zrotate(value); break;
-      }
-      #endif
-    #else
-      joystickBTAxis(axis, value);
-    #endif
-  }
+    joystickBTAxis(axis, value);
 }
 
 void joystickButton(uint8_t nr, int val)
@@ -212,27 +195,14 @@ void joystickButton(uint8_t nr, int val)
   if (profileSettings.bt & 1) 
     Joystick.button(nr,val);
   if (profileSettings.bt & 2)
-  #ifndef FLIPMOUSE 
-    #ifdef FABI_BLEJOYSTICK_ENABLED
-    JoystickBLE.button(nr,val);
-    #endif
-  #else 
     joystickBTButton(nr,val);
-  #endif
-  ;
 }
 
 void joystickHat(int val)
 {
+  if (val == 360) val = 0;       // up. The library would use the rest position
   if (profileSettings.bt & 1) 
     Joystick.hat(val);
   if (profileSettings.bt & 2)
-  #ifndef FLIPMOUSE 
-    #ifdef FABI_BLEJOYSTICK_ENABLED
-    JoystickBLE.hat(val);
-    #endif
-  #else 
     joystickBTHat(val);
-  #endif
-  ;
 }

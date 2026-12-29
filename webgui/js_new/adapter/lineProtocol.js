@@ -93,6 +93,7 @@ function LineProtocol() {
         if (command.includes('\n')) return false;
         if ([C.AT_CMD_TRIGGER, C.AT_CMD_MOVE_PROFILE, C.AT_CMD_RENAME_PROFILE].some(cmd => command.startsWith(cmd))) return line === 'OK' || line.startsWith('E:');
         if (command.startsWith(C.AT_CMD_PAIRINGS)) return line === 'OK' || line.startsWith('E:') || line.startsWith('{"devices"');
+        if (command.startsWith(C.AT_CMD_BLUETOOTH_JOYSTICK)) return line === 'OK' || line.startsWith('E:') || line.startsWith('{"joystick"');
         if (command.startsWith(C.AT_CMD_WIFI)) return line === 'OK' || line.startsWith('E:') || line.startsWith('{"wifi"');
         if (command === C.AT_CMD_LOAD_ALL) return line === 'END';
         if (command === C.AT_CMD_VERSION) return line.startsWith('{"device"');

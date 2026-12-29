@@ -25,6 +25,7 @@
 #include "display.h"
 #include "gpio.h"
 #include "input/sources.h"
+#include "blejoystick.h"
 #include "pairings.h"
 #include "parser.h"
 #include "reporting.h"
@@ -37,13 +38,14 @@
 #define VERSION_INTERVAL  300          // until the module has answered (ms)
 #define VERSION_TIMEOUT  6000          // the module does not answer at all (ms)
 #define ANSWER_TIMEOUT   2700          // a little bit less than the timeout of the web GUI (ms)
+#define RESTART_DELAY     300          // until the answer of AT BJ was sent (ms)
 #define START_DELAY      1500          // Wi-Fi after the startup melody (ms)
 #define MAX_REQUESTS        8
 #define PASS_START_TIME 20000          // direct connection with USB: time for starting the program on the PC (ms)
 #define PASS_CLOSED_TIME 3000          // it has closed the connection. It can be interrupted for a moment, e.g. for opening it again (ms)
 #define PASS_IDLE_TIME  60000          // no data. Deleting the old firmware takes up to half a minute (ms)
 
-enum AnswerType { ANSWER_OK, ANSWER_LIST, ANSWER_SELECT, ANSWER_STATE, ANSWER_LOG };   // ANSWER_SELECT: list, see selectHost()
+enum AnswerType { ANSWER_OK, ANSWER_LIST, ANSWER_SELECT, ANSWER_STATE, ANSWER_LOG, ANSWER_JOYSTICK };   // ANSWER_SELECT: list, see selectHost()
 
 /** Commands which were not answered yet. The module answers in the same order. */
 static struct Request {
@@ -62,6 +64,9 @@ static bool polled = false;
 
 static bool btConnected = false, btConnectedNow = false;
 static bool wifiActive = false;
+static bool joystickApplied = true;    // the module uses the stored setting
+static bool joystickRestart = false;   // it has to be restarted for that
+static uint32_t joystickStoredTime = 0;
 static bool startRequested = false;    // by button 1
 static uint32_t startRequestTime = 0;
 
@@ -176,6 +181,7 @@ static bool isAnswer(enum AnswerType type, const char *text)
     case ANSWER_SELECT:
     case ANSWER_LIST:  return startsWith(text, "{\"devices\"");
     case ANSWER_STATE: return startsWith(text, "{\"wifi\"");
+    case ANSWER_JOYSTICK: return startsWith(text, "JS:");
     case ANSWER_LOG:   return isdigit((uint8_t)text[0]) || !strcmp(text, "OK");
     default:           return !strcmp(text, "OK");
   }
@@ -231,7 +237,8 @@ static bool processAnswer(const char *text)
   for (uint8_t i = 0; i < requestCount; i++) {
     if (!isAnswer(requests[i].type, text)) continue;
     uint8_t ports = requests[i].ports;
-    if ((requests[i].type == ANSWER_SELECT) && (text[0] == '{')) {
+    enum AnswerType type = requests[i].type;
+    if ((type == ANSWER_SELECT) && (text[0] == '{')) {
       removeRequest(i);
       uint8_t former = console.select(ports);
       selectHost(text);
@@ -240,6 +247,10 @@ static bool processAnswer(const char *text)
     }
     if (isdigit((uint8_t)text[0])) requests[i].time = millis();     // more lines will follow
     else removeRequest(i);
+    if ((type == ANSWER_JOYSTICK) && startsWith(text, "JS:")) {
+      joystickRestart = true;
+      text = "OK";
+    }
     printTo(ports, text);
     return true;
   }
@@ -312,6 +323,32 @@ void performAccessPointCommand(const char *parameter)
 
 
 //
+//  Joystick via Bluetooth, see blejoystick.h
+//
+
+void changeBleJoystick(bool enabled)
+{
+  if (checkModule()) request("$JP", enabled ? "1" : "0", ANSWER_JOYSTICK, console.selected());
+}
+
+bool bleJoystickApplied() { return joystickApplied; }
+
+/** The module has stored the setting. It is also possible that the user has sent this command with AT BC */
+static void joystickStored(bool enabled)
+{
+  storeBleJoystick(enabled);
+  joystickApplied = false;
+  joystickStoredTime = millis();
+}
+
+/** The module uses the setting after a restart, but the user might be connected via Wi-Fi */
+static void updateBleJoystick(uint32_t now)
+{
+  if (joystickRestart && !wifiActive && !requestCount && (now - joystickStoredTime >= RESTART_DELAY)) restartBTModule();
+}
+
+
+//
 //  Messages of the module
 //
 
@@ -355,6 +392,7 @@ static void processLine()
     if (sscanf(text + 13, "%u.%u", &major, &minor) == 2) version = max(1u, major * 100 + minor);
     if (requested) return;
   }
+  if (startsWith(text, "JS:")) joystickStored(text[3] == '1');
   if (strstr(text, "CONNECTED:")) btConnected = btConnectedNow = true;
   if (!processAnswer(text)) Serial.println(text);
 }
@@ -368,6 +406,8 @@ void restartedBTModule()
   lineLength = 0;
   version = 0;
   polled = false;
+  joystickRestart = false;
+  joystickApplied = true;
   restartTime = pollTime = millis();
 }
 
@@ -449,6 +489,7 @@ void updateBTModule()
     lineLength = 0;
   }
   checkTimeouts(now);
+  updateBleJoystick(now);
   poll(now);
 }
 

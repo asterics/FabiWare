@@ -154,7 +154,7 @@ active when profiles are moved or renamed, and voice messages are moved together
 
 A profile that was stored by a former version contains `AT BM` commands until it is saved again.
 
-## Paired Bluetooth devices: AT BP, AT BN, AT BA
+## Paired Bluetooth devices: AT BP, AT BN, AT BA, AT BJ
 
 Only for devices with the feature `bt-pairings`: FABI, and the FLipMouse if its Bluetooth module (ESP32) has version 0.5.0 or higher of the firmware
 [esp32_mouse_keyboard](https://github.com/asterics/esp32_mouse_keyboard). The differences of the FLipMouse are described below.
@@ -218,6 +218,26 @@ Blocked devices are never activated. The answer is `OK` or `E: <reason>`: `not f
 * FLipMouse: only connected devices can be activated, the others stay connected but don't receive actions any more. If all of them receive the
   actions (no preferred device), `AT BN` starts with the first one. The FLipMouse requests the list from the Bluetooth module and sends
   `$BP prefer`, therefore version 0.5.0 of the module is sufficient
+
+### Joystick via Bluetooth
+
+Only for devices with the feature `bt-joystick`. Mouse and keyboard are always available via Bluetooth, the joystick is switched off by default,
+because iPhones and iPads can have problems with Bluetooth devices which contain a joystick. The joystick via USB does not depend on this setting.
+
+| Command | Meaning |
+|---|---|
+| `AT BJ on`, `AT BJ off` | switches the joystick via Bluetooth on or off, the setting is stored for all profiles. The answer is `OK` or `E: <reason>` |
+| `AT BJ state` | prints `{"joystick":true, "applied":true}`. `applied` is `false` if the setting was changed, but is not used yet |
+
+Computers and phones read the description of the device only while pairing. After a change, the pairing has to be removed on both sides, then they
+can be paired again.
+
+* FABI: the setting is used immediately, the current connection is closed
+* FLipMouse: the setting is sent to the Bluetooth module (`$JP1`, `$JP0`), which is restarted afterwards. This interrupts all connections for some
+  seconds. While Wi-Fi is active, the restart is delayed until it is switched off
+
+The actions of the joystick have the same meaning via USB and Bluetooth: `AT J0` to `AT J5` are the axes X, Y, Z, Rx, Ry, Rz (0 to 1023). `AT JH` sets
+the hat to an angle: 0 or 360 is up, 90 right, 180 down, 270 left, with steps of 45 degrees; -1 is the rest position.
 
 ### Differences of the FLipMouse
 
@@ -285,7 +305,7 @@ The answer is one line containing a JSON object (shortened and wrapped here):
 {"device":"FABI", "version":"v4.0.0", "protocol":3, "board":"...", "vid":"0x2E8A", "pid":"0xF10F", "ready":true,
  "storage":{"total":1048576,"used":355},
  "profiles":{"max":10,"maxNameLength":40},
- "features":["usb","ir","buzzer","longpress-tones","bt","bt-pairings","bt-select","wifi","audio"],
+ "features":["usb","ir","buzzer","longpress-tones","bt","bt-pairings","bt-select","bt-joystick","wifi","audio"],
  "trigger":{"maxSteps":5,"maxTriggers":48,"maxCount":5,"bmButtons":5,"gestures":["press","long","release"]},
  "sources":[
   {"id":"pressure", "type":"pressure", "label":"Sip and puff // Saug-Puste-Steuerung", "hw":"DPS310",

@@ -12,7 +12,7 @@ JOBS=$(nproc 2>/dev/null || echo 2)
 python3 scripts/pack_webgui.py "$OUT"      # web GUI which is hosted by the device
 
 # simulators of FABI and FLipMouse: firmware logic with replaced hardware drivers; files are compiled in parallel
-SOURCES="test/host/simulator.cpp src/commands.cpp src/parser.cpp src/reporting.cpp src/eeprom.cpp src/actions.cpp src/modes.cpp src/tone.cpp src/pairings.cpp src/console.cpp src/webserver.cpp src/dns.cpp src/accesspoint.cpp src/btmodule.cpp src/input/inputs.cpp src/input/triggers.cpp src/input/sources.cpp"
+SOURCES="test/host/simulator.cpp src/commands.cpp src/parser.cpp src/reporting.cpp src/eeprom.cpp src/actions.cpp src/modes.cpp src/tone.cpp src/pairings.cpp src/console.cpp src/webserver.cpp src/dns.cpp src/accesspoint.cpp src/btmodule.cpp src/blejoystick.cpp src/input/inputs.cpp src/input/triggers.cpp src/input/sources.cpp"
 mkdir "$OUT/FABI" "$OUT/FLIPMOUSE"
 for DEVICE in FABI FLIPMOUSE; do for SOURCE in $SOURCES; do echo "$DEVICE $SOURCE"; done; done | xargs -P "$JOBS" -L 1 sh -c \
   'g++ $1 -Wno-unused-parameter -Wno-sign-compare -D$3 -Itest/host/stubs -I"$2" -c -o "$2/$3/$(basename "$4" .cpp).o" "$4"' sh "$FLAGS" "$OUT"

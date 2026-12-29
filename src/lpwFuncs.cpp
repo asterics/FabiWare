@@ -18,6 +18,7 @@
 
 #include "FabiWare.h"
 #include "accesspoint.h"
+#include "bluetooth.h"
 #include "gpio.h"
 #include "display.h"
 #include "tone.h"
@@ -275,11 +276,7 @@ void inactivityHandler() {
   digitalWrite(LED_BUILTIN,LOW);  // make sure the internal LED is off 
 
   #ifdef RP2350
-    MouseBLE.end();     // turn off BLE Mouse
-    KeyboardBLE.end();  // turn off BLE Keyboard
-     #ifdef FABI_BLEJOYSTICK_ENABLED
-      JoystickBLE.end(); // turn off BLE Joystick if enabled
-    #endif
+    stopBluetooth();
     delay(100);  // allow some time for BLE stack to shut down properly
     cyw43_arch_deinit();  // shutdown the CYW43 WiFi/Bluetooth chip
     // Note: do not use the LED after cyw43_arch_deinit() - this would bring up the cyw43-chip again !!

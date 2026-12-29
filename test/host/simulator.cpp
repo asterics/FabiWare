@@ -44,6 +44,7 @@
 #include "../../src/input/triggers.h"
 #include "../../src/pairings.h"
 #include "../../src/accesspoint.h"
+#include "../../src/blejoystick.h"
 #include "../../src/webserver.h"
 #include "../../src/dns.h"
 #include "../../src/btmodule.h"
@@ -164,6 +165,8 @@ static void printHost(const char *text) {
   printf("BT %s %d-%02X%02X%02X%02X%02X%02X at %u\r\n", text, host.address.type, b[0], b[1], b[2], b[3], b[4], b[5], simulatedTime);
 }
 void btInitPairings() {}
+void changeBleJoystick(bool on) { if (on != bleJoystickEnabled()) LOG("bluetooth joystick %d", on); storeBleJoystick(on); console.println("OK"); }
+bool bleJoystickApplied() { return true; }
 uint8_t btGetPairings(HostAddress *list, uint8_t maximum) {
   uint8_t n = 0;
   for (auto &p : pairings) if (n < maximum) list[n++] = p;
@@ -287,6 +290,7 @@ size_t AuxSerial::write(const uint8_t *data, size_t length) {
 }
 bool isBluetoothAvailable() { return true; }
 void resetBTModule(int downloadMode) { LOG("reset module %d", downloadMode); fromModule.clear(); restartedBTModule(); }
+void restartBTModule() { LOG("restart module"); fromModule.clear(); restartedBTModule(); }
 void unpairAllBT() { beginBTModuleMessage(); Serial_AUX.println("$DP"); }
 
 static void connectModule(int port) {
@@ -313,6 +317,7 @@ static void boot() {
   checkAccessPointButton();
   loadDefaultTriggers();
   initStorage();
+  initBleJoystick();
   if (!loadLastActiveProfile()) loadProfile(0, false);
   #ifndef FLIPMOUSE
     host.state = BT_DISCONNECTED;

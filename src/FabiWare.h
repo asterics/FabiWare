@@ -26,7 +26,6 @@
 #define VERSION_STRING "v4.0.0"
 
 // Note: Set the target device (FLIPMOUSE, FABI or FLIPPAD) in platformio.ini (e.g. -DFABI)!
-//       Also, BLE Joystick support for FABI can be configured in platformio.ini
 
 #ifdef FLIPMOUSE
  #define MODULE_NAME "Flipmouse"
@@ -45,9 +44,6 @@
   // needed for RP PICO boards
   #include <MouseBLE.h>
   #include <KeyboardBLE.h>
-  #ifdef FABI_BLEJOYSTICK_ENABLED
-    #include <JoystickBLE.h>
-  #endif
   #include "lpwFuncs.h"
 #endif
 #include <Mouse.h>

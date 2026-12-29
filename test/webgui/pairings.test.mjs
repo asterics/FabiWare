@@ -280,3 +280,14 @@ test('buttons and macros can activate devices, the actions are kept after a rest
     let lines = run(start, `!bt connect ${PC}`, press('b1'), `!bt connect ${PC}`, `!bt connect ${PHONE}`, 'AT BP list');
     assert.deepStrictEqual(connected(lines), [PHONE]);
 });
+
+test('joystick via Bluetooth: off by default, the setting is stored', options, () => {
+    let states = lines => lines.filter(line => line.startsWith('{"joystick"'));
+    let changes = lines => lines.filter(line => line.startsWith('HID bluetooth joystick'));
+    let [on, off] = ['{"joystick":true,"applied":true}', '{"joystick":false,"applied":true}'];
+    let lines = run('AT BJ state', 'AT BJ on', 'AT BJ on', 'AT BJ', '!reboot', '!ready', '!wait 600', 'AT BJ', 'AT DE', 'AT BJ', 'AT BJ OFF', '!reboot', '!ready', '!wait 600', 'AT BJ');
+    assert.deepStrictEqual(states(lines), [off, on, on, on, off]);
+    assert.deepStrictEqual(changes(lines), ['HID bluetooth joystick 1', 'HID bluetooth joystick 0']);
+    assert.ok(run('AT BJ 1').includes('E: unknown parameter'));
+    assert.ok(JSON.parse(run('AT ID').find(line => line.startsWith('{"device"'))).features.includes('bt-joystick'));
+});

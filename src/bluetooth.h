@@ -32,6 +32,21 @@
 */
 bool isBluetoothConnected();
 
+/**
+   Joystick via Bluetooth, see also blejoystick.h. The updated report is sent.
+   joystickBTAxis:   axis 0-5: X, Y, Z, Rx, Ry, Rz like via USB, value 0-1023
+   joystickBTButton: button number 1-32, val: 0 released, != 0 pressed
+   joystickBTHat:    val: angle 0-360, up is 0, right is 90 (8 directions), or -1 for the rest position
+*/
+void joystickBTAxis(int axis, int value);
+void joystickBTButton(uint8_t nr, int val);
+void joystickBTHat(int val);
+
+#ifndef FLIPMOUSE
+  /** Starts mouse, keyboard and joystick (if enabled) */
+  void startBluetooth(const char *name);
+  void stopBluetooth();
+#endif
 
 #ifdef FLIPMOUSE    // from here, the code is only relevant for the FlipMouse with Arduino Nano 2040 Connect + ESP32 (using our BLE Hid implementation)
 
@@ -201,38 +216,9 @@ bool isBluetoothConnected();
      resets the ESP32 connected to the RP2020 on the ArduinoNanoConnect board
   */
   void resetBTModule (int downloadMode);
-  
-  
-  /**
-     @name joystickBTAxis
-     @param int axis       select axis (0-5)
-     @param int value      new value for axis, 0-1023
-     @return none
- 
-     Updates axis on the Joystick report for the BT firmware. Updated report is sent.
-     @note Parameter range for axis is 0-1023, but we only have int8_t ranges, so it is mapped.
-  */
-  void joystickBTAxis(int axis, int value);
-  
-  
-  /**
-     @name joystickBTButton
-     @param uint8_t nr    button number (1-32)
-     @param int     val   state for button, 0 released; != 0 pressed
-  
-     Update button field of the BT joystick report & sends it.
-  */
-  void joystickBTButton(uint8_t nr, int val);
-  
-  
-  /**
-     @name joystickBtHat
-     @param int     val   Hat position, 0-360 or -1
-  
-     Update BT joystick hat: 0-360 for position (mapped to 8 positions); -1 is rest position
-     The updated report is sent.
-  */
-  void joystickBTHat(int val);
+
+  /** Restarts the firmware of the module without messages */
+  void restartBTModule();
  #endif
 #endif
   

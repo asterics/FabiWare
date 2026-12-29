@@ -17,6 +17,8 @@
 */
 
 #include "bluetooth.h"
+#include "blejoystick.h"
+#include "hid_hal.h"
 #ifdef FLIPMOUSE
   #include "btmodule.h"
 #endif
@@ -272,6 +274,85 @@
     if (hostHandle != HCI_CON_HANDLE_INVALID)
       gatt_client_read_value_of_characteristics_by_uuid16(hostNameCallback, hostHandle, 0x0001, 0xffff, ORG_BLUETOOTH_CHARACTERISTIC_GAP_DEVICE_NAME);
   }
+
+  // --- joystick, see blejoystick.h ---
+  // The library JoystickBLE is not used: if it is part of the firmware, the joystick can't be switched off any more,
+  // and it does not free the memory of its reports.
+
+  #define KEYBOARD_MOUSE_REPORTS  4      // kinds of reports, like in the library: keyboard, consumer keys, mouse, 1 more
+  #define JOYSTICK_REPORT_ID      4      // fixed in the description of the services, see PicoBluetoothBLEHID.h
+
+  static void connectionIncludesJoystick() {}
+
+  class BleJoystick : public HID_Joystick {
+    void send_now() override {
+      static uint8_t report[sizeof(data) + 1];       // is used until it was sent
+      if (!bleJoystickEnabled()) return;
+      report[0] = JOYSTICK_REPORT_ID;
+      memcpy(report + 1, &data, sizeof(data));
+      PicoBluetoothBLEHID.send(report, sizeof(report));
+    }
+  };
+  static BleJoystick bleJoystick;
+
+  void joystickBTAxis(int axis, int value) { setJoystickAxis(bleJoystick, axis, value); }
+  void joystickBTButton(uint8_t nr, int val) { bleJoystick.button(nr, val); }
+  void joystickBTHat(int val) { bleJoystick.hat(val); }
+
+  static uint8_t *hidDescription = NULL;             // tells the host which kinds of reports are sent
+  static uint16_t hidDescriptionSize = 0;
+
+  static void createHidDescription()
+  {
+    __SetupHIDreportmap(__BLEInstallMouse, __BLEInstallKeyboard, bleJoystickEnabled() ? connectionIncludesJoystick : NULL, false, &hidDescriptionSize, &hidDescription);
+  }
+
+  /** Replaces the description which was used for starting Bluetooth */
+  static void useHidDescription()
+  {
+    static hids_device_report_t reports[KEYBOARD_MOUSE_REPORTS + 1];
+    hids_device_init_with_storage(0, hidDescription, hidDescriptionSize, KEYBOARD_MOUSE_REPORTS + (bleJoystickEnabled() ? 1 : 0), reports);
+  }
+
+  void startBluetooth(const char *name)
+  {
+    createHidDescription();
+    PicoBluetoothBLEHID.startHID(name, name, __BLEGetAppearance(), hidDescription, hidDescriptionSize);
+    {
+      BluetoothAccess access;
+      useHidDescription();
+    }
+    MouseBLE.begin(name);          // Bluetooth is already running: they only prepare themselves
+    KeyboardBLE.begin(name);
+  }
+
+  void stopBluetooth()
+  {
+    MouseBLE.end();
+    KeyboardBLE.end();
+  }
+
+  void changeBleJoystick(bool enabled)
+  {
+    if (enabled != bleJoystickEnabled()) {
+      if (!storeBleJoystick(enabled)) {
+        console.println("E: storage full");
+        return;
+      }
+      uint8_t *former = hidDescription;
+      createHidDescription();
+      {
+        BluetoothAccess access;
+        useHidDescription();
+        if (hostHandle != HCI_CON_HANDLE_INVALID) gap_disconnect(hostHandle);
+      }
+      free(former);
+      for (uint8_t i = 0; (i < 50) && isBluetoothConnected(); i++) delay(10);      // no reports until it is closed
+    }
+    console.println("OK");
+  }
+
+  bool bleJoystickApplied() { return true; }
 
 #else      // from here, the code is only relevant for the FlipMouse with Arduino Nano 2040 Connect + ESP32 (using our BLE Hid implementation)
 
@@ -759,13 +840,19 @@
        digitalWrite (2, HIGH);  // release GPIO0
     } else {
       Serial.println ("ESP32 reset!"); 
-      pinMode (3,OUTPUT);
-      digitalWrite (3, LOW);   // ESP32 reset pin on ArduinoNano2040Connect
-      delay(100);
-      digitalWrite (3, HIGH);  // release reset
+      restartBTModule();
     }
    
     digitalWrite (6, LOW);
+    restartedBTModule();
+  }
+
+  void restartBTModule()
+  {
+    pinMode (3,OUTPUT);
+    digitalWrite (3, LOW);   // ESP32 reset pin on ArduinoNano2040Connect
+    delay(100);
+    digitalWrite (3, HIGH);  // release reset
     restartedBTModule();
   }
   
@@ -788,7 +875,7 @@
   
     /**
      @name joystickBTAxis
-     @param int axis       select axis (0-5)
+     @param int axis       select axis (0-5): X, Y, Z, Rx, Ry, Rz
      @param int value      new value for axis, 0-1023
      @return none
  
@@ -802,8 +889,9 @@
     // map the axis to int8
     int8_t mapped_value = map(constrain(value, 0, 1023), 0, 1023, -127, 127);
         
-    // update the report bytes
-    joystickReport[axis] = mapped_value;
+    // update the report bytes, which are in the order X, Y, Z, Rz, Rx, Ry
+    static const uint8_t position[] = {0, 1, 2, 4, 5, 3};
+    joystickReport[position[axis]] = mapped_value;
 
     // send the updated report
     sendBTJoystickReport();

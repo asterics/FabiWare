@@ -127,6 +127,9 @@ void mouseMove(int x, int y);
 */
 void joystickAxis(int axis, int value);
 
+/** Sets an axis of one of the joysticks (USB or Bluetooth): 0-5 are X, Y, Z, Rx, Ry, Rz. The library calls Rx and Ry sliders */
+void setJoystickAxis(HID_Joystick &joystick, int axis, int value);
+
 
 /*
    @name joystickButton
@@ -142,7 +145,7 @@ void joystickButton(uint8_t nr, int val);
    @name joystickHat
    @param int     val   Hat position, 0-360 or -1
 
-   Update joystick hat: 0-360 for position (mapped to 8 positions); -1 is rest position
+   Update joystick hat: 0-360 for position (mapped to 8 positions, 0 and 360: up, 90: right); -1 is rest position
 */
 void joystickHat(int val);
 #endif

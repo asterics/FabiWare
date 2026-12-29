@@ -64,6 +64,7 @@
 #include "actions.h"
 #include "input/sources.h"
 #include "pairings.h"
+#include "blejoystick.h"
 #include "btmodule.h"
 #include <hardware/watchdog.h>
 
@@ -182,6 +183,7 @@ void setup() {
   checkAccessPointButton();   // button 1 is pressed: start the Wi-Fi access point
   loadDefaultTriggers();
   initStorage();   // initialize storage if necessary
+  initBleJoystick();
   initAudio();
 
   // read last configuration profile from storage if possible, else try to loat first profile
@@ -190,11 +192,7 @@ void setup() {
 
   #ifndef FLIPMOUSE
     restorePairings();        // necessary after a firmware update
-    MouseBLE.begin(moduleName);
-    KeyboardBLE.begin("");
-    #ifdef FABI_BLEJOYSTICK_ENABLED
-      JoystickBLE.begin("");
-    #endif
+    startBluetooth(moduleName);
     initPairings();
   #endif
 

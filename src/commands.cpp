@@ -17,6 +17,7 @@
 
 #include "FabiWare.h"
 #include "accesspoint.h"
+#include "blejoystick.h"
 #include "eeprom.h"
 #include "display.h"
 #include "infrared.h"
@@ -567,6 +568,10 @@ void performCommand (uint8_t cmd, int16_t par1, char * keystring, int8_t periodi
 
     case CMD_BA:
       activateHost(keystring);
+      break;
+
+    case CMD_BJ:
+      bleJoystickCommand(keystring);
       break;
 
     case CMD_WF:

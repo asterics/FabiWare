@@ -294,9 +294,9 @@ void reportCapabilities()
   #ifdef FLIPMOUSE
     if (isBluetoothAvailable()) console.print(",\"bt\"");
     console.print(",\"bt-addon\",\"bt-update\"");
-    if (btModuleHasWifi()) console.print(",\"bt-pairings\",\"bt-select\",\"wifi\"");
+    if (btModuleHasWifi()) console.print(",\"bt-pairings\",\"bt-select\",\"bt-joystick\",\"wifi\"");
   #else
-    console.print(",\"bt\",\"bt-pairings\",\"bt-select\",\"wifi\"");
+    console.print(",\"bt\",\"bt-pairings\",\"bt-select\",\"bt-joystick\",\"wifi\"");
   #endif
   #ifdef AUDIO_SIGNAL_PIN
     console.print(",\"audio\"");

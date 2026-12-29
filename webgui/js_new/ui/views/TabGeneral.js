@@ -4,6 +4,7 @@ import { ATDevice } from "../../communication/ATDevice.js";
 import { dialogUtil } from "../../util/dialogUtil.js";
 import { FaIcon } from "../components/FaIcon.js";
 import { BluetoothDevices } from "../components/BluetoothDevices.js";
+import { BluetoothJoystick } from "../components/BluetoothJoystick.js";
 import { WifiAccess } from "../components/WifiAccess.js";
 import { renderSettingsRow } from "../components/SettingsRow.js";
 import { ModuleUpdate } from "../components/ModuleUpdate.js";
@@ -200,7 +201,8 @@ class TabGeneral extends Component {
 
         ${!ATDevice.hasFeature('bt-pairings') ? '' : html`
             <h2 class="mt-5">${L.translate('Bluetooth devices // Bluetooth-Geräte')}</h2>
-            <${BluetoothDevices}/>`}
+            <${BluetoothDevices}/>
+            ${ATDevice.hasFeature('bt-joystick') ? html`<${BluetoothJoystick}/>` : ''}`}
 
         ${!ATDevice.hasFeature('wifi') ? '' : html`
             <h2 class="mt-5">${L.translate('Wi-Fi access for tablets and phones // WLAN-Zugang für Tablets und Handys')}</h2>

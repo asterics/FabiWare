@@ -38,10 +38,10 @@ const CUSTOM = {
 };
 
 const VARIANTS = {
-    fabi: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'bt-select', 'wifi', 'audio'], sources: [BUTTONS(5), PRESSURE, STICK('InternalADC')] },
-    flipmouse: { device: 'Flipmouse', board: 'ARDUINO_NANO_RP2040_CONNECT', buttons: 3, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-addon', 'bt-pairings', 'bt-select', 'wifi'], sources: [BUTTONS(3), PRESSURE, STICK('NAU7802')] },
-    buttons: { device: 'FABI', board: 'Raspberry_Pi_Pico_W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'bt-select', 'wifi', 'audio'], sources: [BUTTONS(5)] },
-    custom: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'bt-select', 'wifi', 'audio'], sources: [BUTTONS(5), PRESSURE, CUSTOM] }
+    fabi: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'bt-select', 'bt-joystick', 'wifi', 'audio'], sources: [BUTTONS(5), PRESSURE, STICK('InternalADC')] },
+    flipmouse: { device: 'Flipmouse', board: 'ARDUINO_NANO_RP2040_CONNECT', buttons: 3, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-addon', 'bt-pairings', 'bt-select', 'bt-joystick', 'wifi'], sources: [BUTTONS(3), PRESSURE, STICK('NAU7802')] },
+    buttons: { device: 'FABI', board: 'Raspberry_Pi_Pico_W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'bt-select', 'bt-joystick', 'wifi', 'audio'], sources: [BUTTONS(5)] },
+    custom: { device: 'FABI', board: 'Raspberry_Pi_Pico_2W', buttons: 5, features: ['usb', 'ir', 'buzzer', 'longpress-tones', 'bt', 'bt-pairings', 'bt-select', 'bt-joystick', 'wifi', 'audio'], sources: [BUTTONS(5), PRESSURE, CUSTOM] }
 };
 
 const DEFAULT_SETTINGS = ['AT SC 0x00ffff', 'AT SB 2', 'AT AX 140', 'AT AY 140', 'AT DX 20', 'AT DY 20', 'AT MS 40', 'AT AC 10', 'AT TS 500', 'AT TP 525', 'AT WS 3', 'AT SP 700', 'AT SS 300', 'AT MM 1',
@@ -82,6 +82,17 @@ class MockCommunicator {
 
     setValueHandler(handler) {
         this.valueHandler = handler;
+    }
+
+    /** like the devices: a FLipMouse restarts its Bluetooth module, but not while Wi-Fi is active */
+    joystickCommand(param) {
+        if (param === 'on' || param === 'off') {
+            this.joystick = param === 'on';
+            this.joystickWaits = this.wifi.wifi && this.info.features.includes('bt-addon');
+            return 'OK';
+        }
+        this.joystickWaits = this.joystickWaits && this.wifi.wifi;
+        return JSON.stringify({ joystick: !!this.joystick, applied: !this.joystickWaits });
     }
 
     wifiCommand(param) {
@@ -252,6 +263,7 @@ class MockCommunicator {
             case 'AT BP': return this.pairing(param);
             case 'AT BN': return this.activateDevice();
             case 'AT BA': return this.activateDevice(param);
+            case 'AT BJ': return this.joystickCommand(param);
             case 'AT WF': return this.wifiCommand(param);
             case 'AT LM':
                 this.learnUntil = performance.now() + parseInt(param) * 1000;

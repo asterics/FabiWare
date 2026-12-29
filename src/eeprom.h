@@ -24,6 +24,7 @@
   /lastprofile           number of the profile which was active before sleep mode
   /pairings              names and rules (preferred, blocked) of the paired Bluetooth devices, see pairings.h
   /btkeys                copy of the keys of the paired Bluetooth devices, restored after a firmware update, see pairings.h
+  /btjoystick            1: joystick via Bluetooth is switched on, see blejoystick.h
   /ir/00, /ir/01 ...     infrared commands: struct irCommandHeader and the times between the edges (16 bit each)
   /revision.bin          firmware version which has created the file system
 */
@@ -41,6 +42,7 @@
 #define MAX_IRCOMMANDS    20
 #define PAIRINGS_FILE    "/pairings"
 #define BLUETOOTH_KEYS_FILE "/btkeys"
+#define BLE_JOYSTICK_FILE "/btjoystick"
 
 /** data for one IR command */
 struct irCommandHeader {

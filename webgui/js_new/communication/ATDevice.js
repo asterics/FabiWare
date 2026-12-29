@@ -841,6 +841,26 @@ ATDevice.removeBluetoothDevice = async function (address) {
 }
 
 /**
+ * Joystick via Bluetooth, only for devices with the feature "bt-joystick"
+ * @return {Promise<Object>} {joystick: true if it is switched on, applied: false if the device uses this setting later}, or null if there is no valid answer
+ */
+ATDevice.getBluetoothJoystick = async function (onlyIfNotBusy) {
+    let answer = await ATDevice.sendAtCmdWithResultForce(C.AT_CMD_BLUETOOTH_JOYSTICK, 'state', {onlyIfNotBusy: onlyIfNotBusy, dontLog: true}).catch(() => '');
+    let json = (answer || '').split('\n').filter(line => line.trim().startsWith('{"joystick"'))[0];
+    try {
+        return json ? JSON.parse(json) : null;
+    } catch (e) {
+        log.warn('invalid joystick state', json);
+        return null;
+    }
+}
+
+/** @return {Promise<string>} error message, empty if successful */
+ATDevice.setBluetoothJoystick = async function (active) {
+    return getErrorText(await ATDevice.sendAtCmdWithResultForce(C.AT_CMD_BLUETOOTH_JOYSTICK, active ? 'on' : 'off'));
+}
+
+/**
  * Wi-Fi access point of the device, which hosts this GUI e.g. for tablets
  * @return {Promise<Object>} see doc/protocol.md, "AT WF". null if there was no valid answer.
  */

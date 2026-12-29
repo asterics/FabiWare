@@ -140,6 +140,12 @@
           AT BA <string>           activate the device with the given name or address, e.g. "AT BA Office PC"
                                    (FlipMouse: only possible if it is connected)
 
+    Joystick via Bluetooth, off by default (can cause problems with iPhones and iPads). Pair the computer or phone again after a change:
+
+          AT BJ on                 mouse, keyboard and joystick via Bluetooth
+          AT BJ off                only mouse and keyboard
+          AT BJ state              prints the current state (JSON)
+
     Wi-Fi access point which hosts the web GUI (FlipMouse: needs firmware v0.5.0 of the Bluetooth module):
 
           AT WF                    starts or stops the access point, e.g. as action of a button
@@ -281,8 +287,8 @@
   X(AD, UINT) X(LP, UINT) X(MP, UINT) X(TO, UINT)                                \
   /* learn mode */                                                               \
   X(LM, UINT)                                                                    \
-  /* Bluetooth pairings, Wi-Fi */                                                \
-  X(BP, STRING) X(BN, NONE) X(BA, STRING) X(WF, STRING)
+  /* Bluetooth, Wi-Fi */                                                         \
+  X(BP, STRING) X(BN, NONE) X(BA, STRING) X(BJ, STRING) X(WF, STRING)
 
 #ifdef FLIPMOUSE
 #define AT_COMMANDS_BT_ADDON(X) \

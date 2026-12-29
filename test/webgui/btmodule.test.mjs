@@ -23,13 +23,13 @@ const connectGui = ['!esp WIFI:on', `!esp ${STATE(true, false)}`, '!esp WIFI:con
 
 test('features depend on the version of the module', options, () => {
     let features = info(run('AT ID')).features;
-    ['bt', 'bt-addon', 'bt-pairings', 'bt-select', 'wifi'].forEach(feature => assert.ok(features.includes(feature), feature));
+    ['bt', 'bt-addon', 'bt-pairings', 'bt-select', 'bt-joystick', 'wifi'].forEach(feature => assert.ok(features.includes(feature), feature));
     assert.strictEqual(info(run('AT ID')).ready, true);
     assert.deepStrictEqual(usb(run('!wait 5000')), []); // $ID was not requested by the user
 
     for (let version of ['0.4.0', 'none']) {
         let lines = run(`!espversion ${version}`, '!reboot', '!wait 1000', 'AT ID', '!wait 6000', 'AT ID', 'AT WF on', 'AT BP list', 'AT WF');
-        assert.ok(!info(lines).features.some(feature => ['bt-pairings', 'bt-select', 'wifi'].includes(feature)));
+        assert.ok(!info(lines).features.some(feature => ['bt-pairings', 'bt-select', 'bt-joystick', 'wifi'].includes(feature)));
         assert.ok(info(lines).features.includes('bt-addon'));
         assert.strictEqual(info(lines.reverse()).ready, true); // does not wait forever
         assert.deepStrictEqual(module(lines), []);
@@ -217,4 +217,33 @@ test('button 1 while switching on starts Wi-Fi and does not remove the pairings'
     lines = run('!espversion none', '!press b1', '!reboot', '!ready', '!wait 3000', '!espversion 0.5.0', '!wait 1000');
     assert.deepStrictEqual(module(lines), ['$WF on']);
     assert.deepStrictEqual(module(run('!espversion 0.4.0', '!press b1', '!reboot', '!ready', '!wait 3000')), []);
+});
+
+test('joystick via Bluetooth: the module stores the setting and is restarted', options, () => {
+    let states = lines => usb(lines).filter(line => line.startsWith('{"joystick"')).map(line => JSON.parse(line)).map(state => [state.joystick, state.applied]);
+    let restarts = lines => lines.filter(line => line === 'HID restart module').length;
+
+    let lines = run('AT BJ state', 'AT BJ on', '!wait 1000', 'AT BJ', '!esp JS:1', 'AT BJ', '!wait 200', '# still running', '!wait 1000', 'AT BJ state', '!reboot', '!wait 700', 'AT BJ state');
+    assert.deepStrictEqual(module(lines), ['$JP1']);
+    assert.deepStrictEqual(states(lines), [[false, true], [false, true], [true, false], [true, true], [true, true]]);
+    assert.strictEqual(restarts(lines), 1);
+    assert.ok(usb(lines).indexOf('OK') > 0 && lines.indexOf('OK') < lines.indexOf('HID restart module'));
+    assert.deepStrictEqual(states(run('AT BJ on', '!esp JS:1', '!wait 1500', 'AT BJ off', '!esp JS:0', '!wait 1500', 'AT BJ')), [[false, true]]);
+
+    // the web GUI is connected via Wi-Fi: restarted when Wi-Fi is switched off
+    lines = run(connectGui, `!esp ${STATE(true, true)}`, '!esp WEB:AT BJ on', '!esp JS:1', '!wait 1500', '!esp WEB:AT BJ');
+    assert.strictEqual(restarts(lines), 0);
+    assert.deepStrictEqual(web(lines), ['OK', '{"joystick":true,"applied":false}']);
+    lines = run(connectGui, `!esp ${STATE(true, true)}`, '!esp WEB:AT BJ on', '!esp JS:1', '!esp WIFI:off', '!wait 5000', 'AT BJ');
+    assert.strictEqual(restarts(lines), 1);
+    assert.deepStrictEqual(states(lines), [[true, true]]);
+
+    // the module does not know the command or does not answer: nothing is changed
+    lines = run('AT BJ on', '!esp ?', 'AT BJ on', '!wait 4000', 'AT BJ', 'AT BJ x');
+    assert.deepStrictEqual(usb(lines), ['?', 'E: no answer of the Bluetooth module', '{"joystick":false,"applied":true}', 'E: unknown parameter']);
+    assert.strictEqual(restarts(lines), 0);
+
+    // changed with the command of the module
+    assert.deepStrictEqual(usb(run('AT BC $JP1', '!esp JS:1', 'AT BJ')).slice(-2), ['JS:1', '{"joystick":true,"applied":false}']);
+    assert.deepStrictEqual(usb(run('!espversion 0.4.0', '!reboot', '!wait 1000', 'AT BJ on')), ['E: firmware of the Bluetooth module is too old']);
 });

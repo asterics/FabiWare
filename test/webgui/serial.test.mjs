@@ -121,6 +121,13 @@ test('WebGUI communicates with firmware', {skip: !process.env.SIMULATOR && 'no s
         assert.notStrictEqual(await ATDevice.removeBluetoothDevice(device.address), '');
         assert.deepStrictEqual((await ATDevice.getBluetoothDevices()).devices, []);
 
+        // joystick via Bluetooth
+        assert.ok(ATDevice.hasFeature('bt-joystick'));
+        assert.deepStrictEqual(await ATDevice.getBluetoothJoystick(), {joystick: false, applied: true});
+        assert.strictEqual(await ATDevice.setBluetoothJoystick(true), '');
+        assert.deepStrictEqual(await ATDevice.getBluetoothJoystick(), {joystick: true, applied: true});
+        assert.strictEqual(await ATDevice.setBluetoothJoystick(false), '');
+
         // names and limits
         let special = 'Größe: 1.5 (TV) & more! 2*3+4-5 $& "x"';
         let long = 'ä'.repeat(40);
