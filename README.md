@@ -8,10 +8,8 @@ Prior HW versions use a different firmware which is still available in the respe
 Devices running FabiWare can be configured using a [Web-based configuration editor](https://fabi.asterics.eu/). This allows storing multiple configuration 
 settings and changing them "on-the-fly". Find more information how to configure the individual button functions and system options in the user manuals for the FABI/FlipMouse devices:
 
-* [FlipMouse user manual](https://github.com/asterics/FLipMouse/tree/master/Documentation/UserManual)
-* [FABI user manual](https://github.com/asterics/FABI/tree/master/Documentation/UserManual)
-
-(TBD: update manuals for new FabiWare functions)
+* FLipMouse: [User manual](doc/UserManual/FLipMouseUserManual.md) ([PDF](doc/UserManual/FLipMouseUserManual.pdf)), [Anwendungsanleitung (Deutsch)](doc/UserManual/FLipMouseAnwendungsanleitung.md) ([PDF](doc/UserManual/FLipMouseAnwendungsanleitung.pdf))
+* FABI: [User manual](doc/UserManual/FabiUserManual.md) ([PDF](doc/UserManual/FabiUserManual.pdf)), [Anwendungsanleitung (Deutsch)](doc/UserManual/FabiAnwendungsanleitung.md) ([PDF](doc/UserManual/FabiAnwendungsanleitung.pdf))
 
 ## Building and Installing the Firmware
 
