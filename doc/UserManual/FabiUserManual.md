@@ -161,7 +161,7 @@ The configuration manager is a web page. There are two ways of opening it: on a 
 You need a computer with Windows, macOS or Linux and one of the browsers **Chrome, Chromium or Edge**. Other browsers may not be able to connect to USB devices.
 
 1. Connect FABI to the computer with the USB cable.
-2. Open **[fabi.asterics.eu](https://fabi.asterics.eu)** in the browser.
+2. Open **[fabi.asterics-foundation.org](https://fabi.asterics-foundation.org)** in the browser.
 3. Click **Connect to FABI via USB**.
 4. Select the entry of your device in the list, e.g. "COM4", and confirm it with **Connect**. The list only shows suitable devices. If it is empty, see [Troubleshooting](#troubleshooting).
 
@@ -637,5 +637,3 @@ The AsTeRICS Foundation does not assume any warranty or liability for the functi
 We would like to thank Miriam Brenner, Fabian Schiegl and Fanny Peternell for their support in writing the original version of this manual, and Andreas Fußthaler for developing the PCB and case of a previous version.
 
 This project was partly funded by the City of Vienna, Municipal Department for Economic Affairs, Labour and Statistics (MA 23), in the course of the R&D projects AsTeRICS Academy (14-02), ToRaDes (18-04), Knowledge Hub for Accessible Technologies (WBT, 26-02) and InDiKo (38-09) at the UAS Technikum Wien.
-
-<p align="center"><img src="images/logo_funding.svg" alt="Logos: City of Vienna MA 23 and projects" width="70%"></p>

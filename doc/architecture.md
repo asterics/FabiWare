@@ -241,6 +241,8 @@ any more if the installed firmware does not work.
 * `test/webgui/tones.test.mjs`: tones of the buzzer for sequences and long presses (the simulator reports them after `!tones`)
 * `test/webgui/wifi.test.mjs`: Wi-Fi access, web server and WebSocket of the simulated firmware, using real network connections on the PC
 * `test/webgui/copies.test.mjs`: version of the web GUI, comparing and updating its copies
+* `test/webgui/manuals.test.mjs`: links of the web GUI to the chapters of the user manuals (`doc/UserManual`), please adapt `helpHash` in
+  `constantsGeneric.js` if a heading is changed
 * `test/conditions.txt`: notation of triggers, used for testing both firmware and GUI. Add new notations here first.
 
 These tests do not cover the hardware drivers, USB/Bluetooth output and real signal levels.

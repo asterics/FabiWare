@@ -5,7 +5,7 @@ FabiWare is the official firmware for different alternative computer input devic
 Prior HW versions use a different firmware which is still available in the respective repositories.)
 
 ## Configuration Manager and User manuals
-Devices running FabiWare can be configured using a [Web-based configuration editor](https://fabi.asterics.eu/). This allows storing multiple configuration 
+Devices running FabiWare can be configured using a [Web-based configuration editor](https://fabi.asterics-foundation.org/). This allows storing multiple configuration 
 settings and changing them "on-the-fly". Find more information how to configure the individual button functions and system options in the user manuals for the FABI/FlipMouse devices:
 
 * FLipMouse: [User manual](doc/UserManual/FLipMouseUserManual.md) ([PDF](doc/UserManual/FLipMouseUserManual.pdf)), [Anwendungsanleitung (Deutsch)](doc/UserManual/FLipMouseAnwendungsanleitung.md) ([PDF](doc/UserManual/FLipMouseAnwendungsanleitung.pdf))

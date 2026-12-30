@@ -50,6 +50,22 @@ class MainView extends Component {
         });
     }
 
+    componentDidMount() {
+        this.updateBrowserTab();
+    }
+
+    componentDidUpdate() {
+        this.updateBrowserTab();
+    }
+
+    /** title and icon of the browser tab fit to the current device */
+    updateBrowserTab() {
+        document.title = L.translate('{?} Configuration // {?} Konfiguration', C.CURRENT_DEVICE || 'FABI / FLipMouse');
+        let icon = document.querySelector('link[rel~="icon"]');
+        let file = C.getDevicePages().icon;
+        if (icon && file && !C.GUI_IS_ON_DEVICE && icon.getAttribute('href') !== file) icon.setAttribute('href', file);
+    }
+
     /** settings were changed: views with an own state have to read them again */
     refreshCurrentView() {
         let view = this.state.currentView;
@@ -215,6 +231,7 @@ class MainView extends Component {
     render() {
         let state = this.state;
         let profileColor = (ATDevice.getConfig(C.AT_CMD_SET_COLOR) + '').replace('0x', '#');
+        let devicePages = C.getDevicePages();
         let links = C.GUI_IS_ON_DEVICE ? [] : C.ADDITIONAL_LINKS || []; // no internet connection
         let disconnectLabel = MainView.isConnectedViaWifi() ? L.translate('Switch off Wi-Fi and disconnect // WLAN ausschalten und Verbindung trennen') : L.translate('disconnect // Verbindung trennen');
         let connectionLabel = state.connected ? L.translate('connected // verbunden') : L.translate('not connected // nicht verbunden');
@@ -250,11 +267,8 @@ class MainView extends Component {
                 </h1>
 
                 <div class="row mb-5" aria-hidden="true">
-                ${!C.CURRENT_DEVICE || C.GUI_IS_ON_DEVICE ? html`<h2 class="col-12">FABI / FLipMouse</h2>` : C.CURRENT_DEVICE === C.AT_DEVICE_FABI ? html` <!-- If it is a Fabi then the png image will be taken. The FM uses svg. -->
-                <img class="col-10 offset-1 col-md-6 offset-md-3 col-xl-4 offset-xl-4" src="./img/${C.CURRENT_DEVICE}_lowres.png" /> <!--Changed the svg logo to the png one due to the contrast being better in dark mode. -- >
-                ` : html`
-                    <img class="col-10 offset-1 col-md-6 offset-md-3 col-xl-4 offset-xl-4" src="./img/${C.CURRENT_DEVICE}_logo.svg" /> 
-                `}
+                ${C.GUI_IS_ON_DEVICE || !devicePages.logo ? html`<h2 class="col-12">FABI / FLipMouse</h2>` : html`
+                    <img class="col-10 offset-1 col-md-6 offset-md-3 col-xl-4 offset-xl-4" src="./img/${devicePages.logo}" />`}
                 </div>
                 ${C.GUI_IS_ON_DEVICE ? this.renderWifiConnection() : html`
                 <div class="row">
@@ -279,7 +293,7 @@ class MainView extends Component {
                                         <a rel="noreferrer" href="https://www.google.com/intl/de/chrome/" target="_blank">${L.translate('Chrome browser // Chrome-Browser')}</a>
                                         <span>${L.translate(' or use the offline configuration tool from: //  oder verwenden Sie das offline Konfigurations-Tool von:')}</span>
                                     </div>
-                                    <div><a rel="noreferrer" href="https://github.com/asterics/${C.CURRENT_DEVICE}/releases/latest" target="_blank">https://github.com/asterics/${C.CURRENT_DEVICE}/releases/latest</a></div>
+                                    <div><a rel="noreferrer" href="${devicePages.repository}/releases/latest" target="_blank">${devicePages.repository}/releases/latest</a></div>
                                 `;
                     case C.ERROR_CONNECTION_LOST:
                         return html`<span>${L.translate('Connection to device lost! Please try to reconnect. // Verbindung zum Gerät verloren! Bitte versuchen Sie sich wieder zu verbinden.')}</span>`;

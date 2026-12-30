@@ -161,7 +161,7 @@ Der Konfigurationsmanager ist eine Webseite. Es gibt zwei Möglichkeiten, ihn zu
 Sie benötigen einen Computer mit Windows, macOS oder Linux und einen der Browser **Chrome, Chromium oder Edge**. Andere Browser können möglicherweise keine Verbindung mit USB-Geräten herstellen.
 
 1. Verbinden Sie FABI über das USB-Kabel mit dem Computer.
-2. Öffnen Sie im Browser die Seite **[fabi.asterics.eu](https://fabi.asterics.eu)**.
+2. Öffnen Sie im Browser die Seite **[fabi.asterics-foundation.org](https://fabi.asterics-foundation.org)**.
 3. Klicken Sie auf **Verbinden zu FABI (über USB angeschlossen)**.
 4. Wählen Sie in der Liste den Eintrag Ihres Geräts, z.B. "COM4", und bestätigen Sie mit **Verbinden**. Die Liste zeigt nur passende Geräte. Wenn sie leer ist, siehe [Fehlerbehebung](#fehlerbehebung).
 
@@ -637,5 +637,3 @@ Die AsTeRICS Foundation übernimmt keine Gewährleistung und Haftung für die Fu
 Wir danken Miriam Brenner, Fabian Schiegl und Fanny Peternell für ihre Unterstützung bei der Erstellung der ursprünglichen Version dieser Anleitung und Andreas Fußthaler für die Entwicklung der Platine und des Gehäuses einer früheren Version.
 
 Dieses Projekt wurde teilweise von der Stadt Wien, Magistratsabteilung für Wirtschaft, Arbeit und Statistik (MA 23), im Rahmen der F&E-Projekte AsTeRICS Academy (14-02), ToRaDes (18-04), Wissensdrehscheibe für Barrierefreie Technologien (WBT, 26-02) und InDiKo (38-09) an der FH Technikum Wien finanziert.
-
-<p align="center"><img src="images/logo_funding.svg" alt="Logos: Stadt Wien MA 23 und Projekte" width="70%"></p>

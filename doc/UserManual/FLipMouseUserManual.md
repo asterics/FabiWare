@@ -186,7 +186,7 @@ The configuration manager is a web page. There are two ways of opening it: on a 
 You need a computer with Windows, macOS or Linux and one of the browsers **Chrome, Chromium or Edge**. Other browsers may not be able to connect to USB devices.
 
 1. Connect the FLipMouse to the computer with the USB cable.
-2. Open **[flipmouse.asterics.eu](https://flipmouse.asterics.eu)** in the browser.
+2. Open **[flipmouse.asterics-foundation.org](https://flipmouse.asterics-foundation.org)** in the browser.
 3. Click **Connect to FLipMouse via USB**.
 4. Select the entry of your device in the list, e.g. "COM4", and confirm it with **Connect**. The list only shows suitable devices. If it is empty, see [Troubleshooting](#troubleshooting).
 
@@ -686,5 +686,3 @@ The AsTeRICS Foundation does not assume any warranty or liability for the functi
 ### Acknowledgements
 
 This project was partly funded by the City of Vienna, Municipal Department for Economic Affairs, Labour and Statistics (MA 23), in the course of the R&D projects AsTeRICS Academy (14-02), ToRaDes (18-04), Knowledge Hub for Accessible Technologies (WBT, 26-02) and InDiKo (38-09) at the UAS Technikum Wien.
-
-<p align="center"><img src="images/logo_funding.svg" alt="Logos: City of Vienna MA 23 and projects" width="70%"></p>

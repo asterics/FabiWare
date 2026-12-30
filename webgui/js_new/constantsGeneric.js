@@ -73,17 +73,67 @@ C.getImage = path => (window.EMBEDDED_IMAGES || {})[path] || path;
 C.IS_TOUCH_DEVICE = 'ontouchstart' in document.documentElement;
 
 
-// Additional links for the footer of the app
+// User manuals: folder and files of the devices. The overview is used for all other devices and if the device is not known yet.
+C.MANUAL_FOLDER_URL = 'https://github.com/asterics/FabiWare/blob/master/doc/UserManual/';
+C.MANUAL_FILES = {
+    [C.AT_DEVICE_FLIPMOUSE]: 'FLipMouseUserManual.md // FLipMouseAnwendungsanleitung.md',
+    [C.AT_DEVICE_FABI]: 'FabiUserManual.md // FabiAnwendungsanleitung.md'
+};
+
+/**
+ * @param helpHash optional, chapter of the manual, see "helpHash" of C.VIEWS
+ * @return address of the user manual for the current device in the current language
+ */
+C.getManualUrl = function (helpHash) {
+    let file = C.MANUAL_FILES[C.CURRENT_DEVICE];
+    if (!file) return C.MANUAL_FOLDER_URL + 'README.md';
+    let hash = helpHash && typeof helpHash === 'object' ? helpHash[C.CURRENT_DEVICE] : helpHash;
+    return C.MANUAL_FOLDER_URL + L.translate(file) + L.translate(hash);
+};
+
+// Project page, GitHub repository, logo (start page) and icon (browser tab) of each device.
+// Logos and icons are only needed for the public website: without folder, so that they do not become part of the page on the device (scripts/pack_webgui.py)
+C.DEVICE_PAGES = {
+    [C.AT_DEVICE_FABI]: {
+        label: 'More information about FABI // Mehr Infos zu FABI',
+        url: 'https://www.asterics-foundation.org/projects/fabi/ // https://www.asterics-foundation.org/projekte-2/fabi/',
+        repository: 'https://github.com/asterics/FABI',
+        logo: 'FABI_lowres.png', // better contrast in dark mode than the svg file
+        icon: 'favicon_fabi.ico'
+    },
+    [C.AT_DEVICE_FLIPMOUSE]: {
+        label: 'More information about the FLipMouse // Mehr Infos zur FLipMouse',
+        url: 'https://www.asterics-foundation.org/projects/the-flipmouse/ // https://www.asterics-foundation.org/projekte-2/flipmouse/',
+        repository: 'https://github.com/asterics/FLipMouse',
+        logo: 'FLipMouse_logo.svg',
+        icon: 'favicon_fm.ico'
+    },
+    [C.AT_DEVICE_FLIPPAD]: {
+        label: 'More information about the FLipPad // Mehr Infos zum FLipPad',
+        url: 'https://www.asterics-foundation.org/projects/flippad-2/ // https://www.asterics-foundation.org/projekte-2/flippad/',
+        repository: 'https://github.com/asterics/FLipPad',
+        logo: 'FLipPad_logo.svg',
+        icon: 'favicon_pad.ico'
+    }
+};
+
+/** @return pages of the current device. C.CURRENT_DEVICE depends on the subdomain (see index.html), later on the connected device. */
+C.getDevicePages = () => C.DEVICE_PAGES[C.CURRENT_DEVICE] || {
+    label: 'More information // Mehr Infos',
+    url: 'https://www.asterics-foundation.org/',
+    repository: 'https://github.com/asterics/FabiWare'
+};
+
+// Additional links for the start page and the footer of the app, they fit to the current device
 C.ADDITIONAL_LINKS = [{
-    label: 'More information about FABI // Mehr Infos zu FABI',
-    url: 'https://www.asterics-foundation.org/projects/fabi/ // https://www.asterics-foundation.org/projekte-2/fabi/'
+    get label() { return C.getDevicePages().label; },
+    get url() { return C.getDevicePages().url; }
 }, {
     label: 'User manual // Benutzerhandbuch',
-    url: 'https://github.com/asterics/FABI/blob/master/Documentation/UserManual/Markdown/Fabi%20User%20Manual.md // https://github.com/asterics/FABI/blob/master/Documentation/UserManual/Markdown/Fabi%20Anwendungsanleitung.md',
-
+    get url() { return C.getManualUrl(); }
 }, {
     label: 'Licensing // Lizenzbestimmungen',
-    url: 'https://github.com/asterics/FABI/blob/master/LICENSE'
+    get url() { return C.getDevicePages().repository + '/blob/HEAD/LICENSE'; }
 }, {
     label: 'Legal Notice // Impressum',
     url: 'https://www.asterics-foundation.org/legal-notice/ // https://www.asterics-foundation.org/impressum/'
@@ -95,42 +145,47 @@ C.MAX_LENGTH_VOICEMESSAGE = 100; // max length of voice message for profile chan
 
 
 // List of views in the main view, with their labels, hashes and visibility functions
+// helpHash: heading of the chapter in the user manuals (doc/UserManual), for each device if the headings are different
 C.VIEWS = [{
     object: TabStick,
     hash: '#tabStick',
     label: 'Stick-Config',
-    helpHash: '#stick-configuration-tab-stick-config // #stick-konfiguration-tab-stick-config',
+    helpHash: {[C.AT_DEVICE_FLIPMOUSE]: '#tab-stick-config', [C.AT_DEVICE_FABI]: '#stick-tab-stick-config'},
     visibleFn: (ATDevice) => ATDevice.getSensorInfo()[C.FORCE_SENSOR]
 }, {
     object: TabSipPuff,
     hash: '#tabPuff',
     label: 'Sip and Puff // Saug-Puste-Steuerung',
-    helpHash: '#sip-and-puff-tab-using-a-pressure-sensor // #verwendung-eines-drucksensors-sip-puff---reiter-saug-puste-steuerung',
+    helpHash: {
+        [C.AT_DEVICE_FLIPMOUSE]: '#tab-sip-and-puff // #tab-saug-puste-steuerung',
+        [C.AT_DEVICE_FABI]: '#sip-and-puff-tab-sip-and-puff // #saugen-und-pusten-tab-saug-puste-steuerung'
+    },
     visibleFn: (ATDevice) => ATDevice.getSensorInfo()[C.PRESSURE_SENSOR]
 }, {
     object: TabActions,
     hash: '#tabActions',
     label: 'Actions // Aktionen',
-    helpHash: '#actions-tab-assigning-button-functions // #zuweisung-der-taster-funktionen-reiter-aktionen'
+    helpHash: '#tab-actions // #tab-aktionen'
 }, {
     object: TabProfiles,
     hash: '#tabProfiles',
     label: 'Profiles // Profile',
-    helpHash: '#slots-tab-using-configuration-slots // #verwendung-der-speicherplätze-reiter-slots'
+    helpHash: '#tab-profiles // #tab-profile'
 }, {
     object: TabTimings,
     hash: '#tabTimings',
     label: 'Timings',
-    helpHash: '#timings-tab-antitremor-and-special-functions // #einstellmöglichkeiten-im-reiter-timings'
+    helpHash: '#tab-timings'
 }, {
     object: TabGeneral,
     hash: '#tabGeneral',
     label: 'General // Allgemein',
-    helpHash: '#general-tab-bluetooth-and-firmware-options // #einstellmöglichkeiten-im-reiter-allgemein'
+    helpHash: '#tab-general // #tab-allgemein'
 }, {
     object: TabVisualization,
     hash: '#tabVis',
     label: 'Visualization // Visualisierung',
+    helpHash: '#tab-visualization // #tab-visualisierung'
 }];
 
 // Default view to show when the app starts
